@@ -2788,6 +2788,9 @@ fn watched_response(
             )
         };
         match kind.as_str() {
+            "short" => Ok(text("界".repeat(999), StatusCode::OK)),
+            "one-unit" => Ok(text("界".repeat(1000), StatusCode::OK)),
+            "large" => Ok(text("界".repeat(65_000), StatusCode::OK)),
             "near-limit" => Ok(text("界".repeat(1999), StatusCode::OK)),
             "limit" => Ok(text("界".repeat(2000), StatusCode::OK)),
             "status-text" => Ok(text("filtered status".to_owned(), StatusCode::ACCEPTED)),
@@ -4457,6 +4460,124 @@ async fn real_client_responses_preserve_php_body_shape_and_configured_size_limit
         assert_eq!(entry.content["response_status"], json!(status));
         assert_eq!(entry.content["response"], expected, "{name}");
     }
+}
+
+#[tokio::test]
+async fn request_and_client_watchers_honor_boolean_response_limits() {
+    fn response_limit_config(
+        base: &std::path::Path,
+        env: &openrust::config::Environment,
+        limit: serde_json::Value,
+    ) -> FixtureConfig {
+        let mut config = provider_config(base, env)?;
+        let watchers = &mut config.get_mut("telescope").unwrap()["watchers"];
+        for watcher in ["RequestWatcher", "ClientRequestWatcher"] {
+            watchers[watcher]["size_limit"] = limit.clone();
+        }
+        Ok(config)
+    }
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = listener.local_addr().unwrap();
+    let router =
+        axum::Router::new().route(
+            "/{size}",
+            axum::routing::get(
+                |axum::extract::Path(size): axum::extract::Path<usize>| async move {
+                    "界".repeat(size)
+                },
+            ),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    const PURGED: &str = "Purged By Telescope";
+
+    type LimitConfig = fn(&std::path::Path, &openrust::config::Environment) -> FixtureConfig;
+    let cases: [(&str, LimitConfig, [bool; 3], [bool; 3]); 3] = [
+        (
+            "false",
+            |base, env| response_limit_config(base, env, json!(false)),
+            [true, false, false],
+            [true, false, false],
+        ),
+        (
+            "true",
+            |base, env| response_limit_config(base, env, json!(true)),
+            [true, true, true],
+            [true, true, true],
+        ),
+        (
+            "null",
+            |base, env| response_limit_config(base, env, json!(null)),
+            [true, true, false],
+            [true, true, false],
+        ),
+    ];
+    for (limit, configure, captured_request, captured_client) in cases {
+        let mut app = application_with(|builder| builder.with_config(configure));
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+
+        for ((path, size), captured) in [("short", 999), ("one-unit", 1000), ("large", 65_000)]
+            .into_iter()
+            .zip(captured_request)
+        {
+            let uri = format!("/api/request-watcher/{path}?limit={limit}");
+            app.call(
+                http::Request::get(&uri)
+                    .body(openrust::http::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .assert_ok();
+            let entries = repository
+                .get(Some(EntryType::Request), EntryQueryOptions::default())
+                .await
+                .unwrap();
+            let entry = entries
+                .iter()
+                .find(|entry| entry.content["uri"] == uri)
+                .unwrap();
+            let response = if captured {
+                "界".repeat(size)
+            } else {
+                PURGED.to_owned()
+            };
+            assert_eq!(
+                entry.content["response"], response,
+                "request limit {limit}, {path}"
+            );
+        }
+
+        for (size, captured) in [0, 1, 65_000].into_iter().zip(captured_client) {
+            let url = format!("http://{origin}/{size}?limit={limit}");
+            let request = http::Request::get("/api/client-response-shape")
+                .header("x-origin-url", url.as_str())
+                .body(openrust::http::Body::empty())
+                .unwrap();
+            app.call(request).await.unwrap().assert_ok();
+            let entries = repository
+                .get(Some(EntryType::ClientRequest), EntryQueryOptions::default())
+                .await
+                .unwrap();
+            let entry = entries
+                .iter()
+                .find(|entry| entry.content["uri"] == url)
+                .unwrap();
+            let response = if captured {
+                "界".repeat(size)
+            } else {
+                PURGED.to_owned()
+            };
+            assert_eq!(
+                entry.content["response"], response,
+                "client limit {limit}, {size}"
+            );
+        }
+    }
+    server.abort();
 }
 
 #[tokio::test]

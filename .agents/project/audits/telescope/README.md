@@ -1,5 +1,13 @@
 # Telescope 诊断扩展
 
+## HTTP 响应大小上限的布尔配置 {#boolean-response-size-limits}
+
+2026-12-27 对照固定 Telescope 的两个 HTTP Watcher。PHP 8.2.9 实测布尔 `false` 只接受比较值为零的内容，`true` 接受任意长度，`null` 采用默认上限。入站按千字符整除，出站保留小数。SQLite 基线将 `false` 当作缺省值，错误保留了 1,000 个字符的入站正文。共享解析入口现在为两个 Watcher 处理程序化布尔选项，环境数值入口继续使用原有校验。 [固定入站上限](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L211-L216) · [固定出站上限](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/ClientRequestWatcher.php#L92-L97)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo test --locked --offline -p openrust-telescope --test provider --test watchers`。SQLite Provider 45 项和 Watchers 34 项通过，隔离 MySQL 8.4.13 与 PostgreSQL 18.7 分别通过 `request_and_client_watchers_honor_boolean_response_limits`。实际 HTTP 内核、回环出站服务和诊断仓储核对 999／1,000 个入站字符、0／1 个出站字符，以及 65,000 个字符下的 `true` 和 `null`。原始日志为 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/telescope-boolean-{limit-php8-reference,confirmed-baseline,fixed-retry}.log`。
+
+Telescope 库及两个测试目标的严格 Clippy 退出 0。Rust 格式和三语正文检查通过。
+
 ## 采集开关与面板状态 {#recording-switch-values}
 
 2026-12-27 从 `8ea706bf5` 接续。固定 Telescope 用 PHP 真值读取全局开关，Watcher 选项缺失或为 `null` 时默认开启。SQLite 实际 HTTP 基线把 `RequestWatcher.enabled="0"` 报告为 `enabled`。修改后 Provider、独立 Watcher 注册与面板使用统一判定。全局空值关闭采集，Watcher 选项空值保留默认开启，合法开启项仍正常写入。 [固定启动开关](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Telescope.php#L126-L145) · [固定 Watcher 注册](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/RegistersWatchers.php#L29-L45)

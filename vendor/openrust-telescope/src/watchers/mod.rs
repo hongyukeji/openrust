@@ -788,6 +788,9 @@ fn response_size_limit(limit: Option<&Value>) -> f64 {
         .and_then(|value| match value {
             Value::String(text) => openrust::support::php_numeric_json_string(text, false)
                 .and_then(|number| number.parse::<f64>().ok()),
+            // PHP 将非负长度与布尔值比较。false 只接受零，true 接受所有长度。
+            Value::Bool(false) => Some(0.0),
+            Value::Bool(true) => Some(f64::INFINITY),
             _ => value.as_f64(),
         })
         .unwrap_or(64.0)
