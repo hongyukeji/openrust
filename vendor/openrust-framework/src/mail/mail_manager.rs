@@ -277,6 +277,13 @@ impl MailManager {
         &self,
         queues: &crate::queue::QueueManager,
     ) -> Result<(), String> {
+        if self
+            .config
+            .get("mail")
+            .is_some_and(|value| !value.is_object())
+        {
+            return Err("mail 必须为配置映射".into());
+        }
         let default = self
             .setting("mail.default")?
             .unwrap_or_else(|| "log".into());

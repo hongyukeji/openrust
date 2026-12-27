@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 邮件在 `booted` 结束后校验最终配置。原生 Artisan Worker 拒绝无效配置，HTTP 验证启动期间注册的自定义传输可直接投递。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)
+
 2026-12-27 调度的 `skip_app` 和 `skip` 在全部 `when_app` 与 `when` 条件之后执行。实际 Artisan 验证任务与任务组的准入错误、短路和后续任务继续执行。 [同步跳过条件](audits/06-05/README.md#synchronous-skip-order)
 
 2026-12-27 调度同时启用重叠锁和分钟选举时，先检查旧任务持锁情况。同一分钟释放后，后续运行器可以接手。文件、Redis 和三库由独立 Artisan 进程实测。 [调度选举](audits/06-05/README.md#overlap-before-runner-election)

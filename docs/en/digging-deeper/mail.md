@@ -210,6 +210,8 @@ Set `MAIL_QUEUE_CONNECTION` and `MAIL_QUEUE` to route queued mail by default. Ex
 
 `config/mail.rs` defines the default mailer, named mailers and sender. The skeleton defaults to the `log` transport, which writes the MIME message at debug level. Use `array` to inspect messages in the current application with `Mailer::sent`.
 
+After the `booted` callbacks finish, the application checks the final `mail` configuration, including the default mailer, registered transports, composite mailers and queue references. A supplied `mail` section must be an object. Connections to mail providers are opened as needed for delivery.
+
 For SMTP, set `MAIL_MAILER=smtp` and configure `MAIL_HOST` and `MAIL_PORT`, or set `MAIL_URL`. The URL overrides the connection fields it supplies. `smtps` uses implicit TLS. `smtp` upgrades with STARTTLS when offered, and credentials require a successful TLS upgrade.
 
 SMTP verifies the certificate chain and server hostname using the system trust store by default. For a private CA, provide trusted certificates through the process environment variables `SSL_CERT_FILE` or `SSL_CERT_DIR`. Use the same trust configuration for the sending process and workers.

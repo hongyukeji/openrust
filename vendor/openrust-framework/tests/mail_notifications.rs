@@ -1790,6 +1790,98 @@ fn app(root: &Path) -> Application {
 }
 
 #[tokio::test]
+async fn mail_rejects_invalid_final_configuration_in_boot_and_artisan() {
+    use openrust::{foundation::BootstrapError, testing::TestApp};
+
+    for (value, diagnostic) in [
+        (json!(false), "mail 必须为配置映射"),
+        (Json::Null, "mail 必须为配置映射"),
+        (json!({"default":"missing-mailer"}), "missing-mailer"),
+        (json!({"queue_connection":"missing-queue"}), "missing-queue"),
+    ] {
+        let application = || {
+            let value = value.clone();
+            TestApp::create(|builder| {
+                builder.booted_sync(move |app| {
+                    app.config()?.set("mail", value)?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let mut app = application();
+        let error = app.boot().await.expect_err("最终邮件配置无效，应启动失败");
+        assert!(
+            matches!(&error, BootstrapError::Mail(message) if message.contains(diagnostic)),
+            "{error:?}"
+        );
+        let worker = application()
+            .artisan(["queue:work", "--once", "--sleep=0"])
+            .await;
+        worker.assert_exit_code(1);
+        assert!(
+            worker.stderr.contains("邮件配置无效") && worker.stderr.contains(diagnostic),
+            "{worker:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn mail_uses_the_transport_registered_in_booted_on_the_first_http_request() {
+    use openrust::{mail::MailManager, testing::TestApp};
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .booting(|app| {
+                app.config()?.set("mail.default", json!("before-booted"))?;
+                Ok(())
+            })
+            .booted_sync(|app| {
+                let log = app.base_path().join("booted-mail.log");
+                app.container()
+                    .make::<MailManager>()?
+                    .extend("late", move |_| {
+                        Ok(Arc::new(FixtureMailTransport(log.clone())))
+                    });
+                app.config()?.set(
+                    "mail",
+                    json!({"default":"late", "mailers":{"late":{"transport":"late"}},
+                           "from":{"address":"sender@example.test"}}),
+                )?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/booted-mail", || async {
+                    let message = openrust::mail::Message::new()
+                        .subject("Booted mail")
+                        .text("Ready");
+                    let sent = Mail::to("recipient@example.test")
+                        .unwrap()
+                        .send_now(&message)
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    sent.id().unwrap().to_owned()
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    let log = app.root().join("booted-mail.log");
+    app.boot().await.unwrap();
+    assert!(!log.exists());
+    app.get("/booted-mail")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("recorded");
+    assert_eq!(
+        std::fs::read_to_string(log).unwrap(),
+        "transport recipient@example.test\n"
+    );
+}
+
+#[tokio::test]
 async fn ses_transports_resolve_independently_without_credentials_or_network_access() {
     use openrust::mail::{MailError, MailManager};
     let root = tempfile::tempdir().unwrap();

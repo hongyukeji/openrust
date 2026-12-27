@@ -210,6 +210,8 @@ impl Mailable for OrderShipped {
 
 `config/mail.rs` 定義預設郵件器、命名郵件器和寄件人。骨架預設使用 `log` 驅動，在 debug 層級寫入 MIME 郵件。`array` 驅動可透過 `Mailer::sent` 檢查目前應用程式的郵件。
 
+應用程式在 `booted` 回呼結束後驗證最終的 `mail` 設定，包括預設郵件器、已註冊的傳輸、組合郵件器和佇列參照。明確提供的 `mail` 設定區段必須為物件。郵件器在投遞需要時才連線至供應商。
+
 使用 SMTP 時設定 `MAIL_MAILER=smtp`，再設定 `MAIL_HOST`、`MAIL_PORT` 或 `MAIL_URL`。URL 覆寫其提供的連線欄位。`smtps` 使用隱含 TLS。`smtp` 在伺服器支援時使用 STARTTLS，設定憑證時必須成功升級 TLS。
 
 SMTP 預設使用系統信任庫驗證憑證鏈和伺服器主機名稱。私有 CA 可透過行程環境變數 `SSL_CERT_FILE` 或 `SSL_CERT_DIR` 提供受信任憑證；寄信行程和 Worker 應使用相同的信任設定。

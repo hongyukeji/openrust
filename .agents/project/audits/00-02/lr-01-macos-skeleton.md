@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 邮件校验使用最终启动配置 {#mail-final-startup-configuration}
+
+2026-12-27 从 `a9daa4853` 接续。固定 Laravel Rust 在登记邮件驱动时检查具名邮件器、组合引用与队列，失败归入 `StartupError::Mail`。OpenRust 将同一检查移到 `booted` 完成后，并拒绝非对象的 `mail` 配置段。检查仍使用现有邮件和队列管理器，无需创建传输或连接供应商。 [固定版驱动校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/drivers.rs#L109)
+
+将回归单独放入基线后，`booted` 尚未修正的默认邮件器让应用提前退出，另一个应用却在回调将 `mail` 改为布尔值后成功启动。两项失败均经实际入口复现，见 `target/tmp/artisan-db-sqlsrv/mail-final-settings-baseline.log`。
+
+Windows x64、Rust 1.99.0 经构建守卫执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --features redis --test mail_notifications --test cache_extensions --test workflow_config`，分别通过 44、23 和 6 项。`boot()` 和 `queue:work --once --sleep=0` 拒绝布尔值、`null`、未定义邮件器与未定义队列连接，Artisan 退出 1 并保留配置诊断。另一个应用在 `booted` 修复配置并注册传输，首个 HTTP 请求收到自定义回执且只写入一条发送记录。外部 SMTP、MySQL 与 Redis 联合投递路径不计入本次新增验收。
+
+默认应用另运行 `cargo +1.99.0 test --locked --offline -p openrust --test application_resolve`，12 项启动及 TCP 探活回归全部通过。框架库与三个定向目标通过严格 Clippy，改动范围格式、三语内容及 Git 差异检查通过。两种功能组合的结果见 `target/tmp/artisan-db-sqlsrv/mail-final-settings-verified.log`。
+
 ## 服务提供者的迁移错误分类 {#provider-migration-classification}
 
 2026-12-27 从 `75dcc3972` 接续。固定 Laravel Rust 在应用与扩展完成迁移登记后，以 `StartupError::Migrations` 报告重复项。OpenRust 的应用迁移预检已采用此变体，实际 Provider 登记同名迁移时，旧版将其包装为 `ProviderRegistrationFailed`。框架现保留迁移错误分类，并在诊断中包含提供者和重复迁移名。三语文档根据公开签名修正了 `try_create()` 和 `create()` 的失败行为。 [固定版数据库注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1138-L1144)

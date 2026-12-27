@@ -210,6 +210,8 @@ impl Mailable for OrderShipped {
 
 `config/mail.rs` 定义默认邮件器、命名邮件器和发件人。骨架默认使用 `log` 驱动，在 debug 级别写入 MIME 邮件。`array` 驱动可通过 `Mailer::sent` 检查当前应用的邮件。
 
+应用在 `booted` 回调结束后校验最终的 `mail` 配置，包括默认邮件器、已注册的传输、组合邮件器和队列引用。显式提供的 `mail` 配置段必须为对象。邮件器在投递需要时才连接供应商。
+
 使用 SMTP 时设置 `MAIL_MAILER=smtp`，再配置 `MAIL_HOST`、`MAIL_PORT` 或 `MAIL_URL`。URL 覆盖其提供的连接字段。`smtps` 使用隐式 TLS。`smtp` 在服务器支持时使用 STARTTLS，配置凭据时必须成功升级 TLS。
 
 SMTP 默认使用系统信任库校验证书链和服务器主机名。私有 CA 可通过进程环境变量 `SSL_CERT_FILE` 或 `SSL_CERT_DIR` 提供受信任证书；发信进程和 Worker 应使用相同的信任配置。

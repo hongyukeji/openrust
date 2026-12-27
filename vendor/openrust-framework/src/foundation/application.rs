@@ -2017,11 +2017,6 @@ impl Application {
                 .map_err(BootstrapError::Broadcast)?;
             self.shared
                 .container
-                .make::<crate::mail::MailManager>()?
-                .validate_drivers(&queues)
-                .map_err(BootstrapError::Mail)?;
-            self.shared
-                .container
                 .make::<crate::hashing::HashManager>()
                 .map_err(|error| BootstrapError::Hashing(error.to_string()))?
                 .validate_rounds()
@@ -2098,11 +2093,13 @@ impl Application {
                     .validate(config.as_ref())
                     .map_err(|error| BootstrapError::Search(error.to_string()))?;
             }
+            let queues = self.shared.container.make::<crate::queue::QueueManager>()?;
+            queues.validate_drivers().map_err(BootstrapError::Queue)?;
             self.shared
                 .container
-                .make::<crate::queue::QueueManager>()?
-                .validate_drivers()
-                .map_err(BootstrapError::Queue)?;
+                .make::<crate::mail::MailManager>()?
+                .validate_drivers(&queues)
+                .map_err(BootstrapError::Mail)?;
             let workflow = config
                 .section::<crate::config::workflow::Workflow>()
                 .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
