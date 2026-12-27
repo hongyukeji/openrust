@@ -203,6 +203,8 @@ Schedule the bounded command for each receipt scope. Keep the stored queue conne
 ./artisan webhook-client:recover --scope=billing/site-a --limit=100
 ```
 
+Each recovery batch uses a shared 30-second budget for queue probes, replay authorization, and enqueueing. Each authorization or enqueue wait uses at most 15 seconds of that budget. When the budget runs out, the next run can claim any still-eligible intents left untouched by the current batch.
+
 When a dispatch fails, the command reports counts for replay authorization, route decoding, and queue dispatch. It omits receipt IDs, route contents, and raw errors. A queue dispatch failure alone does not prove that the broker was offline.
 
 Add `--backlog` to the preview for a JSON report. `ready` is capped by `--limit`. If `has_more` is true, at least that many records are ready. `oldest_ready_at` is the earliest eligible dispatch time in Unix seconds, or null when the scope has no ready record. The application can read the same report through `DatabaseWebhookStore::inspect_dispatch_backlog` without contacting the queue.

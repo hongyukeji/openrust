@@ -169,6 +169,25 @@ fn postgres() {
 }
 
 #[test]
+fn recovery_budget_sqlite() {
+    Host::new("sqlite").recovery_budget();
+}
+
+#[test]
+fn recovery_budget_mysql() {
+    db::isolated("routes::recovery_budget_mysql", "mysql", || {
+        Host::new("mysql").recovery_budget();
+    });
+}
+
+#[test]
+fn recovery_budget_postgres() {
+    db::isolated("routes::recovery_budget_postgres", "postgres", || {
+        Host::new("pgsql").recovery_budget();
+    });
+}
+
+#[test]
 fn terminal_replay_sqlite() {
     Host::new("sqlite").terminal_replay();
 }

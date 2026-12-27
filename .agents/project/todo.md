@@ -1701,6 +1701,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
+- [x] WH-03 / WH-06 接收补派限制单轮外部等待。SQLite、MySQL、PostgreSQL 和 Redis 实测迟到确认、不领取超出预算的意图、下一轮恢复及三条任务完整消费。 [开发记录](audits/webhooks/dispatch-recovery.md#dispatch-recovery-batch-budget)
 - [x] WH-V08 / WS-07 重复 `Retry-After` 回到配置退避。SQLite、MySQL、PostgreSQL 真实投递复验重复行、单行非法合并值、秒数、日期和截止。 [开发记录](audits/webhooks/first-delivery.md#duplicate-retry-after)
 - [x] WH-05 出站有界恢复不会反复优先选择较早的暂停投递。SQLite、MySQL、PostgreSQL 实测健康投递入队、到期收尾、暂停解除和积压预览。[开发记录](audits/webhooks/outbound-backlog.md#paused-endpoint-recovery-order)
 - [x] WH-05 / WH-06 出站具名端点凭据轮换后可按授权重放至同一目的地。SQLite、MySQL、PostgreSQL 通过端点正反例和原有直接 URL 重放。[开发记录](audits/webhooks/outbound-replay.md#managed-endpoint-credential-rotation)

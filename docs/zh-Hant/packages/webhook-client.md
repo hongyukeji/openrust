@@ -203,6 +203,8 @@ Provider 註冊 `webhook_calls` 遷移，使用 `DatabaseWebhookStore` 前執行
 ./artisan webhook-client:recover --scope=billing/site-a --limit=100
 ```
 
+每輪復原的佇列探測、重放授權與入列共用 30 秒預算。單次授權或入列最多占用其中 15 秒。預算用完後，本輪尚未領取且仍符合條件的意圖可由下一輪繼續領取。
+
 派發失敗時，指令分別統計重放授權、路由解碼和佇列派發階段的失敗筆數，不輸出接收 ID、路由內容或原始錯誤。僅憑佇列派發失敗不能斷定佇列後端已離線。
 
 在預演指令中加 `--backlog` 可輸出 JSON。 `ready` 受 `--limit` 限制，`has_more` 為真時表示至少有該數量的記錄就緒。 `oldest_ready_at` 為最早可補派的 Unix 秒時間，目前範圍沒有就緒記錄時為 null。應用可呼叫 `DatabaseWebhookStore::inspect_dispatch_backlog` 讀取同一報告，無須連線至佇列。

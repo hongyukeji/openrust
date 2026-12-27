@@ -824,6 +824,9 @@ impl openrust_webhook_client::replay::ReplayPolicy for FixtureReplayPolicy {
         openrust_webhook_client::Result<Option<openrust_webhook_client::replay::ReplayLimits>>,
     > {
         Box::pin(async move {
+            if std::env::var_os("FIXTURE_HOLD_REPLAY_AUTHORIZATION").is_some() {
+                std::future::pending::<()>().await;
+            }
             Ok(((request.actor == "fixture-operator"
                 || (request.actor == "admin:1"
                     && std::env::var_os("FIXTURE_WEBHOOK_ADMIN").is_some()))

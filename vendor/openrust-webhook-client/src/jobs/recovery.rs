@@ -8,9 +8,12 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime},
 };
+use tokio::time::{Instant, timeout_at};
 
 pub(super) const RECOVERY_JOB_PREFIX: &str = "openrust_webhook_client::dispatch_recovery::";
-const DISPATCH_TIMEOUT: Duration = Duration::from_secs(15);
+const RECOVERY_BUDGET: Duration = Duration::from_secs(30);
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(15);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// 可持久化的具名队列路由。只保存连接、队列、Job 注册名及选项。
 pub struct RecoveryDispatch(QueueRoute);
@@ -124,8 +127,12 @@ impl QueuedWebhookJob {
         }
         store.expire_deferred_dispatches(limit).await?;
         store.prune_settled_dispatches(limit).await?;
+        let stop_at = Instant::now() + RECOVERY_BUDGET;
         let mut unavailable = std::collections::HashSet::new();
         for row in rows {
+            if Instant::now() >= stop_at {
+                break;
+            }
             let id = text(&row, "call_id")?;
             let retry_after = match row.get("processing_retry_after") {
                 Some(Value::Null) => None,
@@ -143,8 +150,8 @@ impl QueuedWebhookJob {
                 let key = (route.connection.clone(), route.queue.clone());
                 if unavailable.contains(&key)
                     || !matches!(
-                        tokio::time::timeout(
-                            Duration::from_secs(3),
+                        timeout_at(
+                            stop_at.min(Instant::now() + PROBE_TIMEOUT),
                             queue.probe_recovery_queue(&route.connection, &route.queue)
                         )
                         .await,
@@ -161,6 +168,9 @@ impl QueuedWebhookJob {
                     continue;
                 }
             }
+            if Instant::now() >= stop_at {
+                break;
+            }
             let Some(token) = store.claim_dispatch(id, metadata.replay_generation).await? else {
                 continue;
             };
@@ -171,8 +181,11 @@ impl QueuedWebhookJob {
                 revision: &metadata.revision,
                 replay_generation: metadata.replay_generation,
             };
-            let Ok(replay_until) =
-                crate::replay::authorize_generation(store, id, metadata.replay_generation).await
+            let Ok(Ok(replay_until)) = timeout_at(
+                stop_at.min(Instant::now() + ATTEMPT_TIMEOUT),
+                crate::replay::authorize_generation(store, id, metadata.replay_generation),
+            )
+            .await
             else {
                 failures.authorization += 1;
                 continue;
@@ -181,10 +194,15 @@ impl QueuedWebhookJob {
                 failures.route += 1;
                 continue;
             };
-            if RecoveryDispatch(route)
-                .enqueue(queue, receipt, replay_until)
-                .await
-                .is_err()
+            if Instant::now() >= stop_at
+                || !matches!(
+                    timeout_at(
+                        stop_at.min(Instant::now() + ATTEMPT_TIMEOUT),
+                        RecoveryDispatch(route).enqueue(queue, receipt, replay_until),
+                    )
+                    .await,
+                    Ok(Ok(()))
+                )
             {
                 failures.enqueue += 1;
                 continue;
@@ -250,10 +268,7 @@ impl RecoveryDispatch {
             after_commit: Some(false),
             ..Default::default()
         };
-        let sent = tokio::time::timeout(DISPATCH_TIMEOUT, queue.dispatch(payload, options, None))
-            .await
-            .map_err(|_| Error::DispatchFailed)??;
-        match sent {
+        match queue.dispatch(payload, options, None).await? {
             DispatchResult::Queued(_) => Ok(()),
             _ => Err(Error::DispatchFailed),
         }

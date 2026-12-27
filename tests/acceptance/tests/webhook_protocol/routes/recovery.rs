@@ -40,6 +40,10 @@ impl Deref for Recovery<'_> {
     }
 }
 impl Host {
+    pub(super) fn recovery_budget(&mut self) {
+        self.with_recovery_queue(true, |recovery| recovery.dispatch_budget());
+    }
+
     pub(super) fn terminal_replay(&mut self) {
         let connection = "foreign-database";
         self.app.vars.push((FIXTURE, connection.into()));
@@ -55,6 +59,27 @@ impl Host {
     }
 
     pub(super) fn recovery(&mut self, use_redis: bool) {
+        self.with_recovery_queue(use_redis, |r| {
+            let unrelated = r.sql(OTHERS);
+            let id = r.commit();
+            r.outage(&id);
+            r.deliver(&id);
+            let receipt = r.budget();
+            r.replay(&receipt);
+            r.deferrals();
+            assert_eq!(r.sql(OTHERS), unrelated);
+            r.change(&receipt, "created_at=1,processed_at=1");
+            assert!(
+                r.cli(&["webhook-client:prune", ARG])
+                    .contains("已清理 1 条")
+            );
+            r.reject(r.app.cmd().env(ALLOW, "1"), &replay(&receipt), 20);
+            assert_eq!(r.sql(REPLAYS), "0");
+            r.late_ack();
+        });
+    }
+
+    fn with_recovery_queue(&mut self, use_redis: bool, exercise: impl FnOnce(&Recovery<'_>)) {
         let count = self.app.vars.len();
         let connection = if use_redis {
             "redis"
@@ -74,33 +99,77 @@ impl Host {
                 ("REDIS_QUEUE_RETRY_AFTER", "8".into()),
             ]);
         }
-        let r = Recovery {
+        exercise(&Recovery {
             host: self,
             connection,
             redis,
             prefix,
-        };
-        let unrelated = r.sql(OTHERS);
-        let id = r.commit();
-        r.outage(&id);
-        r.deliver(&id);
-        let receipt = r.budget();
-        r.replay(&receipt);
-        r.deferrals();
-        assert_eq!(r.sql(OTHERS), unrelated);
-        r.change(&receipt, "created_at=1,processed_at=1");
-        assert!(
-            r.cli(&["webhook-client:prune", ARG])
-                .contains("已清理 1 条")
-        );
-        r.reject(r.app.cmd().env(ALLOW, "1"), &replay(&receipt), 20);
-        assert_eq!(r.sql(REPLAYS), "0");
-        r.late_ack();
-        drop(r);
+        });
         self.app.vars.truncate(count);
     }
 }
 impl Recovery<'_> {
+    fn dispatch_budget(&self) {
+        let server = self.launch("dispatch-budget-http", &mut self.app.cmd());
+        let bodies: [&[u8]; 3] = [b"slow-first", b"slow-second", b"next-scan"];
+        let ids = bodies.map(|body| {
+            assert_eq!(self.post("recovery", body).unwrap(), 200);
+            self.find("recovery", body)
+        });
+        drop(server);
+        for (index, id) in ids.iter().enumerate() {
+            self.write(&format!(
+                "UPDATE webhook_dispatch_intents SET available_at={} WHERE call_id='{id}'",
+                index + 1
+            ));
+        }
+
+        let gate = self.path("dispatch-budget-ack");
+        fs::create_dir(&gate).unwrap();
+        let (code, output, errors) = self.invoke(
+            self.app
+                .cmd()
+                .env("FIXTURE_HOLD_AFTER_REDIS_ENQUEUE", &gate),
+            &[RECOVER, ARG, "--limit=3"],
+            65,
+            false,
+        );
+        assert_eq!(code, Some(1), "{output}{errors}");
+        assert!(gate.join("entered").exists());
+        assert!(
+            output.contains("已派发 0 条 Webhook 接收记录，2 条待重试"),
+            "{output}"
+        );
+        self.pending(2);
+        assert_eq!(self.sql(CLAIMS), "2");
+        assert_eq!(self.intent(&ids[2], "COUNT(claim_token)"), "0");
+
+        self.dispatch_one();
+        self.pending(3);
+        let mut processed = BTreeSet::new();
+        for index in 0..ids.len() {
+            let output = self.path(&format!("dispatch-budget-worker-{index}.json"));
+            self.app.run(
+                self.independent().env(OUTPUT, &output),
+                &self.worker(),
+                true,
+            );
+            let body: Vec<u8> = serde_json::from_value(read(&output)["body"].clone()).unwrap();
+            assert!(processed.insert(body));
+        }
+        assert_eq!(processed, BTreeSet::from(bodies.map(<[u8]>::to_vec)));
+        self.pending(0);
+        for id in ids {
+            assert_eq!(self.call(&id, "COUNT(processed_at)"), "1");
+        }
+        assert!(self.cli(PREVIEW).contains("可派发 0 条"));
+        assert!(
+            self.cli(&[RECOVER, ARG, "--limit=3"])
+                .contains("已派发 0 条")
+        );
+        assert_eq!(self.sql(INTENTS), "0");
+    }
+
     fn replay_terminal_failure(&self, body: &[u8], attempts: usize) {
         let id = self.accept(PROCESS, body);
         self.dispatch_one();
@@ -659,6 +728,19 @@ impl Recovery<'_> {
         ));
         self.ready(id);
         self.reject(&mut self.rotated("removed"), SWEEP, 20);
+        self.pending(0);
+        self.ready(id);
+        let (_, timed_out, errors) = self.invoke(
+            self.rotated("retained")
+                .env("FIXTURE_HOLD_REPLAY_AUTHORIZATION", "1"),
+            SWEEP,
+            25,
+            false,
+        );
+        assert!(
+            timed_out.contains("重放授权 1，路由解码 0，队列派发 0"),
+            "{timed_out}{errors}"
+        );
         self.pending(0);
         self.ready(id);
         assert!(
