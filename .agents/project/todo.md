@@ -1654,9 +1654,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-05：候选 Linux 镜像的两个并发 WebSocket 消费者均按序收到两批共 20 条签名发布消息。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
 - [ ] LR-05：继续实测慢接收连接的写入超时。单连接关停排空和内部写入调度已通过。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
-- [ ] LR-05：独立及托管模式补验启动配置错误。`invalid_apps_report_the_problem_without_credentials` 已核对构建入口的配置诊断及脱敏。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
-- [ ] LR-05：验证 Linux 和 macOS 独立 Reverb 进程文件上限、托管模式及无效主机名提前失败。
-- [ ] LR-05：验证 Reverb commands 捕获退出码、应用二进制独立启动与关停。
+- [x] LR-05：候选 Linux Release 的独立及托管模式均拒绝无效应用配置，退出 1 且保留凭据脱敏。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
+- [ ] LR-05：候选 Linux Release 实测独立进程文件软上限提升，两种模式均提前拒绝非法主机名。macOS 目标实机继续按相同入口复验。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
+- [x] LR-05：Windows Cargo 命令测试检查捕获输出时的退出码 1。候选 Linux 独立制品接受 `reverb:restart`，命令及监听进程均退出 0。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 - [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
 - [x] LR-05 Pennant 数据库并发修复已通过三库实测，覆盖损坏 JSON、丰富值类型变化、先写入的有效值及旧门面解码错误。 [冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
 - [x] LR-05 Pennant 的外部特性名在共享页面批量读取时排序去重，通过自定义存储、HTTP 和 Blade 验证独立作用域的值。 [开发记录](audits/pennant/README.md#external-feature-batch)

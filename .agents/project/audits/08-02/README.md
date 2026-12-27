@@ -105,3 +105,11 @@ Chrome 使用 Echo 2.2.6 和 pusher-js 8.6.0，通过实际代理验证 `reverb`
 - 同应用两个节点上已登录但未订阅的连接，以及只通过在线频道订阅匹配成员身份的连接，均由签名用户终止命令关闭，观察者收到成员移除。另一用户和另一应用的同名用户继续响应 `pusher:ping`。三个进程均经 `SIGTERM` 退出 0。
 
 经守卫 `rel-v01-linux` 使用 `node` 执行 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/linux-probes/verify-reverb-redis.mjs`，原始输出见同候选的 `reverb-redis-candidate-termination.log`。本轮使用 Docker Desktop 的同机节点。迟到确认、租约竞争和跨物理机部署按各自待办复验。
+
+## 候选 Linux Release 的 Reverb 启动和退出 {#rel-v01-16b3311bd-reverb-start}
+
+同一完整 OCI 镜像分别提供独立 `artisan reverb:start` 和托管的应用入口。每个入口在隔离容器依次试验 `REVERB_APP_ID` 为 null、仅含空格的 `REVERB_APP_SECRET` 和带控制字符的 `REVERB_HOST`。六次均在监听前退出 1，分别记录应用配置格式无效、凭据须非空和无效主机名的诊断，输出不含夹具凭据或非法主机名原值。
+
+独立监听设置 `nofile=1024:4096` 后启动。HTTP `/up` 返回 200，实际监听进程的文件软上限提升至硬上限 4,096。容器内另一个进程执行 `artisan reverb:restart`，指令和监听进程均退出 0。Windows 已验包测试 `captured_start_refuses_to_launch_a_server` 在 Artisan 捕获输出时检查退出 1，`file_limit_respects_hard_limit_and_macos_ceiling` 覆盖平台计算。macOS 实机待按目标版本复验。
+
+经守卫 `rel-v01-linux` 运行 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/linux-probes/verify-reverb-start.py`，日志位于同候选的 `reverb-start-linux-retry.log`。
