@@ -74,7 +74,7 @@ When an application combines `Queues` and `UserJobs` in one `Recorders` instance
 
 `SlowOutgoingRequests` measures native HTTP client attempts, including failed attempts and retries. URL credentials are removed before ignore and grouping rules run. Custom transports can pass an absolute URL and millisecond duration to `SlowOutgoingRequests::record_outgoing`, which uses the same rules.
 
-Slow request timing includes response termination middleware and deferred work, including on error responses. User attribution is captured within the request scope before termination. The session guard’s logout event preserves the signed-out user’s identity for that request. Later requests resolve their own identity.
+Slow request timing includes response termination middleware and deferred work, including on error responses. Pulse keeps the identity already resolved by authentication. At recording time it can also use an identity supplied through `remember_user` on the request's Pulse instance, including during deferred work. The session guard's logout event remembers the signed-out user for that request. Later requests resolve their own identity.
 
 Use ordered `[[pattern, value], ...]` arrays for `groups` and pattern-specific `threshold` values. For example, `[["/^orders:\\d+$/", "orders:*"]]` preserves first-match precedence; object forms follow JSON object key order. Job sampling uses UUIDs consistently across their lifecycle. Request keys use matched routes instead of individual dynamic IDs. Outgoing HTTP URLs omit usernames and passwords. Unicode character classes are enabled by `u`. The `r` modifier requires PCRE2 10.43 or later.
 

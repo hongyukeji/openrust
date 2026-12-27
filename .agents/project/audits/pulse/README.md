@@ -1,5 +1,11 @@
 # Pulse
 
+## 请求终止阶段的用户归因 {#termination-remembered-user}
+
+2026-12-27 从 `4c8ac1375` 接续。固定 Pulse 在请求生命周期结束时运行慢请求和用户请求记录器，并从认证状态或已记住的身份归因。OpenRust 基线从 HTTP 内核复现延后工作调用 `remember_user` 后，`user_request` 与 `slow_user_request` 均缺失。首轮回归进一步确认，第一个记录器入库时会清空备用身份，第二个记录器因此漏记。现在两个记录器共用一次请求终止时的身份快照，优先使用已解析的认证身份，然后使用同一 Pulse 实例上更新后的备用身份，也保留响应前已记住的身份以跨越正常的缓冲清理。 `flush` 和 `ingest` 的清理契约沿用原实现。 [固定慢请求 Recorder](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php#L34-L70) · [固定用户请求 Recorder](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php#L34-L62) · [固定入库与清理](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L246-L301)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider --test worker`，SQLite Provider 41 项、Worker 3 项通过。独立 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `request_recorders_read_a_user_remembered_by_deferred_work` 与 `dashboard_rechecks_a_browser_session_after_sign_out`。应用 HTTP 内核和仓储核对低缓冲触发入库、延后身份、已有认证、后续匿名隔离及实际会话登出。Pulse 库与两个测试目标严格 Clippy、范围格式、三语正文和差异检查通过。日志 `target/tmp/artisan-db-sqlsrv/pulse-late-user-{confirmed-baseline,regressions,shared-regressions,mysql,pgsql}.log`。此次 Livewire 使用原生 HTTP 快照，PHP 客户端的完整更新链继续按原专项跟踪。
+
 ## 慢查询与异常位置开关 {#recorder-location-values}
 
 2026-12-27 从 `7b259fe8a` 接续。固定 Pulse 直接按 PHP 真值判断 `SlowQueries.location` 与 `Exceptions.location`。旧版 OpenRust 只有显式布尔 `false` 才关掉位置采集。SQLite 上的应用 HTTP 基线中，使用 `null`、`0` 或 `"0"` 后，慢查询和异常条目仍各写入三条位置。两个记录器改用框架已有的 PHP 真值判断。省略 `location` 时仍使用原生默认设置。 [固定慢查询记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L35-L60) · [固定异常记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Exceptions.php#L43-L61)

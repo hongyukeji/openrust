@@ -5,7 +5,7 @@ use openrust::{contracts::config::Repository as ConfigRepository, support::Lotte
 use std::{
     future::Future,
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, Mutex, OnceLock, RwLock,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
@@ -64,6 +64,7 @@ pub struct Pulse {
     ingest: Arc<dyn Ingest>,
     entries: Mutex<Vec<Item>>,
     remembered_user_id: RwLock<Option<String>>,
+    request_recorder_user_id: OnceLock<Option<String>>,
     lazy: Mutex<LazyQueue>,
     should_record: AtomicBool,
     ignoring: AtomicUsize,
@@ -151,6 +152,7 @@ impl Pulse {
             automatic_recording: AtomicBool::new(false),
             entries: Mutex::default(),
             remembered_user_id: RwLock::default(),
+            request_recorder_user_id: OnceLock::new(),
             lazy: Mutex::default(),
             should_record: AtomicBool::new(true),
             ignoring: AtomicUsize::new(0),
@@ -524,12 +526,22 @@ impl Pulse {
             .ok()
             .and_then(|a| a.resolved_user(None))
             .and_then(|u| self.users.key(u.as_ref()))
-            .or_else(|| {
-                self.remembered_user_id
-                    .read()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone()
-            })
+            .or_else(|| self.remembered_user_id())
+    }
+    pub(crate) fn remembered_user_id(&self) -> Option<String> {
+        self.remembered_user_id
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+    pub(crate) fn request_recorder_user_id(
+        &self,
+        resolve: impl FnOnce() -> Option<String>,
+    ) -> Option<&str> {
+        // 各请求记录器共用终止时的身份，前一个记录器入库时会清空备用身份。
+        self.request_recorder_user_id
+            .get_or_init(resolve)
+            .as_deref()
     }
     pub async fn report(&self, class: impl Into<String>, location: Option<String>) -> &Self {
         self.dispatch_exception(crate::events::ExceptionReported {

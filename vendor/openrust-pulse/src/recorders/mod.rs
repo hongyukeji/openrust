@@ -193,10 +193,6 @@ impl Recorders {
             else {
                 return Ok(());
             };
-            let user = pulse.resolve_authenticated_user_id();
-            if self.only == Some("UserRequests") && user.is_none() {
-                return Ok(());
-            }
             let mut path = format!(
                 "{}/{}",
                 route.domain.as_deref().unwrap_or(""),
@@ -227,7 +223,6 @@ impl Recorders {
                 path,
                 via,
                 timestamp: e.request_started_at / 1000,
-                user,
                 snapshot,
             });
             if let Ok(owner) = crate::facades::Pulse::get_facade_root()
@@ -235,9 +230,14 @@ impl Recorders {
             {
                 let pending = observation.clone();
                 let recorders = self.clone();
+                let resolve_user = pulse.authenticated_user_id_resolver();
+                let remembered_at_response = pulse.remembered_user_id();
                 if openrust::foundation::http::after_termination(move |duration| async move {
+                    let user = owner.request_recorder_user_id(|| {
+                        resolve_user(&owner).or(remembered_at_response)
+                    });
                     if owner
-                        .rescue(pending.record(&recorders, &owner, duration))
+                        .rescue(pending.record(&recorders, &owner, duration, user))
                         .await
                         != Some(false)
                     {
@@ -250,7 +250,10 @@ impl Recorders {
                     return Ok(());
                 }
             }
-            observation.record(self, pulse, e.duration).await?;
+            let user = pulse.resolve_authenticated_user_id();
+            observation
+                .record(self, pulse, e.duration, user.as_deref())
+                .await?;
         } else if let Some((kind, key)) = event
             .downcast_ref::<CacheHit>()
             .map(|e| ("cache_hit", e.key.as_str()))
@@ -507,7 +510,6 @@ struct RequestObservation {
     path: String,
     via: String,
     timestamp: i64,
-    user: Option<String>,
     snapshot: Option<LivewireSnapshot>,
 }
 
@@ -567,6 +569,7 @@ impl RequestObservation {
         recorders: &Recorders,
         pulse: &Pulse,
         duration: std::time::Duration,
+        user: Option<&str>,
     ) -> Result<bool> {
         let mut needs_ingest = false;
         let slow_options = request_recorder_result(
@@ -575,7 +578,7 @@ impl RequestObservation {
             &mut needs_ingest,
         )
         .flatten();
-        let user_options = if self.user.is_some() {
+        let user_options = if user.is_some() {
             request_recorder_result(
                 recorders.sampled_options("UserRequests", None),
                 pulse,
@@ -620,18 +623,14 @@ impl RequestObservation {
                 .max()
                 .count();
             needs_ingest = true;
-            if let Some(user) = self
-                .user
-                .as_deref()
-                .filter(|user| !matches!(*user, "" | "0"))
-            {
+            if let Some(user) = user.filter(|user| !matches!(*user, "" | "0")) {
                 pulse
                     .record("slow_user_request", user, None, Some(self.timestamp))
                     .await
                     .count();
             }
         }
-        if let Some(user) = self.user.as_deref()
+        if let Some(user) = user
             && let Some(options) = user_options.as_ref()
             && request_recorder_result(
                 Recorders::matches_options(options, path, None),

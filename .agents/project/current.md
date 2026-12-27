@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 在请求终止时读取同一请求实例的备用身份，延后工作可通过 `remember_user` 归因。已有认证身份保持优先。 [请求终止用户归因](audits/pulse/README.md#termination-remembered-user)
+
 2026-12-27 Telescope 可记录集合批次下一层普通与多态关联查询的应用位置。三库 HTTP 核对调用行、批次缓存及未知别名拒绝。 [集合批次嵌套查询](audits/telescope/README.md#nested-related-batch-callers)
 
 2026-12-27 中断的事务会拒绝登记父级提交和回滚回调，普通提交回调共用同一检查。 [事务回调回归](audits/02-04/README.md#interrupted-transaction-callbacks)

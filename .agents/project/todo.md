@@ -1850,6 +1850,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **Pulse 位置开关**。SQLite、MySQL 和 PostgreSQL 验证慢查询和异常按显式 `false`、`null`、`0` 和 `"0"` 关闭来源位置，仍保存指标。 [开发记录](audits/pulse/README.md#recorder-location-values)
 - [x] **Telescope 多态类型发现**。三库通过实际 HTTP 和诊断仓储核对 11 条发现查询的来源，覆盖不同关系筛选、预加载和未知别名拒绝。 [开发记录](audits/telescope/README.md#morph-discovery-callers)
 - [x] **Pulse 请求终止采样**。三库实测两个请求 Recorder 读取终止后的配置，并将采集归入首个 Livewire 组件的页面。[开发记录](audits/pulse/README.md#request-termination-sampling)
+- [x] **Pulse 请求终止用户归因**。延后工作保留的身份可参与普通和慢用户请求计数，已有认证身份优先。 [开发记录](audits/pulse/README.md#termination-remembered-user)
 - [x] **Pulse 登出请求归因**。SQLite、MySQL 和 PostgreSQL 通过实际会话登出核对两个请求 Recorder 及后续访客请求隔离。 [开发记录](audits/pulse/README.md#logout-request-attribution)
 - [x] **Pulse Livewire 快照类型**。三库通过有效页面快照、空结构回退和非空结构错误，核对 HTTP 响应、两个请求 Recorder 及实际仓储。 [开发记录](audits/pulse/README.md#livewire-snapshot-input-shape)
 - [x] **Pulse Livewire 页面路径类型**。三库实测数字与布尔路径、null 回退、对象和数组错误，以及认证用户计数及慢请求归因。[开发记录](audits/pulse/README.md#livewire-memo-path-values)

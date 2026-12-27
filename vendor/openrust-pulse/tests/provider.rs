@@ -312,6 +312,111 @@ async fn request_recorders_read_livewire_sampling_options_after_deferred_work() 
 }
 
 #[tokio::test]
+async fn request_recorders_read_a_user_remembered_by_deferred_work() {
+    fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            openrust::support::facades::Auth::user(request).await?;
+            request.json_field(None).await?;
+            if request.headers().contains_key("x-test-remember") {
+                let pulse = openrust_pulse::facades::Pulse::manager().unwrap();
+                let _ = openrust::support::defer(
+                    async move {
+                        pulse.remember_user(&Identity(57));
+                        Ok::<_, std::convert::Infallible>(())
+                    },
+                    None,
+                    true,
+                )
+                .unwrap();
+            }
+            Ok(Response::from("ok"))
+        })
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut values = recorder_database_config(root, env)?;
+                values.get_mut("pulse").unwrap()["ingest"]["buffer"] = json!(1);
+                values.get_mut("pulse").unwrap()["recorders"] = json!({
+                    "SlowRequests": {"threshold": 0},
+                    "UserRequests": {}
+                });
+                Ok(values)
+            })
+            .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
+            .with_route_files(Routing::default().api(|| {
+                Route::post("/remember-update", update)?.name("remember.livewire.update")?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    for (path, query, remember) in [
+        ("orders/remembered", "", true),
+        ("orders/anonymous", "", false),
+        ("orders/authenticated", "?user=1", true),
+    ] {
+        let mut request = http::Request::builder()
+            .method("POST")
+            .uri(format!("/api/remember-update{query}"))
+            .header("content-type", "application/json");
+        if remember {
+            request = request.header("x-test-remember", "yes");
+        }
+        let snapshot = json!({"memo":{"path":path}}).to_string();
+        let payload = json!({"components":[{"snapshot":snapshot}]}).to_string();
+        app.call(request.body(openrust::http::Body::from(payload)).unwrap())
+            .await
+            .unwrap()
+            .assert_ok();
+    }
+
+    let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    let rows = storage
+        .connection()
+        .table("pulse_entries")
+        .get_rows()
+        .await
+        .unwrap();
+    let actual = rows
+        .iter()
+        .map(|row| {
+            (
+                row.get("type").cloned().unwrap(),
+                row.get("key").cloned().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    for (kind, key) in [
+        ("user_request", "57".to_owned()),
+        ("slow_user_request", "57".to_owned()),
+        ("user_request", "42".to_owned()),
+        ("slow_user_request", "42".to_owned()),
+        (
+            "slow_request",
+            json!(["POST", "/orders/remembered", "via /api/remember-update"]).to_string(),
+        ),
+        (
+            "slow_request",
+            json!(["POST", "/orders/anonymous", "via /api/remember-update"]).to_string(),
+        ),
+        (
+            "slow_request",
+            json!(["POST", "/orders/authenticated", "via /api/remember-update"]).to_string(),
+        ),
+    ] {
+        assert!(
+            actual.contains(&(kind.into(), key.into())),
+            "缺少 {kind}: {actual:?}"
+        );
+    }
+    assert_eq!(actual.len(), 7);
+}
+
+#[tokio::test]
 async fn request_recorders_attribute_named_livewire_updates_to_the_decoded_page() {
     let mut app = TestApp::create(|builder| {
         builder
