@@ -174,6 +174,16 @@ Windows x64 和 Rust 1.99.0 的隔离源码经 `artisan-db-sqlsrv` 构建守卫�
 
 相关库与两个测试目标的严格 Clippy、全仓 879 个 Cargo 目标格式、三语正文和差异空白检查通过。
 
+<a id="redis-native-consumer-recovery"></a>
+
+## 2026-12-27 Redis 原生命令和订阅恢复
+
+对照固定 Laravel Rust v0.3.0 的 Redis 文档和连接实现。Windows x64、Rust 1.99.0，以冻结候选 `5af36abe7` 的框架源码单独启用 `redis` 构建消费者，实测独立 Redis 8.12.0。已有三项覆盖具名连接与逻辑库隔离、HTTP 与 Artisan 间的缓存读写、跨进程锁及断线恢复、三种类型化 TTL 返回、原有整数入口，以及应用时钟变化时继续读取 Redis 的实际租期。 [固定 Redis 文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md)
+
+新增用例通过 Cargo 发现并执行，实际核对类型化管道、事务的连续结果及错误命令造成整组写入取消。Lua 首次执行前脚本缺失，执行后进入脚本缓存并可用新参数再次执行。独占连接阻塞时，应用共享连接成功写入并唤醒接收端。回环代理只切断本轮订阅，确认断开期间发送无接收者，重新订阅后收到恢复后发布的消息。用例采用专属 Redis 和随机键名，结束时删除主动写入的键。
+
+守卫 `rel-v01-8e97c` 使用 `cargo test --locked --offline --release -p openrust -p openrust-framework --no-default-features --features redis --test redis --test cache_facade --no-run`。四项均定向实际执行，通过且无失败。原始日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/redis-time-feature.log` 与 `redis-native-retry.log`。以同一新增用例的隔离源码通过 Redis 目标严格 Clippy 及 879 个 Cargo 目标的格式检查，证据位于 `target/tmp/redischeck5af/`。其他模块级快捷命令、集群、哨兵和正式部署组合仍按所属验收范围跟踪。
+
 ## SQL Server IPv6 原生连接 {#sqlsrv-ipv6}
 
 2026-12-26 从 `b6e54c322` 接续 P0-03。固定 Laravel Rust `e67594d1` 无对应 SQL Server 连接器。本仓的 URL 解析会去掉 IPv6 括号，Tiberius 0.13.0 的 `Config::get_addr` 再拼接地址和端口时没有补括号。原生池改用主机与端口二元组建立套接字，专用客户端与原生连接复用同一主机取值。对连接配置中的带括号 IPv6 字面地址先去括号，再交给 TDS 客户端验证证书名称。

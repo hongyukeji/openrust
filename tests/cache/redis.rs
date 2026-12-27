@@ -23,6 +23,9 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 #[path = "../support/config_app.rs"]
 mod app;
 
+#[path = "../support/backend_gate.rs"]
+mod backend_gate;
+
 #[path = "../../config/mod.rs"]
 mod config;
 
@@ -393,6 +396,159 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     assert_eq!(default.get("sentinel").await.unwrap().unwrap(), b"keep");
     assert!(surviving.release().await.unwrap());
     server.abort();
+}
+
+#[tokio::test]
+#[ignore = "需要独立的 Redis 服务"]
+async fn native_redis_commands_and_subscription_recovery_use_real_connections() {
+    use openrust::redis::{Commands as _, client::Script};
+
+    let port = std::env::var("TEST_REDIS_PORT").expect("Redis 验收必须提供独立服务端口");
+    let address = format!("127.0.0.1:{port}").parse().unwrap();
+    let proxy = backend_gate::Endpoint::new(address);
+    let mut settings = openrust::config::redis::Redis::default();
+    for (name, address) in [("direct", address), ("subscriber", proxy.address)] {
+        settings.add_connection(
+            name,
+            openrust::config::redis::ConnectionConfig::new(format!("redis://{address}")),
+        );
+    }
+    let manager = RedisManager::new(&settings);
+    let connection = manager.connection("direct").unwrap();
+    let prefix = format!("redis-contract:{}", openrust::support::Str::random(16));
+    let counter = format!("{prefix}:counter");
+    let queue = format!("{prefix}:queue");
+    let channel = format!("{prefix}:channel");
+
+    let pipeline: (i64, i64) = connection
+        .pipeline(|commands| {
+            commands.cmd("SET").arg(&counter).arg(4).ignore();
+            commands.cmd("GET").arg(&counter);
+            commands.cmd("INCRBY").arg(&counter).arg(2);
+        })
+        .await
+        .unwrap();
+    assert_eq!(pipeline, (4, 6));
+
+    let transaction: (i64, i64) = connection
+        .transaction(|commands| {
+            commands.cmd("INCRBY").arg(&counter).arg(3);
+            commands.cmd("GET").arg(&counter);
+        })
+        .await
+        .unwrap();
+    assert_eq!(transaction, (9, 9));
+    let malformed = connection
+        .transaction::<(i64, i64)>(|commands| {
+            commands.cmd("INCRBY").arg(&counter).arg(100);
+            commands.cmd("INCRBY").arg(&counter);
+        })
+        .await;
+    assert!(malformed.is_err());
+    assert_eq!(
+        connection
+            .command::<i64>("GET")
+            .arg(&counter)
+            .await
+            .unwrap(),
+        9
+    );
+
+    let script = format!("-- {prefix}\nreturn redis.call('INCRBY', KEYS[1], ARGV[1])");
+    let digest = Script::new(&script).get_hash().to_owned();
+    assert_eq!(
+        connection
+            .command::<Vec<bool>>("SCRIPT")
+            .arg("EXISTS")
+            .arg(&digest)
+            .await
+            .unwrap(),
+        [false]
+    );
+    for (increment, expected) in [(4, 13), (5, 18)] {
+        assert_eq!(
+            connection
+                .eval::<i64>(&script)
+                .key(&counter)
+                .arg(increment)
+                .await
+                .unwrap(),
+            expected
+        );
+        assert_eq!(
+            connection
+                .command::<Vec<bool>>("SCRIPT")
+                .arg("EXISTS")
+                .arg(&digest)
+                .await
+                .unwrap(),
+            [true]
+        );
+    }
+
+    let mut dedicated = connection.dedicated().await.unwrap();
+    let (popped, queued) = tokio::join!(dedicated.blpop(&queue, 4.0), async {
+        connection
+            .command::<usize>("LPUSH")
+            .arg(&queue)
+            .arg("payload")
+            .await
+    },);
+    assert_eq!(queued.unwrap(), 1);
+    assert_eq!(popped.unwrap(), Some([queue.clone(), "payload".to_owned()]));
+
+    let subscriber = manager.raw_connection(Some("subscriber")).unwrap();
+    let mut subscription = subscriber.subscribe(&[channel.as_str()]).await.unwrap();
+    assert_eq!(connection.publish(&channel, "before").await.unwrap(), 1);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), subscription.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .get_payload_bytes(),
+        b"before"
+    );
+
+    let publisher = &connection;
+    let channel_name = channel.as_str();
+    let wait_for_count = |expected| async move {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let (_, count): (String, usize) = publisher
+                    .command("PUBSUB")
+                    .arg("NUMSUB")
+                    .arg(channel_name)
+                    .await
+                    .unwrap();
+                if count == expected {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .unwrap();
+    };
+    proxy.change(None);
+    wait_for_count(0).await;
+    assert_eq!(connection.publish(&channel, "during").await.unwrap(), 0);
+    proxy.change(Some(address));
+    let (next, ()) = tokio::join!(
+        tokio::time::timeout(Duration::from_secs(5), subscription.next()),
+        async {
+            wait_for_count(1).await;
+            assert_eq!(connection.publish(&channel, "after").await.unwrap(), 1);
+        }
+    );
+    let recovered = next.unwrap().unwrap();
+    assert_eq!(recovered.get_channel_name(), channel);
+    assert_eq!(recovered.get_payload_bytes(), b"after");
+    connection
+        .command::<usize>("DEL")
+        .arg(&counter)
+        .arg(&queue)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

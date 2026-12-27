@@ -142,7 +142,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Database | `schema.md` | `database/migrations.md` | 部分对应。实际数据库已验表、列、索引、外键和限定名。目标驱动的扩展类型和在线 DDL 按各自证据核对。 [Schema Builder](02-05/README.md#验收) · [表目录](02-05/README.md#表目录范围与限定名) |
 | Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [PostgreSQL 原生迁移建库和快照](laravel-rust-v030-delta.md#postgresql-原生迁移建库和快照) |
 | Database | `seeding.md` | `database/seeding.md` | SQLite 与 MySQL 已执行三语命令示例，核对默认与具名填充、调用顺序、重复与失败路径。编译期登记和声明式写法按各自消费证据复核。 [数据库填充](02-07/README.md#验收) |
-| Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、错误与重连。断连探针验证只读命令可重试，以及写入、管道和事务结果不确定时的错误及实际回读。发布订阅、阻塞和最终集群组合继续核对。 [连接消费者](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
+| Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。余下快捷命令与最终集群组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
 | Models | `models.md` | `eloquent/getting-started.md` | 对应页待逐项验收 |
 | Models | `model-relationships.md` | `eloquent/relationships.md` | 对应页待逐项验收 |
 | Models | `factories.md` | `eloquent/factories.md` | 对应页待逐项验收 |
