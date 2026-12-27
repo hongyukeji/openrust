@@ -8,6 +8,18 @@
 
 运行回归和站点首轮并行时触及 32 GB 停线。守卫安全停止任务，持锁回收 48,315,162,624 字节后报告可用空间 92,361,216,000 字节。源码与归档的逐字节核查再次通过。站点复用已完成的独立 Rustdoc 顺序恢复。证据位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `snapshot.json`、`workspace-final.log`、`brand-and-module.log`、`windows-consumers.log`、`rustdoc-site.log` 及 `source-after-disk-stop.log`。 [站点验收](laravel-rust-navigation.md#rel-v01-16b3311bd-docs)
 
+### Windows x64 应用与三库消费者 {#rel-v01-16b3311bd-windows-consumers}
+
+同一候选在 32 GB 停线清理后顺序执行 Windows x64、Rust 1.99.0 的回归。默认组合的 14 个 Cargo 目标报告 318 项通过。实际消费者包括 27 项启动、7 项配置缓存、38 项首页和视图，以及查询、中间件、会话、类型化填充、Pulse 和 Telescope。具名数据库的适用分支由独立真实服务复验。
+
+集中复验发现两处夹具前提。MySQL 中 Telescope 域名和路径用例串跑时共用诊断表，路径测试读到了上个用例留下的三条事件。两组改用按应用分配的独立前缀。PostgreSQL 的 `in_order_of` 测试沿用了 `?` 断言。现在核对 PostgreSQL 的第二个绑定 `$2`，SQLite 和 MySQL 继续核对 `?`，同时验证实际排序、参数顺序和游标约束。
+
+隔离 SQLite 复跑排序入口和两扩展 Provider 95 项。真实 MySQL 8.4.13 通过 7 项，PostgreSQL 18.7 通过 16 项。覆盖类型化排序、会话截止秒与 Artisan 清理、HTTP 验证填充、Pulse 批次与保留期、Telescope 域名、路径和慢查询，以及 PostgreSQL 的预备语句复用、失效、事务和类型绑定。日志位于候选目录的 `windows-consumers-resume.log`、`windows-consumers-isolated.log` 和 `windows-consumers-dialects.log`。两处后续改动限测试夹具。
+
+同一源码的默认 Windows x64 应用通过 `scripts/release_app_smoke.py` 的真实进程验收。两次 SQLite 迁移、状态查询、Artisan 正常与错误退出、数据库 Worker 暂停和跨进程恢复、数据库缓存清除及调度均通过。首页及 `/up` 返回 200，未知 API 的 GET 和 POST 返回 JSON 404。程序使用 Rust 1.99.0 的开发构建，日志在 `windows-consumers-dialects.log` 的应用阶段。
+
+独立 Blade 的算术与原生块消费者均通过。Artisan 三语教程的 255 个示例，以及表单请求与验证规则的生成、发布和实际 HTTP 消费者通过。 [独立 Blade](testing-rust.md#windows-rust-naming-encoding) · [三语教程](testing-rust.md#windows-artisan-tutorials)
+
 <a id="rel-v01-5af36abe7-sqlsrv-tls"></a>
 
 ## 2026-12-27 冻结候选的 SQL Server IPv6 TLS

@@ -16,19 +16,19 @@
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | `5af36abe7` 的 Windows x64 默认应用复验类型化认证、账户隔离及真实 SMTP 回访。完整制品保留双账号、跨副本注销和改密失效证据，WSL2 保留会话断连恢复和三库授权证据，最终组合继续验收 | [当前认证邮件](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [认证任务](#2-lr-02-http认证验证与测试) |
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过。冻结候选的默认 Blade 与完整预设 Inertia 各通过 50 份清单及实际前端产物复验，其他目标组合按扩展账本跟踪 | [扩展接续](#p0-lr-01-骨架和可选能力) · [生成项目交付依赖](audits/dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
-| P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | `5af36abe7` 已通过 Windows x64 全仓格式、严格 Clippy 和 Tinker 标准 Release 真实消费者。默认与完整应用的制品覆盖见各自账本，生产组合与其余平台按矩阵执行 | [当前候选](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows) · [此前应用回归](audits/rel-v01-msrv.md#rel-v01-c0f3ffe41-windows) · [验收标准](conventions.md#验收清单) |
+| P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | `16b3311bd` 已通过 Windows x64 全仓格式、严格 Clippy、默认应用以及 SQLite、MySQL 与 PostgreSQL 消费者。Tinker 标准 Release 沿用 `5af36abe7` 的证据，目标生产组合按矩阵执行 | [当前候选](audits/rel-v01-msrv.md#rel-v01-16b3311bd-workspace) · [应用回归](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers) · [验收标准](conventions.md#验收清单) |
 | P0-09 | Linux x86_64 生产验收 | P0-08、原生隔离主机与 Docker 权限 | 最低工具链构建 Release，用实际制品验安装、迁移、HTTP、Artisan、Worker、缓存及关停恢复 | `5af36abe7` 两套镜像通过 Docker Desktop amd64。轻量覆盖 SQLite、MySQL、PostgreSQL，完整覆盖 94 条 MySQL 迁移、Redis Worker、HTTP、关停和重建恢复。原生主机、生产配置与部署权限待验 | [轻量镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整镜像与 Compose](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full) |
 | P0-10 | Windows 发布矩阵 | P0-08、x64 与 ARM64 实机环境 | 验标准制品、无编译器安装、真实终端、服务拉起和关停及 Docker Desktop、Compose、Buildx | `5af36abe7` x64 轻量 ZIP 通过三库和 ConPTY，完整 ZIP 通过 94 条迁移、MySQL 与 Redis。两套 ZIP 均复验登录会话的自动拉起、关停与实际 Worker 接续。Docker Desktop WSL2 的自动恢复通过，系统级 SCM、ARM64、独立无工具链主机和其他目标后端待验 | [轻量托管及 WSL2](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting) · [外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external) |
-| P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `5af36abe7` 的 39 库全特性 Rustdoc、三语站点双前缀、两份归档及本机下载通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs) · [文档指南](guides/documentation.md) |
-| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | `5af36abe7` 的 Windows、Linux 各两套制品及两份文档制品通过收件验收，复核 14 个外层摘要、八份不同 MPL 源码与 241 个 Debian 源码文件。三项上游归属、正式渠道、目标实机及批准待确认 | [当前收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download) · [历史收件演练](audits/rel-v01-distribution.md#rel-v01-p0-12-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
+| P0-11 | LR-06 三语交付 | P0-08，随实现提前核对 | 逐章核实 68 个入口的适用契约、示例与模板，验三语链接、构建、浏览器及最终地址 | `16b3311bd` 的 39 库全特性 Rustdoc、三语站点双前缀、两份归档及本机下载通过。正式 `0.x` 来源、最终地址与剩余逐章契约继续验收 | [候选快照与三语实测](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs) · [文档指南](guides/documentation.md) |
+| P0-12 | REL-V01 分发批准 | P0-09 至 P0-11、纳入交付的外部验收 | 核对版本、目标硬件、许可、制品与升级说明，完成用户验收并取得相应分发授权 | `16b3311bd` 的两份文档制品及匹配许可通过收件验收。`5af36abe7` 的各平台制品、八份不同 MPL 源码与 241 个 Debian 源码文件沿用已有证据。三项上游归属、正式渠道、目标实机及批准待确认 | [文档收件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads) · [全平台收件](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download) · [正式分发条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval) |
 
 P0-08 的原生 Windows 格式入口已经复验。守卫按 Cargo 的完整目标清单分批格式检查，集中验收时沿用同一 `--final-checks` 命令。[Windows 格式阶段](audits/build-artifacts.md#windows-workspace-format)
 
-P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。冻结候选 `5af36abe7` 的独立 Rustdoc 与三语站点通过本机集成验收。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8) · [当前候选文档](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
+P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。冻结候选 `16b3311bd` 的独立 Rustdoc 与三语站点通过本机集成验收。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8) · [当前候选文档](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs)
 
 同一系统代码页下，版本工具也已验证 UTF-8 清单读取、42 个成员的版本继承，以及 LF／CRLF 清单与锁文件的原字节恢复。 [工程工具回归](audits/workspace-versions/README.md#windows-tooling-manifest-encoding)
 
-Rust 命名检查已通过同一 Windows 代码页的 42 个成员及未登记测试拒绝路径。重新归位的 Blade 和 Artisan 夹具通过 Windows 算术 HTTP 与 Linux Artisan 的定向消费者。 [测试发现与运行记录](audits/testing-rust.md#windows-rust-naming-encoding)
+Rust 命名检查已通过同一 Windows 代码页的 42 个成员及未登记测试拒绝路径。Blade 的算术与原生块分别通过 Windows x64 实际消费者，Linux Artisan 的脚本与 PTY 定向测试通过。 [测试发现与运行记录](audits/testing-rust.md#windows-rust-naming-encoding)
 
 ## 按范围安排的后续工作
 
@@ -1609,6 +1609,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 模型生命周期事件、队列恢复、类型化替身与显式事务派发已开发，待集中验收无监听器记录、嵌套事务、空更新、删除和 Worker 缺行恢复。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] 类型化队列监听器已对齐事件级 at_dispatch，待集中验收事务提交、回滚和独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [ ] storage 默认盘和具名盘已接入限量读取、JSON、路径、本地增量列举、S3 目录、文件流、元数据、跨盘传输、上传、签名 URL、HTTP 文件响应、原生范围读取、manager、build 和配置总入口，默认及显式挂载、读穿盘和自定义流元数据已接入，FakeDisk 与 ManagedCloudDisk 已开发，已接入应用路由优先、最长挂载前缀和严格到期秒校验，待集中验收。 [开发记录](audits/06-04/lr-04-storage.md)
+- [x] FakeDisk 的 HTTP 上传、挂载下载、跨应用隔离、重复安装和首次解析后拒绝已通过 Windows x64 的独立消费者。 [假磁盘验收](audits/06-04/lr-04-storage.md#fake-disk-http-consumer)
 - [ ] 类型化缓存读写、计数器、flexible、锁及取消时等待事务提交、cache:prune、数据库自动清理及毫秒过期已接入，待集中验收。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [ ] Queue 总入口、数据库、Redis、批次、失败任务、SQS 与 Cloud 设置已开发，待集中验收。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
 - [ ] 队列自定义连接设置、异步工厂、启动检查、清空与类型投影已接入，待验收独立扩展与 Horizon。 [开发记录](audits/06-04/lr-04-queue-dispatch.md)
@@ -1675,6 +1676,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
 - [x] 核对固定索引的全部 68 个章节，222 个三语目标和 113 条本地消费者证据链接通过。各章其余示例和目标部署按原账本跟踪。 [完整三语导航账本](audits/laravel-rust-navigation.md)
 - [x] 核对固定版的上游发行记录、升级指南、CI 客户端和骨架依赖变更。现行路径依赖与三语升级沿用已有消费者证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)
+- [x] 核对骨架的模型排序、测试身份及模型填充示例。Windows x64 默认组合与真实 MySQL、PostgreSQL 的消费者通过。 [集中验收](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers)
+- [x] Windows x64 通过三语的 255 个 Artisan 示例、表单请求及自定义规则生成发布和实际 HTTP 消费者。 [教程验收](audits/testing-rust.md#windows-artisan-tutorials)
 
 - **验收标准**。简中、繁中和英文的章节、命令、配置与支持边界一致。运行相关教程与生成模板，完成三语内容、链接、站点构建和浏览器检查；固定提交、锁文件、目标和 feature 后进入 [REL-V01](#平台与发布条件)。
 

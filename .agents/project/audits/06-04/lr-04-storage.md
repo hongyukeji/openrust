@@ -1,5 +1,11 @@
 # LR-04 文件存储
 
+## 2026-12-28 假磁盘的上传和应用隔离 {#fake-disk-http-consumer}
+
+候选 `16b3311bd` 在 Windows x64、Rust 1.99.0 下经 `artisan-db-sqlsrv` 运行隔离的 `storage_fake_probe`。从 HTTP 内核接收 multipart 上传，再经公开挂载取回原字节。应用真实目录无写入，第二应用访问同一路径返回 404。两次安装同名替身后，旧句柄仍能读取原目录，新替身保持隔离。读穿盘替换后无法读到真实备用文件。未挂载替身可生成地址，HTTP 访问该地址返回 404。
+
+同时核对未知磁盘、首次公开解析后拒绝安装、存在与内容断言，以及错误内容触发断言失败。日志为候选目录的 `windows-storage-fake.log`，独立消费者源码为 `target/tmp/fixed-delta-close/fake-disk-probe.rs`。托管存储和其他目标平台继续按发布组合实测。 [固定假磁盘入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/storage/testing.rs)
+
 ## 2026-12-18 私有签名文件
 
 `be593279a` 在 macOS 运行 `openrust-framework --test urls private_`，显式 `mount` 和旧 `serve` 共 2 项通过。真实 HTTP 上传、下载与磁盘文件名一致，保留空格、加号、百分号、问号、与号、井号和字面量 `%2F`，并核对错误方法、过期、超限和中断。显式挂载返回 `sandbox; default-src 'none'` 和 `nosniff`，旧入口保留原有 CSP。Windows 文件名分支待实机复验。
@@ -34,7 +40,7 @@ macOS、Rust 1.100.0，`openrust-framework --test filesystem_custom --test files
 
 对照 7837d40d8 docs/filesystem.md 与 storage/web.rs，显式挂载独立检查路由冲突，应用路由和方法错误优先，其后选最长挂载前缀，再进入 fallback。签名操作要求唯一且有效的 expires，到期当秒仍有效。待实际 HTTP 验收缓存开关、同形动态路由、跨方法 405、嵌套挂载、重复及空到期参数、冻结时钟到期前后与旧 serve 路由。
 
-对照 7837d40d8 的 http/storage.rs、storage/testing.rs、local.rs、web.rs，接入 storage::fake、StorageManager::fake、FakeDisk 和三种文件断言。尚未编译；待通过实际应用上传和挂载下载核对目录隔离、句柄生命周期、重复安装、解析后拒绝、读穿盘替换、无挂载地址及断言失败路径。
+对照 7837d40d8 的 http/storage.rs、storage/testing.rs、local.rs、web.rs，接入 storage::fake、StorageManager::fake、FakeDisk 和三种文件断言。独立消费者的当前验证范围见[假磁盘的上传和应用隔离](#fake-disk-http-consumer)。
 
 自定义驱动的类型化读取复用 size、mime_type 和 last_modified，旧下载保留未知长度流。待用独立驱动验收可选元数据不支持、短流、Range 与权限错误。
 

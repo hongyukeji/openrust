@@ -15,6 +15,8 @@
 
 原始记录为 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/` 的 `release-graph.log`、`full-projection.log`、`rustdoc-site-resume.log`、`SHA256SUMS.docs-with-licenses` 和 `doc-download-receipt.json`。正式渠道、三项上游归属与分发批准见[正式随附条件](#rel-v01-p0-12-approval)。
 
+同轮重新核对了留存的 `5af36abe7` 两份 Windows x64 应用 ZIP、两份 Windows 许可随附和两个 Linux/AMD64 OCI 索引。SHA-256 与该候选清单及 OCI 元数据匹配。日志为 `retained-application-artifacts.log`。
+
 <a id="rel-v01-5af36abe7-full-platform-download"></a>
 
 ## 2026-12-27 冻结候选的六组制品收件验收

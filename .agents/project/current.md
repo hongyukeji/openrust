@@ -1,5 +1,9 @@
 # 当前交接
 
+2026-12-28 候选 `16b3311bd` 在 Windows x64 复验默认应用、Artisan、数据库 Worker 与实际 HTTP，14 个 Cargo 目标报告 318 项通过。Telescope 夹具按应用隔离诊断表，排序夹具按数据库方言核对绑定符，随后 SQLite 的 Provider 95 项、MySQL 7 项和 PostgreSQL 16 项通过。同一候选的两项独立 Blade 消费者通过，其中原生块使用守卫工具链和骨架一致的 MSVC 线程栈。 [三库与应用回归](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers) · [Blade 测试入口](audits/testing-rust.md#windows-rust-naming-encoding)
+
+同一 Windows 候选通过三语 Artisan 的 255 个示例、29 次实际生成和发布命令，以及生成的验证代码与假磁盘的独立 HTTP 消费者。 [三语教程与生成器](audits/testing-rust.md#windows-artisan-tutorials) · [假磁盘](audits/06-04/lr-04-storage.md#fake-disk-http-consumer)
+
 2026-12-28 冻结候选 `16b3311bd` 通过 Windows x64 Rust 1.99.0 的 879 目标格式及全工作区严格 Clippy。39 库 Rustdoc、双前缀三语站点、两份许可随附和本机取件均通过。依赖清单和完整安装构建输入已复核，实际应用回归继续按候选执行。 [工作区门禁](audits/rel-v01-msrv.md#rel-v01-16b3311bd-workspace) · [文档验收](audits/laravel-rust-navigation.md#rel-v01-16b3311bd-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-16b3311bd-doc-downloads)
 
 2026-12-28 PostgreSQL 预备语句缓存借用 SQL 并复用命中的类型键。实际 PostgreSQL 18.7 通过 9 个消费者，包含 16／17 个参数、缓存淘汰和失效后的查询恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
