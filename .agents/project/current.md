@@ -4,7 +4,7 @@
 
 同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)
 
-`fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows 两套制品仍在构建。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads)
+`fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows x64 轻量 ZIP 已通过三库、ConPTY、任务计划托管、Worker 恢复及许可检查，完整制品正在构建。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads) · [Windows 轻量 ZIP](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-default-hosting)
 
 同候选的两个实际 Linux Reverb 进程通过 Redis 旧订阅确认、旧退订和旧续租结果晚到的隔离复验。新订阅保持有效，当前租约过期后只关闭对应连接。 [Redis 竞争验收](audits/08-02/README.md#rel-v01-fa485da85-presence-races)
 

@@ -1,5 +1,11 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## fa485da85 Windows x64 轻量 ZIP 的登录会话托管 {#rel-v01-fa485da85-windows-default-hosting}
+
+原生 Windows x64 从含空格路径解包该冻结候选的轻量 ZIP，使用仅含 System32 的应用 PATH 启动。SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 通过三条迁移及空重跑、Artisan、HTTP 和独立数据库 Worker。SQLite 另验配置、缓存恢复和维护模式。ConPTY 的安装向导验证密码隐藏、连接失败后取消和已有配置保留。 [归档、许可及 PE 摘要](extension-release-licenses.md#rel-v01-fa485da85-windows-default-zip)
+
+受限交互令牌的 Windows 计划任务定时启动应用，由监视进程替换受控退出的应用 PID，替代进程处理此前待办的作业。两次 `CTRL_C_EVENT` 均使应用和计划任务正常退出，正常停止后保持停止。手动恢复 HTTP 和实际 Worker，并处理停机时入队的任务，三条迁移及其批次保持不变。托管阶段在守卫下 54.72 秒退出 0，任务与夹具已回收。原始记录位于候选目录的 `windows-default-delivery-current.log` 与 `windows-default-probes/`。 [目标环境与权限](#rel-v01-p0-10-windows-external)
+
 ## 16b3311bd 的两套 Windows x64 登录会话托管 {#rel-v01-16b3311bd-windows-hosting}
 
 同一冻结候选的两套 ZIP 分别在含空格路径解包，从空工作目录以仅含 System32 的应用 PATH 启动。轻量版连接隔离 SQLite，完整版连接 Docker Desktop WSL2 的专属 MySQL 8.4.13 与 Redis 8.12.0。包发现、Passport 密钥及 MySQL／Redis 生效配置由完整版验证。两套预设均通过 HTTP、Artisan、迁移重复执行和 Worker。轻量与完整版本分别保持三条和 94 条迁移记录及对应批次。 [轻量 ZIP](extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [完整 ZIP](extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)

@@ -1,5 +1,19 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## fa485da85 Windows x64 轻量预设 ZIP {#rel-v01-fa485da85-windows-default-zip}
+
+使用冻结源码 `fa485da8519744adf507c3b5217795a43a602a3a`、原生 Windows x64 MSVC 和 Rust 1.99.0，由守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`。构建在 894.22 秒退出 0。归档核对 16 个条目的 CRC、实际文件内容、`standalone` feature、锁文件和应用迁移。
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `main.exe` | `48079fb38730bdcd83f8990c521620bef05db67bdc165bc15ab6658d7c2ef5c7` |
+| `openrust-windows-x64-default-fa485da85.zip` | `4e72f789248d3377c305bef01b0dd400a0c4b96b41136547d3c3fc6bd9391261` |
+| `windows-default-licenses.zip` | `fa9e83d359498443247b8dcec18aa822ffa32c1a97600d043ad040ef19159069` |
+
+PE 头为 AMD64 控制台应用，直接导入包含 `VCRUNTIME140.dll` 和 UCRT API 集，无直接的 `sqlite3.dll` 导入。许可核对 881 个 ZIP 条目、450 项锁定普通依赖和四份 MPL 对应源码。三个隔离数据库均使用解包的程序通过迁移、实际 HTTP、Artisan 与 Worker。 [托管与 ConPTY](rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-default-hosting)
+
+原始记录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/` 的 `windows-release-current.log`、`windows-default-delivery-current.log`、`SHA256SUMS.windows` 和 `windows-default-pe.log`。
+
 ## 16b3311bd Windows x64 完整预设 ZIP {#rel-v01-16b3311bd-windows-full-zip}
 
 从同一冻结源码复用验收通过的 69 项安装投影。原生 Windows x64 MSVC 用 Rust 1.99.0，经守卫 `rel-v01-8e97c` 运行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`，2,183.09 秒退出 0。核对 44 项显式默认 feature 和含 `standalone` 的 47 项实际 feature。归档的 46 个条目均通过 CRC 与内容验证，并保存 20 份应用迁移源码的摘要。
