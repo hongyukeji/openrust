@@ -1,5 +1,11 @@
 # Pulse
 
+## 指标查询选项的值类型 {#pulse-query-option-types}
+
+2026-12-27 从 `b246a4b9d` 接续。固定 Pulse 将周期、用量和卡片排序声明为字符串属性。OpenRust 原生指标端点在 SQLite 的实际 HTTP 基线中，把五种结构化值当作参数缺省并返回 200，包括周期数组、周期对象、用量数组、异常排序数组和慢查询排序对象。现在已选择的指标查询选项统一拒绝非字符串值并返回 400。未请求的卡片仍忽略自身选项，字符串形式的未识别排序值继续使用卡片默认排序。 [固定周期属性](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire/Concerns/HasPeriod.php#L9-L26) · [固定用量属性](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire/Usage.php#L26-L47) · [固定卡片组件](https://github.com/laravel/pulse/tree/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Livewire)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-pulse --test provider`，SQLite 41 项通过。隔离 MySQL 8.4.13 与 PostgreSQL 18.7 复用同一制品各通过 `dashboard_selected_cards_skip_unrequested_queries_and_keep_the_complete_response`，核对选择卡片、结构化用量参数拒绝、未选卡片的参数隔离及完整响应。Pulse 库与 Provider 严格 Clippy、范围格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-query-options-{baseline,final}.log`。
+
 ## 请求终止阶段的用户归因 {#termination-remembered-user}
 
 2026-12-27 从 `4c8ac1375` 接续。固定 Pulse 在请求生命周期结束时运行慢请求和用户请求记录器，并从认证状态或已记住的身份归因。OpenRust 基线从 HTTP 内核复现延后工作调用 `remember_user` 后，`user_request` 与 `slow_user_request` 均缺失。首轮回归进一步确认，第一个记录器入库时会清空备用身份，第二个记录器因此漏记。现在两个记录器共用一次请求终止时的身份快照，优先使用已解析的认证身份，然后使用同一 Pulse 实例上更新后的备用身份，也保留响应前已记住的身份以跨越正常的缓冲清理。 `flush` 和 `ingest` 的清理契约沿用原实现。 [固定慢请求 Recorder](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowRequests.php#L34-L70) · [固定用户请求 Recorder](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/UserRequests.php#L34-L62) · [固定入库与清理](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L246-L301)

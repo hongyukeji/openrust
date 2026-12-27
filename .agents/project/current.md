@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 原生指标端点拒绝已选卡片的结构化查询选项。SQLite 完整 Provider 和 MySQL、PostgreSQL 定向 HTTP 回归通过。 [指标参数类型](audits/pulse/README.md#pulse-query-option-types)
+
 2026-12-27 失败任务存储在应用启动与提供器解析时共用配置校验。HTTP、Artisan Worker 和 `queue:failed` 实测拒绝类型错误，三库回归正常失败任务存储。 [失败任务配置](audits/06-04/lr-04-queue-dispatch.md#failed-job-storage-settings)
 
 2026-12-27 队列启动按应用实际选定的驱动校验表名。同名自定义数据库驱动经 HTTP 读取自己的 `table` 设置，三库复验内置队列。 [驱动表名校验](audits/06-04/lr-04-queue-dispatch.md#queue-driver-table-validation)

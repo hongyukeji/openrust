@@ -1834,6 +1834,10 @@ async fn dashboard_selected_cards_skip_unrequested_queries_and_keep_the_complete
             .unwrap()
             .assert_status(StatusCode::BAD_REQUEST);
     }
+    app.get(&format!("{target}?cards=requests&usage%5B%5D=jobs"))
+        .await
+        .unwrap()
+        .assert_status(StatusCode::BAD_REQUEST);
 
     let config = app.app().config().unwrap();
     config
@@ -1847,6 +1851,12 @@ async fn dashboard_selected_cards_skip_unrequested_queries_and_keep_the_complete
             .await
             .unwrap()
             .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    for unused in ["usage%5B%5D=jobs", "slow-queries%5B%5D=count"] {
+        app.get(&format!("{target}?cards=cache,queues&{unused}"))
+            .await
+            .unwrap()
+            .assert_ok();
     }
     let subset = app
         .get(&format!("{target}?cards=cache,queues&usage=invalid"))
@@ -2307,10 +2317,25 @@ async fn native_dashboard_gate_published_view_and_metrics_reject_invalid_periods
         .await
         .unwrap()
         .assert_ok();
-    app.get("/pulse/api/metrics?period=bad")
-        .await
-        .unwrap()
-        .assert_status(openrust::http::StatusCode::BAD_REQUEST);
+    let mut unexpected = Vec::new();
+    for query in [
+        "period=bad",
+        "period%5B%5D=6h",
+        "period%5Bname%5D=6h",
+        "cards%5B%5D=requests",
+        "cards=requests&usage%5B%5D=jobs",
+        "cards=exceptions&exceptions%5B%5D=latest",
+        "cards=slow_queries&slow-queries%5Border%5D=count",
+    ] {
+        let response = app
+            .get(&format!("/pulse/api/metrics?{query}"))
+            .await
+            .unwrap();
+        if response.status() != openrust::http::StatusCode::BAD_REQUEST {
+            unexpected.push((query, response.status()));
+        }
+    }
+    assert!(unexpected.is_empty(), "{unexpected:?}");
     app.app()
         .config()
         .unwrap()

@@ -95,21 +95,28 @@ fn page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Ok(response)
     })
 }
+fn query_option(request: &Request, name: &str) -> Result<Option<String>, HttpError> {
+    match request.query(Some(name))? {
+        None => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(HttpError::InvalidRequest),
+    }
+}
+
 fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let period = request.query(Some("period"))?;
-        let (period, interval) = match period.as_ref().and_then(Value::as_str) {
+        let period = query_option(request, "period")?;
+        let (period, interval) = match period.as_deref() {
             None | Some("1h" | "1_hour") => ("1h", 3600),
             Some("6h" | "6_hours") => ("6h", 21600),
             Some("24h" | "24_hours") => ("24h", 86400),
             Some("7d" | "7_days") => ("7d", 604800),
             _ => return Err(HttpError::InvalidRequest),
         };
-        let selected = request.query(Some("cards"))?;
+        let selected = query_option(request, "cards")?;
         let selected = selected
-            .as_ref()
-            .map(|query| {
-                let selected = query.as_str().ok_or(HttpError::InvalidRequest)?;
+            .as_deref()
+            .map(|selected| {
                 let cards = selected.split(',').collect::<Vec<_>>();
                 if !cards.iter().all(|card| METRIC_CARDS.contains(card)) {
                     return Err(HttpError::InvalidRequest);
@@ -119,11 +126,11 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .transpose()?;
         let wants = |card| selected.as_ref().is_none_or(|cards| cards.contains(&card));
         let usage = if wants("requests") {
-            request.query(Some("usage"))?
+            query_option(request, "usage")?
         } else {
             None
         };
-        let (usage_type, usage_recorder) = match usage.as_ref().and_then(Value::as_str) {
+        let (usage_type, usage_recorder) = match usage.as_deref() {
             None | Some("requests") => ("user_request", "UserRequests"),
             Some("slow_requests") => ("slow_user_request", "SlowRequests"),
             Some("jobs") => ("user_job", "UserJobs"),
@@ -173,12 +180,7 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             let order = match name {
                 "requests" | "jobs" => "count",
                 "exceptions" => {
-                    if request
-                        .query(Some("exceptions"))?
-                        .as_ref()
-                        .and_then(serde_json::Value::as_str)
-                        == Some("latest")
-                    {
+                    if query_option(request, "exceptions")?.as_deref() == Some("latest") {
                         "max"
                     } else {
                         "count"
@@ -186,12 +188,7 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 }
                 _ => {
                     let parameter = name.replace('_', "-");
-                    if request
-                        .query(Some(parameter.as_str()))?
-                        .as_ref()
-                        .and_then(serde_json::Value::as_str)
-                        == Some("count")
-                    {
+                    if query_option(request, &parameter)?.as_deref() == Some("count") {
                         "count"
                     } else {
                         "max"

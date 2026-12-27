@@ -33,7 +33,7 @@ Visit `/pulse`. Customize the entry point with `PULSE_PATH` and `PULSE_DOMAIN`. 
 
 Card sorting and usage choices update the current URL. Returning a card to its default removes its parameter if the page opened without it. An explicitly supplied parameter stays in the link.
 
-Cards load individually when they first enter the viewport. The dashboard refreshes opened cards together every five seconds. In background tabs, each card skips 95% of its scheduled polls independently. Offline browsers pause automatic updates until the connection returns. In the JSON endpoint, use `cards=servers,queues` to request selected cards.
+Cards load individually when they first enter the viewport. The dashboard refreshes opened cards together every five seconds. In background tabs, each card skips 95% of its scheduled polls independently. Offline browsers pause automatic updates until the connection returns. In the JSON endpoint, use `cards=servers,queues` to request selected cards. Arrays and objects supplied as the period, card selection, or an option for a requested card return HTTP 400.
 
 ```rust
 let gate = app.make::<openrust::auth::access::GateRegistry>().await?;
