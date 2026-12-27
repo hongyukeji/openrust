@@ -1700,7 +1700,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE、TestResponse、Query／ORM 和日期余项按所属契约归入上方各批。先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
 
-- [ ] **Tinker 正式应用适配与 Windows x64 标准 Release 验收**。Windows 本机标准 Release 已验证兼容引擎启动、普通 `PATH`、终端信号、单次求值及 SQLite 跨输入模型事务。冻结快照统一复验后关闭本机项，其他平台及正式分发依原范围继续验收。 [本机标准 Release](plans/tinker-native-repl.md#windows-standard-release-lockfile)
+- [x] **Tinker 正式应用适配与 Windows x64 标准 Release 验收**。冻结候选 `5af36abe7` 的公开应用模型、四项真实引擎测试、普通 `PATH` 和 ConPTY 通过。其他平台及正式分发依原范围继续验收。 [本机标准 Release](plans/tinker-native-repl.md#windows-standard-release-lockfile)
 - [ ] **PCRE2 补丁上游跟进**。2026-12-25 核对最新公开 API，仍为 0.2.11。上游还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy，以及编码路径使用的受作用域管理的捕获范围回调。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[上游 RegexBuilder](https://docs.rs/pcre2/0.2.11/pcre2/bytes/struct.RegexBuilder.html) · [路由回调用途](audits/00-02/lr-02-routing.md#contextual-route-encoded-path)
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
