@@ -33,7 +33,7 @@ openrust::db::migrations!(pub(crate) fn migrations = "database/migrations");
 
 路径相对于 Cargo 清单。宏负责发现和排序迁移文件。`bootstrap/app.rs` 将 `migrations()` 返回的清单传给 `with_migrations`。迁移文件使用 `YYYY_MM_DD_HHMMSS_name.rs` 命名，并提供实现 `Migration` 的 `Definition`。文件名决定迁移账本名称，`--path` 从已编译的条目中选择。运行 `make:migration` 后重新构建应用。自定义目录可另行声明函数，并在 `build.rs` 中用 `cargo:rerun-if-changed` 跟踪目录，使增删文件后 Cargo 能重新构建。
 
-多次调用 `with_migrations` 会追加迁移组。不同目录中的应用迁移若文件名去掉扩展名后相同，`try_create()` 会返回 `StartupError::Migrations`，列出所有重名项。`create()` 仍返回 `Result`。服务提供者和路由检查在异步 `boot()` 阶段执行。
+多次调用 `with_migrations` 会追加迁移组。不同目录中的应用迁移若文件名去掉扩展名后相同，`try_create()` 会返回 `StartupError::Migrations`，列出所有重名项。`create()` 在这项预检失败时触发 panic。服务提供者和路由检查在异步 `boot()` 阶段执行。注册服务提供者时发现迁移冲突，也会返回同一错误变体，并包含服务提供者名称。
 
 ### 压缩迁移 {#squashing-migrations}
 

@@ -1117,6 +1117,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 搜索、队列及工作流读取 `booted` 后的最终配置。搜索和工作流通过 HTTP、Artisan 及 Worker 启动回归，覆盖回调修正与无效配置拒绝。 [启动校验回归](audits/00-02/lr-01-macos-skeleton.md#search-workflow-booted-settings)
 - [x] LR-01 应用启动拒绝布尔值、数组和字符串形式的搜索配置段，并返回 `StartupError::Search`。 [搜索配置对象回归](audits/00-02/lr-01-macos-skeleton.md#search-configuration-object)
 - [x] LR-01 非对象缓存配置被归入 `StartupError::Cache`。真实 TCP 探活和 Artisan Worker 实测拒绝最终无效配置，回调修正后仍能启动。 [缓存配置对象回归](audits/00-02/lr-01-macos-skeleton.md#cache-configuration-object)
+- [x] LR-01 / LR-03 服务提供者的重复迁移保留 `StartupError::Migrations`。实际 Artisan 退出 1，诊断包含提供者和重复迁移名。 [迁移错误分类](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification)
 - [x] LR-01 启动回调和立即注册的 Provider 发生 panic 后返回分类错误。实测源码位置、Provider 名称、失败后重复启动及 HTTP 响应脱敏。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)
 - [x] LR-01 Artisan 报告启动回调的原始原因和源码位置，实测退出 1，TCP 的探活和普通响应均隐藏诊断。[控制台启动诊断](audits/00-02/lr-01-macos-skeleton.md#artisan-startup-diagnostics)
 - [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
@@ -1313,7 +1314,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：默认事务回调支持直接传播类型化任务派发错误，Windows x64 已验独立编译、三库回滚、提交后错误、缓存锁及 SQLite 并发重试。[验收记录](audits/02-04/README.md#2026-12-19-默认事务的应用错误)
 
 - [ ] **数据库物理挂起**。在独立主机验证当前原生连接池的实际挂起与唤醒。 [验收记录](audits/laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算)
-- [ ] 应用构建已接入多组迁移和重名检查，待验收三库 Artisan、路径筛选及扩展迁移覆盖，继续对齐启动错误分类。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] 应用构建已接入多组迁移及服务提供者重名错误分类。三库 Artisan 迁移执行、路径筛选及扩展迁移组合待集中验收。 [开发记录](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification)
 - [x] LR-03 类型化唯一值跨入口的历史、重置和耗尽已实测。MySQL 的两次 Artisan 播种验证应用内模型工厂共享历史及各应用隔离。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03 应用工厂设种、实例 `reseed` 和测试名种子优先级已用并存应用、SQLite 工厂及真实 HTTP 实测。 [Faker 设种记录](audits/02-04/README.md#faker-application-seed)
 - [x] LR-03 Faker 唯一文本已实测 1024 个互异单词、编号、重放及有限重试。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)

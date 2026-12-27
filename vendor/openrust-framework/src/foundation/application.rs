@@ -1941,10 +1941,15 @@ impl Application {
             let (provider_type, name) = (provider.provider_type(), provider.name());
             run_startup_hook(async { provider.register(self).await })
                 .await
-                .map_err(|source| BootstrapError::ProviderRegistrationFailed {
-                    provider: provider_type,
-                    name,
-                    source,
+                .map_err(|source| match source.downcast_ref::<BootstrapError>() {
+                    Some(BootstrapError::Migrations(message)) => {
+                        BootstrapError::Migrations(format!("{name} 注册迁移失败，{message}"))
+                    }
+                    _ => BootstrapError::ProviderRegistrationFailed {
+                        provider: provider_type,
+                        name,
+                        source,
+                    },
                 })?;
             self.mark_as_registered(provider.as_ref());
             boot_positions.push(deferred.registered_count());

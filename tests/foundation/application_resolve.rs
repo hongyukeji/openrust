@@ -422,3 +422,57 @@ async fn custom_axum_server_rejects_non_object_cache_configuration() {
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }
+
+#[tokio::test]
+async fn provider_migration_conflicts_keep_the_migration_startup_error() {
+    use openrust::{database::migrations::MigrationEntry, testing::TestApp};
+
+    mod migration {
+        openrust::cache::tables!();
+    }
+
+    const NAME: &str = "2026_01_01_000001_create_cache_tables";
+    static APPLICATION: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/2026_01_01_000001_create_cache_tables.rs",
+        &migration::Definition,
+    )];
+    static PACKAGE: &[MigrationEntry] = &[MigrationEntry::new(
+        "package/migrations/2026_01_01_000001_create_cache_tables.rs",
+        &migration::Definition,
+    )];
+
+    struct MigrationProvider;
+
+    impl ServiceProvider for MigrationProvider {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(app.register_services(|registrar| {
+                registrar.migrations().add(PACKAGE);
+            }))
+        }
+    }
+
+    let fixture = || {
+        TestApp::create(|builder| {
+            builder
+                .with_migrations(APPLICATION)
+                .with_providers(vec![Box::new(MigrationProvider)])
+        })
+        .unwrap()
+    };
+    let mut app = fixture();
+    let error = app.boot().await.expect_err("同名迁移应阻止启动");
+    assert!(
+        matches!(error, BootstrapError::Migrations(ref message)
+            if message.contains(NAME) && message.contains("MigrationProvider")),
+        "{error:?}"
+    );
+    let mut app = fixture();
+    let result = app.artisan(["migrate", "--force"]).await;
+    result.assert_exit_code(1);
+    assert!(
+        result.stderr.contains("迁移配置无效")
+            && result.stderr.contains(NAME)
+            && result.stderr.contains("MigrationProvider"),
+        "{result:?}"
+    );
+}

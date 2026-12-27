@@ -33,7 +33,7 @@ Integration tests can call `app::testing::migrations()` to access the registry c
 
 Paths are relative to the Cargo manifest. The macro discovers and sorts migration files. The application passes `migrations()` to `with_migrations` in `bootstrap/app.rs`. Use the `YYYY_MM_DD_HHMMSS_name.rs` filename format and expose a `Definition` implementing `Migration`. The filename determines the ledger name, and `--path` selects from the compiled entries. Rebuild after running `make:migration`. For a custom directory, declare another function and track that directory in `build.rs` with `cargo:rerun-if-changed` so Cargo rebuilds after files are added or removed.
 
-Repeated `with_migrations` calls append groups. If two application migrations have the same filename stem, even in different directories, `try_create()` returns `StartupError::Migrations` listing all duplicate names. `create()` still returns a `Result`. Provider and route checks run during asynchronous `boot()`.
+Repeated `with_migrations` calls append groups. If two application migrations have the same filename stem, even in different directories, `try_create()` returns `StartupError::Migrations` listing all duplicate names. `create()` panics if this preflight fails. Provider and route checks run during asynchronous `boot()`. A conflict introduced while registering a provider returns the same error variant and includes the provider name.
 
 ### Squashing Migrations {#squashing-migrations}
 
