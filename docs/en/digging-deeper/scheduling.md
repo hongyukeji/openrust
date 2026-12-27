@@ -140,6 +140,8 @@ For a named foreground async callback, `event.without_overlapping_renewing(30.se
 
 `without_overlapping()` holds a cache lock during execution and releases it on completion, including task errors. Its default lease is 24 hours. Import `openrust::time::ToSpan` and call `without_overlapping_for(10.minutes())?` to set a different lease. Standard durations and integer minutes are also accepted. The lease must be positive. `on_one_runner()` elects one runner for an event in each minute. Give a callback or job a stable, distinct `name` before enabling either mutex.
 
+When both options are enabled, the scheduler checks the overlap lock before electing a runner. If an earlier execution still holds the lock at that check, a later invocation in the same minute can claim the election once the lock is released.
+
 `on_one_server()` remains an alias. Use `environments(["production", "staging"])` on a task or a group to restrict where it runs. An empty list allows all environments.
 
 The election and overlap lock keys now include the sub-minute interval. Stop all old runners and let active tasks finish before starting the new runners. Old and new versions use different keys.

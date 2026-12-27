@@ -1135,6 +1135,12 @@ impl ScheduleRunCommand {
             }
             if let Some(election) = election.filter(|_| event.one_server) {
                 if entry.election.is_none() {
+                    // 上一分钟的重叠锁不能占用本分钟的选举名额。
+                    if let Some(overlap) = overlap
+                        && overlap.exists(event).await.map_err(error)?
+                    {
+                        return Ok(false);
+                    }
                     entry.election = Some(election.create(event, time).await.map_err(error)?);
                 }
                 if entry.election == Some(false) {

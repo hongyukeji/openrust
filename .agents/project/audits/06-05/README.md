@@ -14,6 +14,18 @@
 
 对照 7837d40d8 crates/schedule/src/schedule/task.rs:192、260。Event 和 Schedule 共享 on_one_runner 选举标记，on_one_server 委托新入口，锁键不变。environments 使用 AsRef<str> 以同时接收数组、字符串迭代器和旧借用切片，与上游 Into<String> 的自定义类型约束不同。尚未编译，待 schedule:run 实测组继承、空列表、环境不匹配及同分钟跨进程选举。
 
+<a id="overlap-before-runner-election"></a>
+
+## LR-04 重叠锁与分钟选举
+
+- 对照固定 Laravel Rust 的 `admit`，依次检查任务过滤器和已有重叠锁，随后竞争当前分钟的运行器名额，最后原子获取重叠锁。OpenRust 复用现有缓存锁的只读检查，旧驱动明确不支持检查时沿用短时取锁探测。 [上游实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L408)
+- 将测试单独放入 `b5e5b92fd` 的调度源码，在 Windows x64 的 Redis 8.12.0 上复现。旧进程持锁跨分钟，第二个进程跳过却占用了新分钟的名额，旧进程释放后，第三个进程在同一分钟仍被跳过。反例日志保存在 `target/tmp/artisan-db-sqlsrv/scheduler-election-reproduced.log`。
+- Windows x64 使用 Rust 1.99.0，经构建守卫运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --features redis --test scheduling --test schedule_clock --test scheduler_windows_background`，通过 42 项，5 项子进程夹具由父用例启动。文件、SQLite 和 Redis 8.12.0 的独立 Artisan 进程验证跨分钟持锁时跳过、释放后同一分钟成功执行一次、随后同一时段的运行器仍跳过。
+- 现有 MySQL 和 PostgreSQL 夹具分别复跑 `artisan_overlap_leaves_the_next_minute_election_open_on_database_cache`。MySQL 8.4.13、PostgreSQL 18.7 各通过 1 项，均先经 Artisan 运行框架缓存迁移，再用各自的共享数据库完成同一组断言。初轮 SQLite 夹具缺少迁移注释需要的语言配置，为数据库 fixture 补上 `en` 后通过。完整日志保存在 `target/tmp/artisan-db-sqlsrv/scheduler-election-verified.log`。
+- 同一 feature 组合的框架库和三个测试目标通过严格 Clippy。改动范围格式、三语内容和 Git 差异检查通过。最终候选的全仓和平台矩阵按 REL-V01 集中复验。
+
+## 既有实现与历史验收
+
 依赖 03-06 Redis 与共享缓存锁、06-03 Queue，均已提交。应用在控制台路由注册作用域配置 Schedule。Kernel 为每次 Artisan 应用装配独立调度表，支持回调、Artisan、外部程序和队列任务。命令和参数独立传入。队列任务重用 QueueManager，每次产生新的任务 ID。
 
 对照 Laravel v13.40.0 的 [Schedule](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/Schedule.php)、[ScheduleRunCommand](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php)、[CacheEventMutex](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/CacheEventMutex.php) 与 [CacheSchedulingMutex](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Console/Scheduling/CacheSchedulingMutex.php)。核对 `openrust-v0.x` 的 `schedule.rs`、`schedule_calendar.rs`、`schedule_coordination.rs`，沿用 UTC 时点转换到任务时区及跨进程竞争用例。当前用 Croner 解析五字段 cron，支持日期与星期的 OR 语义。调度只评估本分钟，互斥由共享缓存实现。

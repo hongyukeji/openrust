@@ -24,6 +24,7 @@ use openrust::{
         foundation::Application as _,
         queue::JobHandler,
     },
+    database::migrations::MigrationEntry,
     events::{Delivery, EventContext, EventError, EventFuture, EventResult, ListenerResponse},
     foundation::{
         Application,
@@ -147,7 +148,7 @@ fn routes() -> Result<(), ConsoleError> {
     if profile.starts_with("pause")
         || matches!(
             profile.as_str(),
-            "basic" | "election" | "overlap" | "renewing"
+            "basic" | "election" | "overlap" | "overlap-election" | "renewing"
         )
     {
         for name in [
@@ -689,6 +690,9 @@ fn routes() -> Result<(), ConsoleError> {
             "election" => {
                 event.on_one_server();
             }
+            "overlap-election" => {
+                event.without_overlapping().on_one_runner();
+            }
             "repeat" => {
                 event.every_second().on_one_server();
             }
@@ -733,6 +737,10 @@ fn console_error(error: impl std::fmt::Display) -> ConsoleError {
 #[tokio::test]
 #[ignore = "Spawned by the scheduler integration tests"]
 async fn scheduler_artisan_fixture() {
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_cache.rs",
+        &openrust::cache::CacheTables,
+    )];
     let root = PathBuf::from(std::env::var_os("SCHEDULING_ROOT").unwrap());
     let arguments: Vec<String> =
         serde_json::from_str(&std::env::var("SCHEDULING_ARGS").unwrap()).unwrap();
@@ -746,6 +754,7 @@ async fn scheduler_artisan_fixture() {
                 serde_json::from_slice(&std::fs::read(base.join("config.json")).unwrap()).unwrap();
             Ok(config.into_iter().collect())
         })
+        .with_migrations(MIGRATIONS)
         .with_route_files(Routing::default().commands(routes))
         .with_exceptions(|exceptions| {
             exceptions.report::<ConsoleError>(|error| {
@@ -1079,7 +1088,6 @@ async fn artisan_schedule_list_styles_columns_and_keeps_json_plain() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(feature = "redis")]
 async fn wait_for_receipts(root: &Path, count: usize) {
     timeout(Duration::from_secs(8), async {
         while std::fs::read_to_string(root.join("receipts"))
@@ -1093,6 +1101,99 @@ async fn wait_for_receipts(root: &Path, count: usize) {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+#[cfg(feature = "redis")]
+async fn artisan_overlap_leaves_the_next_minute_election_open_on_redis() {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
+        assert!(
+            std::env::var_os("REQUIRE_REDIS").is_none(),
+            "Redis fixture is required"
+        );
+        return;
+    };
+    let root = root(Some(port.parse().unwrap()));
+    assert_overlap_leaves_election_open(&root).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn artisan_overlap_leaves_the_next_minute_election_open_on_file_cache() {
+    let root = root(None);
+    let path = root.join("config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    config["cache"]["default"] = json!("file");
+    config["cache"]["stores"]["file"] = json!({"driver":"file","path":"cache"});
+    std::fs::write(path, config.to_string()).unwrap();
+    assert_overlap_leaves_election_open(&root).await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn artisan_overlap_leaves_the_next_minute_election_open_on_database_cache() {
+    let root = root(None);
+    let path = root.join("config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let connection =
+        match std::env::var("TEST_MYSQL_URL").or_else(|_| std::env::var("TEST_POSTGRES_URL")) {
+            Ok(url) => {
+                let id = uuid::Uuid::new_v4().simple();
+                json!({"url":url,"prefix":format!("schedule_{id}_")})
+            }
+            Err(_) => {
+                let database = root.join("schedule.sqlite");
+                File::create(&database).unwrap();
+                json!({"driver":"sqlite","database":database})
+            }
+        };
+    config["database"]["default"] = json!("scheduler");
+    config["database"]["connections"] = json!({"scheduler":connection});
+    config["app"]["locale"] = json!("en");
+    config["app"]["fallback_locale"] = json!("en");
+    config["cache"]["default"] = json!("database");
+    config["cache"]["stores"]["database"] = json!({"driver":"database"});
+    std::fs::write(path, config.to_string()).unwrap();
+    run(&root, "overlap-election", MONDAY, &["migrate", "--force"]).await;
+    assert_overlap_leaves_election_open(&root).await;
+    run(
+        &root,
+        "overlap-election",
+        MONDAY,
+        &["migrate:rollback", "--force"],
+    )
+    .await;
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+async fn assert_overlap_leaves_election_open(root: &Path) {
+    let profile = "overlap-election";
+    let command = ["schedule:run"];
+    let holder = RunningScheduler::start(artisan(root, profile, MONDAY, &command));
+    wait_for_receipts(root, 1).await;
+
+    let next_minute = MONDAY + 60;
+    let skipped =
+        String::from_utf8(run(root, profile, next_minute, &command).await.stdout).unwrap();
+    assert!(skipped.contains("skipped shared"), "{skipped}");
+    assert!(!skipped.contains("lock winner"), "{skipped}");
+
+    std::fs::write(root.join("release"), "").unwrap();
+    let finished = timeout(Duration::from_secs(5), holder.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(finished.status.success(), "{finished:?}");
+
+    let winner = String::from_utf8(run(root, profile, next_minute, &command).await.stdout).unwrap();
+    assert!(winner.contains("lock winner"), "{winner}");
+    let other = String::from_utf8(run(root, profile, next_minute, &command).await.stdout).unwrap();
+    assert!(other.contains("skipped shared"), "{other}");
+    assert!(!other.contains("lock winner"), "{other}");
+    assert_eq!(
+        std::fs::read_to_string(root.join("receipts")).unwrap(),
+        "ran\nran\n"
+    );
 }
 
 #[tokio::test]

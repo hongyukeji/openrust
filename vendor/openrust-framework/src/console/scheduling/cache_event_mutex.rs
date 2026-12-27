@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::sync::Mutex;
 
 use crate::{
-    cache::{CacheResult, Repository},
+    cache::{CacheError, CacheResult, Repository},
     console::ConsoleFuture,
     contracts::cache::{Lock, LockProvider},
 };
@@ -22,7 +22,7 @@ impl CacheEventMutex {
         event: &Event,
         work: F,
     ) -> crate::Result<F::Output> {
-        use crate::cache::{CacheError, TypedLock};
+        use crate::cache::TypedLock;
         let key = event.mutex_key();
         let ttl = event.overlap.ok_or(CacheError::InvalidValue)?;
         let owner = self
@@ -98,6 +98,10 @@ impl EventMutex for CacheEventMutex {
     fn exists<'a>(&'a self, event: &'a Event) -> ConsoleFuture<'a, CacheResult<bool>> {
         Box::pin(async move {
             let mut lock = self.store.lock(&event.mutex_key(), event.overlap, None)?;
+            match lock.is_locked().await {
+                Err(CacheError::LockInspectionUnsupported) => {}
+                result => return result,
+            }
             if !lock.get().await? {
                 return Ok(true);
             }
