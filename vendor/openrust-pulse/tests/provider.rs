@@ -946,6 +946,10 @@ fn recorder_database_config(
             assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
             Some(std::env::var("TEST_MYSQL_URL").unwrap())
         }
+        Ok("mariadb") => {
+            assert_eq!(std::env::var("REQUIRE_MARIADB").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_MARIADB_URL").unwrap())
+        }
         Ok("sqlite") | Err(std::env::VarError::NotPresent) => None,
         driver => panic!("unexpected Pulse test driver {driver:?}"),
     };
@@ -977,6 +981,81 @@ impl openrust::support::ServiceProvider for PulseRecordingConfig {
         repository.set(self.0, self.1.clone())?;
         Ok(())
     }
+}
+
+#[tokio::test]
+async fn pulse_migrations_skip_disabled_unsupported_storage_only_in_testing() {
+    use openrust::contracts::foundation::Application as _;
+
+    const METRICS: &str = "2026_11_21_000000_create_pulse_tables";
+    const QUEUE_BATCHES: &str = "2026_12_03_000000_create_pulse_ingest_batches_table";
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(recorder_database_config)
+            .with_providers(vec![Box::new(PulseServiceProvider)])
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let config = app.app().config().unwrap();
+    config
+        .set(
+            "database.connections.telemetry",
+            json!({"driver":"sqlsrv","database":"isolated","host":"127.0.0.1"}),
+        )
+        .unwrap();
+    config
+        .set("pulse.storage.database.connection", json!("telemetry"))
+        .unwrap();
+    config.set("app.env", json!("testing")).unwrap();
+
+    for disabled in [json!(false), json!(0), json!("0"), json!(null), json!("")] {
+        config.set("pulse.enabled", disabled.clone()).unwrap();
+        let migrate = app.artisan(["migrate", "--force"]).await;
+        assert_eq!(
+            migrate.exit_code(),
+            0,
+            "{disabled}: {}",
+            migrate.error_output()
+        );
+        migrate
+            .expects_output(&format!("{METRICS} SKIPPED"))
+            .expects_output(&format!("{QUEUE_BATCHES} SKIPPED"));
+        app.artisan(["migrate:status"])
+            .await
+            .assert_successful()
+            .expects_output(&format!("{METRICS} Skipped"))
+            .expects_output(&format!("{QUEUE_BATCHES} Skipped"));
+    }
+    app.assert_database_count("migrations", 0).await.unwrap();
+
+    for (environment, enabled) in [("testing", json!("1")), ("production", json!(false))] {
+        config.set("app.env", json!(environment)).unwrap();
+        config.set("pulse.enabled", enabled).unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_failed()
+            .assert_error_output_contains(
+                "Pulse supports only MySQL, MariaDB, PostgreSQL and SQLite",
+            );
+    }
+    app.assert_database_count("migrations", 0).await.unwrap();
+
+    config.set("app.env", json!("testing")).unwrap();
+    config.set("pulse.enabled", json!(false)).unwrap();
+    config
+        .set("pulse.storage.database.connection", json!(null))
+        .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful()
+        .expects_output(&format!("{METRICS} DONE"))
+        .expects_output(&format!("{QUEUE_BATCHES} DONE"));
+    app.assert_database_count("migrations", 2).await.unwrap();
+    app.assert_database_count("pulse_entries", 0).await.unwrap();
+    app.assert_database_count("pulse_ingest_batches", 0)
+        .await
+        .unwrap();
 }
 
 fn recording_config_probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

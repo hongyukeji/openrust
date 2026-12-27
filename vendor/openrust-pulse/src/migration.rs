@@ -1,7 +1,10 @@
-use openrust::database::{
-    DatabaseFuture, DatabaseResult,
-    migrations::{Migration, MigrationContext},
-    schema::Blueprint,
+use openrust::{
+    database::{
+        DatabaseFuture, DatabaseResult,
+        migrations::{Migration, MigrationContext},
+        schema::Blueprint,
+    },
+    support::php_value_truthy,
 };
 pub struct CreatePulseTables;
 fn hash(table: &mut Blueprint, driver: &str) {
@@ -32,15 +35,16 @@ impl Migration for CreatePulseTables {
             ) {
                 return Ok(true);
             }
-            use openrust::support::facades::{Config, Facade};
-            let config = Config::get_facade_root()
-                .map_err(openrust::database::DatabaseError::Unavailable)?;
+            let config = context.configuration();
             if config
                 .get("app.env")
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .as_deref()
+                .as_ref()
+                .and_then(serde_json::Value::as_str)
                 == Some("testing")
-                && config.get("pulse.enabled").and_then(|v| v.as_bool()) == Some(false)
+                && !config
+                    .get("pulse.enabled")
+                    .as_ref()
+                    .is_some_and(php_value_truthy)
             {
                 return Ok(false);
             }

@@ -1,5 +1,11 @@
 # Pulse
 
+## 测试环境的迁移停用开关 {#pulse-migration-switch}
+
+2026-12-28 从 `982c92f5a` 接续。固定 Pulse `33cc6fc68cd3052aa06227e88e8d933dd3d70a51` 的 PHP 8.6.1 九种配置对照确认，受支持的存储连接始终可以迁移，测试环境仅在采集关闭时跳过不受支持的连接。OpenRust 基线在实际 `migrate --force` 中对 `pulse.enabled=0` 退出 1。两条 Pulse 迁移现读取所属迁移应用的配置，按 PHP 真值处理采集开关。 [固定 PulseMigration](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Support/PulseMigration.php)
+
+Windows x64、Rust 1.99.0。守卫 `artisan-db-sqlsrv` 运行 `cargo test --locked --offline -p openrust-pulse --test provider --test worker`，默认 SQLite 分别通过 47 项和 3 项。MySQL 8.4.13、PostgreSQL 18.7、MariaDB 11.8.10 各通过 `pulse_migrations_skip_disabled_unsupported_storage_only_in_testing`。四库分别作为实际迁移账本和受支持的存储端，同一个应用另配置具名 SQL Server 连接验证测试模式跳过和生产模式拒绝。`migrate:status` 显示跳过，账本维持零条。恢复受支持的默认连接后，两条迁移均完成。MariaDB 首轮缺少夹具预期标签，复验在隔离夹具中直接指定本机同版本的已核对镜像 ID。严格 Clippy、所涉 Rust 格式及三语正文通过。日志在 `target/tmp/pulse-migration-switch/`。
+
 ## 数据库存储读取当前批大小和保留期 {#pulse-database-runtime-settings}
 
 2026-12-28 从 `71006f3a9` 接续。固定 Pulse 每次入库读取批大小，每次清理读取保留期。固定代码在 PHP 8.6.1 和 SQLite 上验证，一批三条指标从批大小 2 调为 1 后，写入语句数从 2 变为 3。保留期从七天调为一小时后，六条指标只留下三条新指标。显式设 null 回退为七天，六条均保留。原生基线对同一请求的配置变更仍产生两次写入，并保留六条指标。修复后 Provider 装配的数据库仓储每次操作读取当前配置，在写入开始前拒绝无效批大小。单独构造仓储时仍可传入明确的批大小、保留期和测试时钟。 [固定存储实现](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Storage/DatabaseStorage.php)

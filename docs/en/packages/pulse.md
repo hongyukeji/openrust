@@ -13,6 +13,8 @@ Enable the application's `pulse` feature in `Cargo.toml`. When using `./artisan`
 
 PostgreSQL, MySQL, MariaDB and SQLite are supported. The Provider registers migrations for three metric tables without querying them at startup. Configuration and templates belong to the package. Published Rust configuration must be connected to the application's compiled loader and rebuilt. Existing files are preserved by default; cached configuration bypasses package environment reads.
 
+In the `testing` environment, disabling Pulse skips its migrations on an unsupported storage connection. Other environments report an unsupported database. Supported connections still migrate while recording is disabled.
+
 When multiple applications share a MySQL database and each installs Pulse and Telescope, set a distinct short `prefix` and enable `prefix_indexes` on each application's storage connection before migrating. For example, use `v_` for one application and `l_` for the other. The prefix gives Telescope's foreign keys distinct names. Pulse's generated aggregate index name uses 61 of MySQL's 64 allowed characters before the prefix is added. [MySQL identifier length limits](https://dev.mysql.com/doc/refman/8.4/en/identifier-length.html)
 
 ## Configuration {#configuration}

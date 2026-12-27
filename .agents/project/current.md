@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 Pulse 的两条迁移使用所属应用的采集开关，测试环境可跳过不受支持的具名连接。SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Artisan 跳过、拒绝、账本及受支持配置恢复。 [迁移消费者](audits/pulse/README.md#pulse-migration-switch)
+
 2026-12-28 Windows 代码页 936 的 Rust 命名检查已修复，42 个工作区成员和未登记测试的拒绝路径通过。Blade 算术夹具使用独立二进制，Windows 实测 HTTP、Artisan 启动脚本和关停通过。Linux Artisan 终端目标发现七项，脚本参数和生成器 PTY 两项通过。 [开发记录](audits/testing-rust.md#windows-rust-naming-encoding)
 
 2026-12-28 LR-06 从固定 Laravel Rust v0.3.0 核对路由、处理器、会话、Cookie、CSRF 和异常六章。三语目标及 12 条消费者证据链接通过复核，处理器的直接第三方提取签名继续跟踪。 [三语导航账本](audits/laravel-rust-navigation.md)

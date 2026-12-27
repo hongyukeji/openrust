@@ -1899,6 +1899,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Pulse 记录器与指标面板共用采样率转换，三库实测数字文本和科学计数法。 [开发记录](audits/pulse/README.md#numeric-sampling-rates)
 - [x] Pulse 实例采集与默认 Recorder 共用应用配置开关，三库实测关闭、启用和历史数据读回。 [开发记录](audits/pulse/README.md#provider-recording-enabled)
 - [x] Pulse 数据库存储在入库和清理时读取当前批大小与保留期，SQLite、MySQL 和 PostgreSQL 的实际消费者通过。 [开发回归](audits/pulse/README.md#pulse-database-runtime-settings)
+- [x] Pulse 测试环境的迁移读取应用采集开关。SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Artisan 跳过、拒绝及账本恢复。 [迁移回归](audits/pulse/README.md#pulse-migration-switch)
 - [ ] **Pulse、Telescope、Horizon 剩余开发与发布验收**。Pulse 的 Recorder 与余下卡片边界、Telescope Watcher 的异步来源链及剩余响应契约按专项账本推进。Horizon 待目标 Redis 拓扑、故障转移端点、服务管理器（含 Windows SCM）、物理 x86_64 和最终交付矩阵验收。见[专项账本](audits/extension-parity.md)及[过往平台验收](audits/completed-todo.md#观测扩展已完成验收)。
 
 <a id="artisan-controllers-handoff"></a>
