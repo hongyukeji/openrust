@@ -1653,8 +1653,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [x] LR-05：候选停服后按序收到两批共 20 条消息和关闭帧。实际测试发现并通过 `cancelled_writer_releases_active_count` 与 `slow_writer_yields_its_turn`。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [x] LR-05：候选 Linux 镜像的两个并发 WebSocket 消费者均按序收到两批共 20 条签名发布消息。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
-- [ ] LR-05：继续实测慢接收连接的写入超时。单连接关停排空和内部写入调度已通过。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
-- [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
+- [x] LR-05：实际 Linux 制品验证慢连接达到约 10 秒写入超时后清理，其他连接保持投递。单连接关停排空和内部写入调度已通过。 [慢连接实测](audits/08-02/README.md#rel-v01-fa485da85-backpressure) · [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
+- [ ] LR-05：实际 Linux 制品已验证标准错误阻塞下的 WebSocket、REST 投递和用户频道脱敏，继续执行定向单元测试 `debug_log_skips_formatting_when_unavailable`。 [慢诊断输出实测](audits/08-02/README.md#rel-v01-fa485da85-backpressure)
 - [x] LR-05：候选 Linux Release 的独立及托管模式均拒绝无效应用配置，退出 1 且保留凭据脱敏。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 - [ ] LR-05：候选 Linux Release 实测独立进程文件软上限提升，两种模式均提前拒绝非法主机名。macOS 目标实机继续按相同入口复验。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 - [x] LR-05：Windows Cargo 命令测试检查捕获输出时的退出码 1。候选 Linux 独立制品接受 `reverb:restart`，命令及监听进程均退出 0。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)

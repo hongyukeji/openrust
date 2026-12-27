@@ -10,6 +10,12 @@
 
 两个监听进程均正常停止，守卫 `rel-v01-reverb-fault` 在 15.50 秒退出 0。临时脚本 `linux-probes/verify-reverb-redis-races.mjs` 和输出 `linux-reverb-redis-races.log` 位于 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。 [候选二进制与部署](../08-04/docker.md#rel-v01-fa485da85-linux)
 
+## REL-V01 慢接收连接和慢诊断输出 {#rel-v01-fa485da85-backpressure}
+
+在 WSL2 从候选完整镜像取出同一 `/app/main`，从守卫的可回收目录直接启动 `artisan reverb:start --debug`。暂停消费子进程的标准错误管道，实际 WebSocket 仍返回 3,200 次心跳响应。暂停前和暂停期间的签名 REST 投递均到达对应连接。恢复消费管道后共读到 705 条接收心跳的诊断，确认已主动丢弃积压，用户专属频道保留脱敏标记，输出不含测试用户标识、正文和应用密钥。
+
+另让一个 WebSocket 暂停读取，向其投递 32 条各 512 KiB 的消息，低于服务端 64 帧的队列容量。签名 REST 先确认频道仍被占用，约 10,106 毫秒后观察到连接清理及频道空闲。另一个连接在此期间及超时后持续收到签名投递，并且心跳正常。探针的 WSL2 守卫在 14.28 秒退出 0。标准错误管道替换了 DrvFS 不支持的命名管道，用户专属频道按现有 Rust 消费者在签入后先完成显式订阅。复验脚本和输出为候选目录的 `linux-probes/verify-reverb-backpressure.{sh,mjs}` 和 `linux-reverb-backpressure.log`。
+
 对照固定 [Laravel Reverb](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/reverb.md)、[Pusher Server](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Server.php)、[EventsController](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Http/Controllers/EventsController.php) 和 [RestartServer](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Servers/Reverb/Console/Commands/RestartServer.php)。旧版 `6d1a8192` 无可复用的 Reverb、Pusher 或 WebSocket 源码及测试。扩展包接入现有应用 Provider、频道守卫、广播连接、Artisan 与缓存。
 
 - Cargo 特性 `reverb` 启用可选扩展。内嵌 HTTP 和 Reverb 在 Tokio 中先绑定再就绪，共用关停信号。独立 `reverb:start` 支持监听主机、端口和路径覆盖，`reverb:restart` 通过共享缓存让独立进程退出，交由进程管理器重新拉起。

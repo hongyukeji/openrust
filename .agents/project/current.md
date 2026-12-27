@@ -6,7 +6,7 @@
 
 `fa485da85` 的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，两个归档和匹配许可也通过收件校验。原生 Windows x64 轻量 ZIP 已通过三库、ConPTY、任务计划托管、Worker 恢复及许可检查，完整制品正在构建。 [文档站点](audits/laravel-rust-navigation.md#rel-v01-fa485da85-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-fa485da85-doc-downloads) · [Windows 轻量 ZIP](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-default-hosting)
 
-同候选的两个实际 Linux Reverb 进程通过 Redis 旧订阅确认、旧退订和旧续租结果晚到的隔离复验。新订阅保持有效，当前租约过期后只关闭对应连接。 [Redis 竞争验收](audits/08-02/README.md#rel-v01-fa485da85-presence-races)
+同候选的两个实际 Linux Reverb 进程通过 Redis 旧订阅确认、旧退订和旧续租结果晚到的隔离复验。新订阅保持有效，当前租约过期后只关闭对应连接。实际制品在 WSL2 通过标准错误阻塞、用户频道诊断脱敏及慢 WebSocket 写超时，同时保持其他连接服务。 [Redis 竞争验收](audits/08-02/README.md#rel-v01-fa485da85-presence-races) · [写入隔离](audits/08-02/README.md#rel-v01-fa485da85-backpressure)
 
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 
