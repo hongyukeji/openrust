@@ -143,10 +143,8 @@ fn metrics(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
             .and_then(|value| value.as_str().map(str::to_owned));
         let cache = Cache::store(cache_name.as_deref())?;
         let sample_rate = |recorder| {
-            config
-                .get(&format!("pulse.recorders.{recorder}.sample_rate"))
-                .and_then(|value| value.as_f64())
-                .unwrap_or(1.0)
+            let configured = config.get(&format!("pulse.recorders.{recorder}.sample_rate"));
+            crate::recorders::concerns::configured_sample_rate(configured.as_ref())
         };
         let mut cards = serde_json::Map::new();
         let mut timings = BTreeMap::new();

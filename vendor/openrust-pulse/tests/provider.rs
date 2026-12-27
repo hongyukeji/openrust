@@ -1079,6 +1079,47 @@ async fn provider_applies_the_recording_switch_to_manual_and_automatic_recorders
     }
 }
 
+#[tokio::test]
+async fn numeric_text_sample_rates_control_request_recording_and_dashboard_values() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(recorder_database_config)
+            .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
+            .with_route_files(Routing::default().api(routes))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let configuration = app.app().config().unwrap();
+    let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    let key = "pulse.recorders.SlowRequests.sample_rate";
+    for (rate, expected) in [("0", None), ("1.0", Some(1.0)), ("0e0", Some(1.0))] {
+        configuration.set(key, json!(rate)).unwrap();
+        app.get("/api/items/probe").await.unwrap().assert_ok();
+        let recorded = storage
+            .aggregate_total(&["slow_request".into()], "count", 3600)
+            .await
+            .unwrap();
+        assert_eq!(
+            recorded.get("slow_request").copied().flatten(),
+            expected,
+            "sample_rate={rate:?}",
+        );
+    }
+    for (rate, expected) in [(json!(" 2.5e-1 "), 0.25), (json!(0.5), 0.5)] {
+        configuration.set(key, rate).unwrap();
+        let dashboard = app
+            .get("/pulse/api/metrics?cards=slow_requests")
+            .await
+            .unwrap();
+        dashboard.assert_ok();
+        assert_eq!(dashboard.json()["sample_rates"]["slow_requests"], expected);
+    }
+}
+
 fn ingest_configuration_app() -> TestApp {
     TestApp::create(|builder| {
         builder

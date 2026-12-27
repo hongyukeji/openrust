@@ -1,4 +1,5 @@
 use crate::{Error, Result};
+use openrust::support::php_numeric_json_string;
 use pcre2::bytes::Regex;
 use serde_json::Value;
 
@@ -234,6 +235,15 @@ pub fn threshold(config: &Value, key: &str) -> Result<f64> {
         .and_then(|(_, v)| v.as_f64())
         .unwrap_or(1000.0))
 }
+pub(crate) fn configured_sample_rate(value: Option<&Value>) -> f64 {
+    value
+        .and_then(|value| match value {
+            Value::String(value) => php_numeric_json_string(value, false)?.parse().ok(),
+            value => value.as_f64(),
+        })
+        .unwrap_or(1.0)
+}
+
 pub fn sample(rate: f64, seed: Option<&str>) -> Result<bool> {
     if !rate.is_finite() || !(0.0..=1.0).contains(&rate) {
         return Err(Error::InvalidConfiguration(

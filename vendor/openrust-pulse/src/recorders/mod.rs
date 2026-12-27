@@ -110,14 +110,8 @@ impl Recorders {
         {
             return Ok(None);
         }
-        Ok(concerns::sample(
-            options
-                .get("sample_rate")
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0),
-            seed,
-        )?
-        .then_some(options))
+        let rate = concerns::configured_sample_rate(options.get("sample_rate"));
+        Ok(concerns::sample(rate, seed)?.then_some(options))
     }
 
     fn matches_options(options: &Value, key: &str, duration: Option<i64>) -> Result<bool> {

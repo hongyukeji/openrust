@@ -1,5 +1,11 @@
 # Pulse
 
+## 采样率的数字文本配置 {#numeric-sampling-rates}
+
+2026-12-27 从 `447e925f4` 接续。固定 Pulse 将采样率交给 Laravel Lottery 或确定性采样比较。原生 SQLite HTTP 基线以字符串 `"0"` 配置时仍写入一条慢请求。记录器和授权指标端点现共用框架的数值文本解析。普通数字、数字文本和科学计数法解析为相同的采样率，既有范围检查继续用于采集。 [固定 Pulse Sampling](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Sampling.php#L12-L26)
+
+Windows x64、Rust 1.99.0。SQLite 的 Provider 43 项和 Worker 3 项通过。独立 MySQL 8.4.13、PostgreSQL 18.7 各通过 `numeric_text_sample_rates_control_request_recording_and_dashboard_values`，核对实际 HTTP 样本、三种边界输入、动态变更及面板返回值。Pulse 库和两个测试目标严格 Clippy、改动文件格式、三语正文通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-numeric-sampling-{confirmed-baseline,final}.log`。
+
 ## 应用配置的采集开关 {#provider-recording-enabled}
 
 2026-12-27 从 `4ad1b573f` 接续。固定 Pulse 在服务提供者启动时按 PHP 真值判断 `pulse.enabled`。旧版 SQLite 实际 HTTP 对照在配置为 `null` 时仍启用实例采集及默认请求 Recorder。OpenRust 改用框架已有的真值判断，使实例采集和默认 Recorder 登记读取同一个设置。配置关闭后，已获授权的指标入口仍读取既有记录。 [固定 Pulse 服务提供者](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/PulseServiceProvider.php#L65-L85)
