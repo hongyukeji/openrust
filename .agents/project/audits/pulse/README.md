@@ -1,5 +1,11 @@
 # Pulse
 
+## 慢查询长度上限的数字文本配置 {#numeric-query-length}
+
+2026-12-27 从 `4723ae0f3` 接续。固定 Pulse 先按完整 SQL 检查忽略规则，再限制写入键的长度。SQLite 实际 HTTP 基线收到字符串 `"9"`、`"9e0"` 后只产生一条预期的截断记录。修复复用框架的数字文本解析，接受可表示为长度的正整数。零继续保留完整 SQL。 [固定慢查询记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L45-L56)
+
+Windows x64、Rust 1.99.0。SQLite 的 Concerns 5 项、Provider 44 项及 Worker 3 项通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `slow_query_filter_matches_full_sql_before_limiting_the_stored_key`，实测完整 SQL 的忽略匹配、整数和数字文本截断，以及零值保留原文。Pulse 库与三个测试目标严格 Clippy、格式及三语正文通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-query-length-{baseline,final}.log`。
+
 ## 慢操作阈值的数字文本配置 {#numeric-thresholds}
 
 2026-12-27 从 `bec5b8633` 接续。固定 Pulse 从直接阈值或首条匹配的规则取得毫秒值，空匹配回退到 `default`。原生 SQLite HTTP 对照把直接阈值 `"0"` 当作无效规则，漏掉一条慢请求。直接阈值、匹配规则和默认值现共用已验证的数值文本转换，保持有序匹配与既有空值回退。 [固定 Pulse Thresholds](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Thresholds.php#L18-L33)

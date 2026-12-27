@@ -1860,13 +1860,15 @@ async fn slow_query_filter_matches_full_sql_before_limiting_the_stored_key() {
         .set("pulse.recorders.SlowQueries.ignore", json!([]))
         .unwrap();
     app.get("/api/query-source").await.unwrap().assert_ok();
-    config
-        .set("pulse.recorders.SlowQueries.max_query_length", json!(0))
-        .unwrap();
-    app.get("/api/query-source").await.unwrap().assert_ok();
+    for limit in [json!(0), json!("9"), json!("9e0"), json!("0")] {
+        config
+            .set("pulse.recorders.SlowQueries.max_query_length", limit)
+            .unwrap();
+        app.get("/api/query-source").await.unwrap().assert_ok();
+    }
 
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
-    for sql in ["select 42...", "select 42 as pulse_source_probe"] {
+    for (sql, expected) in [("select 42...", 3), ("select 42 as pulse_source_probe", 2)] {
         let rows = storage
             .connection()
             .table("pulse_entries")
@@ -1875,7 +1877,7 @@ async fn slow_query_filter_matches_full_sql_before_limiting_the_stored_key() {
             .get_rows()
             .await
             .unwrap();
-        assert_eq!(rows.len(), 1, "{sql}");
+        assert_eq!(rows.len(), expected, "{sql}");
     }
 }
 

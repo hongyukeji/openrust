@@ -90,6 +90,8 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 `SlowQueries` 和 `Exceptions` 的 `location` 明確依 PHP 規則判定為假時，來源位置會寫入空值。`false`、`null`、`0` 和 `"0"` 都會關閉位置採集。
 
+`SlowQueries.max_query_length` 接受正整數或等值的數字字串。忽略規則比對完整 SQL，之後記錄器才截短入庫的 SQL。設為 `0` 可保留完整 SQL。
+
 慢查詢 `location` 使用資料庫事件擷取的呼叫位置，Release 建置也可記錄。沒有可用位置時寫入空字串，關閉 `location` 時寫入空值。`Exceptions` 採集框架例外處理器回報的例外（含回報的工作失敗），也採集直接向 Pulse 回報的例外。呼叫 `Pulse::report_exception(error).await?` 可向 Pulse 提交 Rust 錯誤。在錯誤發生處使用 `SharedException::located(error)` 可擷取原始碼檔案與行號。監聽器可訂閱 `NativeExceptionReported::NAME` 讀取原始錯誤。已有型別名稱與位置時，可呼叫 `Pulse::report(class, location)`。僅將錯誤附加到應用程式日誌不會向 Pulse 回報。
 
 `Servers` 預設每個實例 15 秒取樣一次，儲存 CPU、記憶體與磁碟快照；載入設定時預設讀取作業系統主機名稱，建立設定快取時會儲存該值。`PULSE_SERVER_NAME` 可覆寫主機名稱。`PULSE_SERVER_DIRECTORIES` 在 Unix 上使用冒號分隔目錄（`/data:/var/log`），在 Windows 上使用分號（`D:\data;E:\logs`）。`Servers::detect_cpu_using`、`detect_memory_using` 可替換偵測器。

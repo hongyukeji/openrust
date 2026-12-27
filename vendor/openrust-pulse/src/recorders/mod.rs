@@ -15,7 +15,8 @@ use openrust::{
     foundation::{Application, configuration::ReportDecision},
     http::client::Factory,
     support::{
-        Str, facades::Facade, php_float_string, php_value_truthy, source_path::cargo_package,
+        Str, facades::Facade, php_float_string, php_numeric_json_string, php_value_truthy,
+        source_path::cargo_package,
     },
 };
 use serde_json::{Value, json};
@@ -156,11 +157,15 @@ impl Recorders {
                             let sql = recorder
                                 .options("SlowQueries")
                                 .get("max_query_length")
-                                .and_then(Value::as_u64)
-                                .filter(|n| *n > 0)
-                                .map(|n| {
-                                    openrust::support::Str::limit(&sql, n as usize, "...", false)
+                                .and_then(|limit| match limit {
+                                    Value::String(limit) => {
+                                        php_numeric_json_string(limit, false)?.parse().ok()
+                                    }
+                                    limit => limit.as_u64(),
                                 })
+                                .and_then(|limit| usize::try_from(limit).ok())
+                                .filter(|n| *n > 0)
+                                .map(|limit| Str::limit(&sql, limit, "...", false))
                                 .unwrap_or(sql);
                             pulse
                                 .record(

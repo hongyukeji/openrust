@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 慢查询的长度上限接受数字文本。三库实测完整 SQL 的忽略匹配、截断及零值保留原文。 [慢查询长度上限](audits/pulse/README.md#numeric-query-length)
+
 2026-12-27 Pulse 的直接阈值、匹配规则和默认值使用同一数字文本转换。三库实测慢请求采集、首条空匹配回退和仓储计数。 [慢操作阈值](audits/pulse/README.md#numeric-thresholds)
 
 2026-12-27 Pulse 记录器和指标面板使用相同的采样率读取规则。三库实测数字文本、科学计数法及实际采集。 [采样率配置](audits/pulse/README.md#numeric-sampling-rates)

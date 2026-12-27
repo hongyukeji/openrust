@@ -1879,6 +1879,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **Pulse 登出请求归因**。SQLite、MySQL 和 PostgreSQL 通过实际会话登出核对两个请求 Recorder 及后续访客请求隔离。 [开发记录](audits/pulse/README.md#logout-request-attribution)
 - [x] **Pulse Livewire 快照类型**。三库通过有效页面快照、空结构回退和非空结构错误，核对 HTTP 响应、两个请求 Recorder 及实际仓储。 [开发记录](audits/pulse/README.md#livewire-snapshot-input-shape)
 - [x] **Pulse Livewire 页面路径类型**。三库实测数字与布尔路径、null 回退、对象和数组错误，以及认证用户计数及慢请求归因。[开发记录](audits/pulse/README.md#livewire-memo-path-values)
+- [x] Pulse 慢查询长度上限接受数字文本，三库实测完整 SQL 的忽略规则、截断和零值。 [开发记录](audits/pulse/README.md#numeric-query-length)
 - [x] Pulse 慢操作支持数字文本阈值，三库实测直接值、匹配规则和默认回退。 [开发记录](audits/pulse/README.md#numeric-thresholds)
 - [x] Pulse 记录器与指标面板共用采样率转换，三库实测数字文本和科学计数法。 [开发记录](audits/pulse/README.md#numeric-sampling-rates)
 - [x] Pulse 实例采集与默认 Recorder 共用应用配置开关，三库实测关闭、启用和历史数据读回。 [开发记录](audits/pulse/README.md#provider-recording-enabled)
