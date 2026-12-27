@@ -1,5 +1,11 @@
 # 06-06 邮件与通知
 
+## LR-04 MIME 邮件日期 {#mime-application-clock}
+
+2026-12-27 从 `475149461` 接续。固定 Laravel Rust `Email::to_mime` 用应用时钟生成 UTC 日期。原实现用 lettre 的系统时钟，导致同一应用的预览和发送忽略冻结时间。邮件组装时读取框架时钟，收件人为空的预览与可投递 MIME 共用日期。延迟下载附件时沿用已组装邮件的日期，避免重建 MIME 时改写。使用已有日期库格式化协议头，支持 Unix 纪元之前的有效邮件日期。 [固定 Email 实现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L210-L224)
+
+Windows x64、Rust 1.99.0。基线经真实 TCP 复现两种 MIME 均返回宿主系统时间。修复后验证真实 HTTP 的预览和发送、1970 年前与冻结未来时间、无重复日期，以及附件回环下载后保留原日期。既有 SQLite Artisan Worker 继续验证原加密载荷可消费、Resend 路径及 MIME 故障切换。构建守卫 `artisan-db-sqlsrv` 下运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test mail_notifications`，40 项通过、3 项标记忽略，其中独立进程夹具由所属消费者调用。框架库和 `mail_notifications` 严格 Clippy、范围格式及三语正文检查通过。外部 SMTP、Redis 和 MySQL 分支本批未启用。日志 `target/tmp/artisan-db-sqlsrv/mail-mime-date-{confirmed-baseline,regression,all}.log`。
+
 ## LR-04 异步预览的内嵌附件 {#deferred-inline-preview}
 
 2026-12-26 从 `35c69b17f` 接续。原异步 `Mailable::to_response` 和 `Mail::render` 只处理旧 `inline_attachments`，由 `Message::embed` 声明的延迟来源在 HTTP 正文中仍是 `cid:`。固定 Laravel Rust 的同步 `Email` HTTP 转换直接返回正文，异步浏览器预览的图片转换由 Laravel PHP 的固定实现补充。异步预览和正文断言共用附件解析，只读取真实图片 `src` 引用的延迟内嵌资源，沿用投递来源校验、重复 ID 检查和 25 MiB 限制。[固定 Laravel Rust Email 响应](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L324-L333) · [固定 Laravel 浏览器预览](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Mail/Mailer.php#L231-L269)

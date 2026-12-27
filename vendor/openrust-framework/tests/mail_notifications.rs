@@ -48,7 +48,7 @@ use openrust::{
     queue::{DispatchOptions, JobOptions, Payload, QueueManager, middleware::Skip},
     support::{
         Date, ProviderResult, ServiceProvider,
-        facades::{Artisan, Config, Event, Facade, Lang, Mail, Notification, Route},
+        facades::{Artisan, Config, Date as Clock, Event, Facade, Lang, Mail, Notification, Route},
     },
 };
 use serde_json::{Value as Json, json};
@@ -2111,11 +2111,21 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
             let downloads = verify_downloads.clone();
             let db = queued_db.clone();
             async move {
-                let preview = mail::render(message.clone()).unwrap();
+                let preview_at = Date::from_utc(
+                    "1969-12-31T23:59:59Z".parse().unwrap(),
+                    jiff::tz::TimeZone::UTC,
+                );
+                let preview = Clock::with_test_now(Some(preview_at), async {
+                    mail::render(message.clone()).unwrap()
+                })
+                .await
+                .unwrap();
                 assert!(preview.recipients().is_empty());
                 assert_attachments(&preview);
                 assert_eq!(downloads.load(Ordering::Relaxed), 0);
-                assert_mime(&preview.to_mime().await.unwrap());
+                let preview_mime = preview.to_mime().await.unwrap();
+                assert_eq!(mime_date(&preview_mime), "Wed, 31 Dec 1969 23:59:59 +0000");
+                assert_mime(&preview_mime);
 
                 let message = message.to("recipient@example.test");
                 mail::mailer("emails")
@@ -2175,6 +2185,77 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
         );
     }
     server.abort();
+}
+
+#[tokio::test]
+async fn mail_mime_dates_follow_the_application_clock_over_http() {
+    fn mime_dates(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        let instant = match request.path() {
+            "/mime-date/historical" => "1969-12-31T23:59:59Z",
+            _ => "2030-01-01T01:00:00Z",
+        };
+        let time = Date::from_utc(instant.parse().unwrap(), jiff::tz::TimeZone::UTC);
+        Box::pin(async move {
+            Clock::with_test_now(Some(time), async {
+                let message = openrust::mail::Message::new().subject("Dated").text("Mail");
+                let preview = openrust::mail::render(message.clone()).unwrap();
+                let sent = Mail::mailer(Some("array"))
+                    .unwrap()
+                    .send_now(&message.to("recipient@example.test"))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                Response::json(
+                    http::StatusCode::OK,
+                    json!({
+                        "preview": mime_date(&preview.to_mime().await.unwrap()),
+                        "sent": mime_date(&sent.message.formatted()),
+                    }),
+                )
+            })
+            .await
+            .unwrap()
+        })
+    }
+
+    let root = fixture(None, None, None);
+    let mut kernel = Kernel::new(
+        app_builder(&root.0)
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/mime-date/historical", mime_dates)?;
+                Route::get("/mime-date/future", mime_dates)?;
+                Ok(())
+            }))
+            .create(),
+    );
+    kernel.bootstrap().await.unwrap();
+    let (url, server) = serve_fixture_http(kernel, "mime-date").await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for (path, date) in [
+        ("historical", "Wed, 31 Dec 1969 23:59:59 +0000"),
+        ("future", "Tue, 01 Jan 2030 01:00:00 +0000"),
+    ] {
+        let response = client.get(format!("{url}/{path}")).send().await.unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK);
+        assert_eq!(
+            response.json::<Json>().await.unwrap(),
+            json!({"preview":date,"sent":date})
+        );
+    }
+    server.abort();
+}
+
+fn mime_date(mime: &[u8]) -> &str {
+    let (headers, _) = std::str::from_utf8(mime)
+        .unwrap()
+        .split_once("\r\n\r\n")
+        .unwrap();
+    let mut dates = headers
+        .lines()
+        .filter_map(|line| line.strip_prefix("Date: "));
+    let date = dates.next().expect("邮件缺少 Date 头");
+    assert!(dates.next().is_none(), "邮件含重复的 Date 头");
+    date
 }
 
 #[tokio::test]

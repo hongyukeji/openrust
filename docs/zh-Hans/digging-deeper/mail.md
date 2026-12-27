@@ -43,6 +43,8 @@ pub async fn send_order() -> MailResult<()> {
 
 `Content` 支持文本、HTML 和带数据的命名视图。可用 `view` 和 `text_view` 生成两种 MIME 正文。附件提供字节、文件名和 MIME 类型，自定义邮件头通过 `headers` 提供。密送地址保留在投递信封中，邮件头会移除 Bcc。
 
+MIME 的 `Date` 邮件头使用组装邮件时应用时钟的 UTC 时间。读取已组装邮件的延迟附件时保留原日期。入队邮件由 Worker 使用自身的应用时钟组装。
+
 ### 附件 {#attachments}
 
 从 `Mailable::attachment_sources` 返回附件来源。用 `Attachment::from_path` 读取本地文件，`from_storage` 读取默认磁盘，`from_storage_disk` 读取指定磁盘，`from_data` 接收生成的字节。用 `r#as` 设置显示名称，用 `with_mime` 覆盖 MIME 类型。

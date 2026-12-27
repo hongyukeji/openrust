@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 MIME 邮件头使用应用时钟的 UTC 日期。真实 HTTP 验证预览与发送，回环附件下载验证重建 MIME 后日期一致。 [邮件日期回归](audits/06-06/README.md#mime-application-clock)
+
 2026-12-27 可恢复的部分解码按类型化映射键关联成功成员。真实 HTTP 核对 JSON、表单和查询的条件校验、原始 IPv6 写法及等价键冲突。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)
 
 2026-12-27 原生进程句柄只返回真实系统 PID，替身断言报告应用调用位置。Windows 子进程、旧式替身和异步启动回调均通过回归。 [进程 PID 与断言位置](audits/06-04/lr-04-workflows.md#native-process-fake-contracts)

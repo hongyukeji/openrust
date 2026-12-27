@@ -2,7 +2,10 @@ use std::{fmt::Write as _, sync::Arc};
 
 use lettre::message::{Mailbox, MultiPart, SinglePart, header, header::Header as _};
 
-use crate::view::{Factory, Format};
+use crate::{
+    time::{Timestamp, clock_timestamp},
+    view::{Factory, Format},
+};
 
 use super::{
     MailResult, Markdown, MessageDraft, composition, inline_attachment,
@@ -46,6 +49,7 @@ pub(super) struct ApiMessage {
     pub headers: Headers,
     header_pairs: Vec<(String, String)>,
     tracking_headers: String,
+    composed_at: Timestamp,
     preview_mime: Option<Vec<u8>>,
     all_attachments: std::sync::OnceLock<Vec<super::Attachment>>,
 }
@@ -111,7 +115,7 @@ impl Email {
             inline_attachments: Vec::new(),
         };
         let order = draft.resolve_sources(true).await?;
-        Self::render_ordered(draft, order).map(std::borrow::Cow::Owned)
+        Self::render_ordered(draft, order, self.1.composed_at).map(std::borrow::Cow::Owned)
     }
 
     /// 渲染完整 MIME，包括延迟读取的附件。
@@ -291,14 +295,14 @@ impl Email {
         {
             return Err(composition("The mailable has no content."));
         }
-        let email = Self::render_ordered(draft, order)?;
+        let email = Self::render_ordered(draft, order, clock_timestamp())?;
         email.mime()?;
         Ok(email)
     }
 
     pub(crate) fn render(draft: MessageDraft) -> MailResult<Self> {
         let order = Self::draft_order(&draft);
-        Self::render_ordered(draft, order)
+        Self::render_ordered(draft, order, clock_timestamp())
     }
 
     fn draft_order(draft: &MessageDraft) -> Vec<AttachmentSlot> {
@@ -312,7 +316,11 @@ impl Email {
             .collect()
     }
 
-    fn render_ordered(draft: MessageDraft, order: Vec<AttachmentSlot>) -> MailResult<Self> {
+    fn render_ordered(
+        draft: MessageDraft,
+        order: Vec<AttachmentSlot>,
+        composed_at: Timestamp,
+    ) -> MailResult<Self> {
         draft.remaining_bytes()?;
         let MessageDraft {
             mut envelope,
@@ -354,6 +362,13 @@ impl Email {
         });
         common.push(header::From::from(lettre::message::Mailboxes::from(mailbox(from)?)).display());
         common.push(header::MessageId::from(header_text(message_id)?).display());
+        // lettre 的 HTTP 日期转换拒绝 Unix 纪元之前的时间。
+        common.push(header::HeaderValue::new(
+            header::Date::name(),
+            composed_at
+                .strftime("%a, %d %b %Y %H:%M:%S +0000")
+                .to_string(),
+        ));
         for address in envelope.to {
             builder = builder.to(mailbox(address)?);
         }
@@ -488,7 +503,6 @@ impl Email {
                 fields.insert_raw(value);
             }
             fields.set(header::MIME_VERSION_1_0);
-            fields.set(header::Date::now());
             let mut bytes = format!("{tracking_headers}{fields}").into_bytes();
             bytes.extend(match body {
                 Body::Single(part) => part.formatted(),
@@ -510,6 +524,7 @@ impl Email {
                     .collect(),
                 headers: api_headers,
                 tracking_headers,
+                composed_at,
                 text,
                 html,
                 attachments,

@@ -1523,6 +1523,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：交错声明 URL、内嵌图和同名文件。预览、解密、独立 Worker、自定义传输、Resend 数组及 MIME 组内顺序均已实测。[开发记录](audits/06-06/README.md#mail-mixed-attachment-order)
 - [x] LR-04：统一附件 API 和旧门面已通过混合附件、预览、解密、重复内容 ID、路径内嵌和 Resend URL 内嵌回归。[混合附件](audits/06-06/README.md#mail-mixed-attachment-order) · [HTTP 预览](audits/06-06/README.md#deferred-inline-preview)
 - [x] LR-04：无收件人 MIME 已通过附件、邮件头、空正文及投递拒绝回归，同时覆盖多 Reply-To 和仅密送收件人的传输信封。[开发记录](audits/06-06/README.md#mail-mixed-attachment-order)
+- [x] LR-04：MIME 日期使用应用时钟。真实 HTTP 复验预览和发送，下载延迟附件后保留已组装邮件的日期。[开发记录](audits/06-06/README.md#mime-application-clock)
 - [ ] LR-04：核对 Resend 附件 path 与 content 互斥、切换 SMTP 后的完整 MIME、重试 Message-ID、显式 ID 和自定义传输。
 - [ ] LR-04：迁移附件 HTTP 夹具，验证 HTTPS、凭据、重定向、上传、相对路径、混合来源及 25 MiB 边界；核对 Resend 远端下载。
 - [ ] LR-04：验证邮件与通知邮件真实入队、密文篡改、密钥轮换、事务回滚、模板变化、附件读取和重试 ID。
