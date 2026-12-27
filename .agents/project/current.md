@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Webhook 已取消和已到期投递可经独立运维授权建立重放代次。三库实测 Artisan、Worker、授权撤回、端点许可和原尝试历史。 [终态投递恢复](audits/webhooks/outbound-replay.md#restore-terminal-delivery)
+
 2026-12-27 Webhook 出站支持经应用授权复制消息，使用新的消息 ID 和当前订阅。三库实测并发幂等、范围隔离、审计、原文保留及 Artisan／Worker。 [复制为新消息](audits/webhooks/outbound-replay.md#copy-publication)
 
 2026-12-27 Webhook 接收补派对重放授权、队列探测和入列确认采用共享等待预算。三库和 Redis 实测第三条意图留给下一轮，已入列任务仍由 Worker 处理。 [接收补派等待预算](audits/webhooks/dispatch-recovery.md#dispatch-recovery-batch-budget)

@@ -2,6 +2,7 @@ use super::*;
 const KEEP: &str = "FIXTURE_REPLAY_KEEP_ORIGINAL";
 const REVOKE: &str = "FIXTURE_SEND_REVOKED";
 const DENY: &str = "FIXTURE_REPLAY_NO_ADMISSION";
+const RESTORE: &str = "FIXTURE_REPLAY_RESTORE";
 impl Site {
     pub(super) fn override_cli(&self, flag: &str, args: &[&str], ok: bool) -> String {
         self.app.run(self.app.cmd().env(flag, "1"), args, ok)
@@ -307,4 +308,129 @@ impl Site {
         self.fail(&["migrate:rollback","--path=vendor/openrust-webhook-server/database/migrations/2026_11_25_000002_create_webhook_delivery_replays_table.rs","--force"]);
         assert_eq!(self.sql(count), "6");
     }
+
+    fn restore(&self) {
+        let restore = |id: &str, scope: &str, actor: &str, enable: bool, ok: bool| {
+            let args = [
+                REPLAY,
+                id,
+                "--scope",
+                scope,
+                "--actor",
+                actor,
+                "--reason=test-restore",
+                "--restore",
+            ];
+            let out = if enable {
+                self.override_cli(RESTORE, &args, ok)
+            } else {
+                self.app.run(&mut self.app.cmd(), &args, ok)
+            };
+            if ok { parsed(&out) } else { Value::Null }
+        };
+        let supervisor = "fixture-supervisor";
+        let admit = |id: &str, ok| restore(id, SCOPE, supervisor, true, ok);
+        let count = "SELECT COUNT(*) FROM webhook_delivery_replays";
+        let key = "restore-expired";
+        let source = self.normal(key);
+        admit(&source, false);
+        self.update(&source, "deadline=0");
+        let expired = parsed(&self.cli(&[RECOVER, "--scope", SCOPE]));
+        assert_eq!(expired["retired"], 1);
+        assert_eq!(self.state(&source), "expired\t0");
+        let ordinary = [
+            REPLAY,
+            &source,
+            "--scope",
+            SCOPE,
+            "--actor",
+            supervisor,
+            "--reason=test-restore",
+        ];
+        self.fail(&ordinary);
+        self.fail(&[&ordinary[..], &["--restore", "--include-succeeded"]].concat());
+        restore(&source, "wrong-scope", supervisor, true, false);
+        restore(&source, SCOPE, "fixture-operator", true, false);
+        restore(&source, SCOPE, supervisor, false, false);
+        assert_eq!(self.sql(count), "0");
+
+        let first = admit(&source, true);
+        let first_id = text(&first["delivery_id"]);
+        assert_eq!(first["original_delivery_id"], source);
+        assert_eq!(first["generation"], 1);
+        assert_ne!(first_id, source);
+        assert_eq!(self.state(first_id), "pending\t0");
+        admit(&source, false);
+        self.cli(&[RECOVER, "--scope", SCOPE]);
+        self.work();
+        assert_eq!(self.state(first_id), "failed\t1");
+        assert_eq!(self.attempts(first_id), "1\trejected\t0");
+        self.captured(key, 0, &[]);
+
+        let second = admit(&source, true);
+        let second_id = text(&second["delivery_id"]);
+        assert_eq!(second["generation"], 2);
+        assert_ne!(second_id, first_id);
+        self.cli(&[RECOVER, "--scope", SCOPE]);
+        self.override_cli(RESTORE, &self.worker(), true);
+        assert_eq!(self.state(second_id), "succeeded\t1");
+        assert_eq!(self.state(&source), "expired\t0");
+        assert!(self.attempts(&source).is_empty());
+        self.captured(key, 1, &[]);
+        admit(&source, false);
+        admit(second_id, false);
+
+        self.admin(&["create", "restore-target"]);
+        let key = "restore-cancelled";
+        let source = self.submit(key, "endpoint-restore-target", BODY, 202);
+        self.admin(&["replace", "restore-target", "--rotated", "--backup"]);
+        self.expect_send(&source, "cancelled");
+        let original_attempts = self.attempts(&source);
+        assert_eq!(self.state(&source), "cancelled\t1");
+        self.captured(key, 0, &[]);
+        admit(&source, false);
+        self.admin(&["replace", "restore-target", "--revision=2", "--rotated"]);
+        self.admin(&["pause", "restore-target", "--revision=3"]);
+        admit(&source, false);
+        self.admin(&["resume", "restore-target", "--revision=3"]);
+
+        let restored = admit(&source, true);
+        let id = text(&restored["delivery_id"]);
+        assert_eq!(restored["original_delivery_id"], source);
+        assert_eq!(restored["generation"], 1);
+        self.cli(&[RECOVER, "--scope", SCOPE]);
+        self.override_cli(RESTORE, &self.worker(), true);
+        assert_eq!(self.state(id), "succeeded\t1");
+        assert_eq!(self.state(&source), "cancelled\t1");
+        assert_eq!(self.attempts(&source), original_attempts);
+        self.captured(key, 1, &[0]);
+        assert_eq!(
+            self.sql(&format!(
+                "SELECT source_state,actor,reason FROM webhook_delivery_replays WHERE delivery_id='{id}'"
+            )),
+            "cancelled\tfixture-supervisor\ttest-restore"
+        );
+        self.admin(&["delete", "restore-target", "--revision=3"]);
+        admit(&source, false);
+        assert_eq!(self.sql(count), "3");
+    }
+}
+
+#[test]
+fn restore_sqlite() {
+    Site::scenario("sqlite", "FIXTURE_SEND_ENDPOINTS", false, Site::restore);
+}
+
+#[test]
+fn restore_mysql() {
+    db::isolated("send::endpoints::restore_mysql", "mysql", || {
+        Site::scenario("mysql", "FIXTURE_SEND_ENDPOINTS", false, Site::restore);
+    });
+}
+
+#[test]
+fn restore_postgres() {
+    db::isolated("send::endpoints::restore_postgres", "postgres", || {
+        Site::scenario("pgsql", "FIXTURE_SEND_ENDPOINTS", false, Site::restore);
+    });
 }

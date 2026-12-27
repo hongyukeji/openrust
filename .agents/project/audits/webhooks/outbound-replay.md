@@ -1,5 +1,11 @@
 # Webhook 出站人工重放
 
+## 已取消和已到期投递的恢复 {#restore-terminal-delivery}
+
+2026-12-27 从 `d99aef855` 接续 WD-06／WH-V23。应用可用 `DeliveryService::restore` 或 `webhook-server:replay --restore` 申请新代次。恢复调用策略的独立入口 `authorize_restoration`，默认拒绝，Worker 每次发送前再按原投递状态核对。恢复继续使用原消息 ID 和正文，受现有代次、尝试、期限、限额、当前端点和凭据许可约束。原投递及尝试历史继续保留。
+
+Windows x64、Rust 1.99.0 经构建守卫运行 `webhook_protocol` 的三个 `send::endpoints::restore_*`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过 Artisan、Worker 与回环 HTTP，实测待处理、范围、普通权限、未获独立授权、活动代次以及端点地址变动、暂停和删除的拒绝。实际恢复同一目的地的已取消投递，并核对获准的新凭据、原签名消息身份和原尝试。过期投递经 Artisan 恢复扫描收尾，登记后的授权撤回阻止实际传输，重新授权的下一代次独立成功。SQLite 原端点和失败／成功重放路径回归通过，验收目标与启用两个 Webhook 特性、Redis、S3 的应用夹具通过严格 Clippy。现场日志在 `target/tmp/artisan-db-sqlsrv/webhook-restore-closed-delivery-retry.log`。
+
 ## 通过应用授权复制为新消息 {#copy-publication}
 
 2026-12-27 从 `ed21038d4` 接续 WD-06／WH-V23。固定 Spatie Server 在自动重试中沿用消息 ID，Svix 文档将人工重试独立处理。OpenRust 另提供 `DeliveryStore::copy_publication`，授权策略取得可信范围、操作者、原因和事件类型／版本。调用通过后，以同一范围发布的幂等键约束登记新消息，并在现有扇出事务中记录原消息、操作者和原因。Worker 使用同样的目标许可与正常发布预算。复制保留原正文的字节且使用自己的消息 ID，按新发布当次的订阅发送。普通发布收据与诊断形状沿用原契约，应用经独立授权用 `inspect_publication_copy` 读取复制审计。[固定 Spatie Server](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/README.md#delivery-ids) · [Svix 重试参考](https://docs.svix.com/retries#manual-retries)
@@ -26,4 +32,4 @@ Windows x64 使用同一 SQLite 拓扑验收制品，启用 `FIXTURE_SEND_REPLAY
 
 Rust 1.94.0 隔离源码叠加 `eef630f3d` 的 Webhook 实现及本批文件。使用 SQLite、PostgreSQL 18.7、MySQL 8.4.13 的隔离数据库、实际 HTTP、Artisan、恢复扫描和独立 Worker。覆盖跨范围、无策略、操作者与申请限流拒绝、并发代次、活动冲突、保持原历史、实际 HMAC 凭据轮换、发送前撤销和批准的凭据引用变更、独立尝试与截止时间、成功项高权限、正文失效以及迁移保护。出站定时恢复和具名 Job 回归通过，SQLite 接收回归包含 136 个真实 HTTP 请求和 83 次独立 Worker。八个包测试、三语六组编译示例、全仓格式与双特性 workspace/all-targets 严格 Clippy 通过。记录在 `target/tmp/webhooks-outbound-replay/`。
 
-本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)、[重放审计保留期](replay-retention.md)与[复制为新消息](#copy-publication)已在后续批次接入。取消后恢复、批量重放及多主机部署验收仍开放。WH-04／WH-05 仍在推进。
+本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)、[重放审计保留期](replay-retention.md)、[复制为新消息](#copy-publication)与[已取消和已到期投递的恢复](#restore-terminal-delivery)已在后续批次接入。批量重放及多主机部署验收仍开放。WH-04／WH-05 仍在推进。

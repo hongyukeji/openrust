@@ -63,7 +63,8 @@ pub use publication::{
 };
 pub use recovery::{RecoveryBacklog, RecoveryReport};
 pub use replay::{
-    ReplayDelivery, ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest, register_replay_policy,
+    ReplayDelivery, ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest, ReplaySourceState,
+    register_replay_policy,
 };
 pub use replay_retention::ReplayAuditPruneReport;
 pub use retention::{DeliveryPruneReport, DeliveryRetention};

@@ -16,6 +16,26 @@ pub enum ReplayPhase {
     Attempt,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplaySourceState {
+    Failed,
+    Succeeded,
+    Cancelled,
+    Expired,
+}
+
+impl ReplaySourceState {
+    fn from_stored(state: &str) -> Option<Self> {
+        match state {
+            "failed" => Some(Self::Failed),
+            "succeeded" => Some(Self::Succeeded),
+            "cancelled" => Some(Self::Cancelled),
+            "expired" => Some(Self::Expired),
+            _ => None,
+        }
+    }
+}
+
 pub struct ReplayRequest<'a> {
     pub phase: ReplayPhase,
     pub scope: &'a str,
@@ -27,6 +47,7 @@ pub struct ReplayRequest<'a> {
     pub actor: &'a str,
     pub reason: &'a str,
     pub source_succeeded: bool,
+    pub source_state: ReplaySourceState,
 }
 
 pub struct ReplayLimits {
@@ -43,6 +64,14 @@ pub trait ReplayPolicy: Send + Sync {
         &'a self,
         request: ReplayRequest<'a>,
     ) -> HttpFuture<'a, Result<Option<ReplayLimits>>>;
+
+    /// 授权已取消或已到期投递的新代次。申请和实际尝试均调用此入口。
+    fn authorize_restoration<'a>(
+        &'a self,
+        _request: ReplayRequest<'a>,
+    ) -> HttpFuture<'a, Result<Option<ReplayLimits>>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 pub(crate) struct RegisteredReplayPolicy(Arc<dyn ReplayPolicy>);
@@ -76,8 +105,10 @@ impl ReplayRecord {
         scope: &'a str,
         snapshot: &'a Snapshot,
         phase: ReplayPhase,
-    ) -> ReplayRequest<'a> {
-        ReplayRequest {
+    ) -> Result<ReplayRequest<'a>> {
+        let source_state =
+            ReplaySourceState::from_stored(&self.source_state).ok_or(Error::InvalidRecord)?;
+        Ok(ReplayRequest {
             phase,
             scope,
             original_delivery_id: &self.original_id,
@@ -87,8 +118,33 @@ impl ReplayRecord {
             generation: self.generation,
             actor: &self.actor,
             reason: &self.reason,
-            source_succeeded: self.source_state == "succeeded",
-        }
+            source_succeeded: source_state == ReplaySourceState::Succeeded,
+            source_state,
+        })
+    }
+}
+
+enum ReplayOperation {
+    Replay { include_succeeded: bool },
+    Restore,
+}
+
+impl ReplayOperation {
+    fn accepts(self, state: ReplaySourceState) -> bool {
+        matches!(
+            (self, state),
+            (Self::Replay { .. }, ReplaySourceState::Failed)
+                | (
+                    Self::Replay {
+                        include_succeeded: true
+                    },
+                    ReplaySourceState::Succeeded
+                )
+                | (
+                    Self::Restore,
+                    ReplaySourceState::Cancelled | ReplaySourceState::Expired
+                )
+        )
     }
 }
 
@@ -101,6 +157,33 @@ impl DeliveryService {
         reason: &str,
         include_succeeded: bool,
     ) -> Result<ReplayDelivery> {
+        self.replay_terminal(
+            original_id,
+            actor,
+            reason,
+            ReplayOperation::Replay { include_succeeded },
+        )
+        .await
+    }
+
+    /// 经独立授权后为已取消或已到期的投递建立新代次。
+    pub async fn restore(
+        &self,
+        original_id: &str,
+        actor: &str,
+        reason: &str,
+    ) -> Result<ReplayDelivery> {
+        self.replay_terminal(original_id, actor, reason, ReplayOperation::Restore)
+            .await
+    }
+
+    async fn replay_terminal(
+        &self,
+        original_id: &str,
+        actor: &str,
+        reason: &str,
+        operation: ReplayOperation,
+    ) -> Result<ReplayDelivery> {
         for (value, maximum) in [(actor, 128), (reason, 512)] {
             if value.trim().is_empty()
                 || value.len() > maximum
@@ -110,7 +193,7 @@ impl DeliveryService {
             }
         }
         let (mut snapshot, state) = self.store.replay_source(original_id).await?;
-        if state != "failed" && !(state == "succeeded" && include_succeeded) {
+        if !ReplaySourceState::from_stored(&state).is_some_and(|state| operation.accepts(state)) {
             return Err(Error::ReplayUnavailable);
         }
         let generation = self.store.replay_generation(original_id).await?;
@@ -123,7 +206,7 @@ impl DeliveryService {
             original_credential: snapshot.credential.clone(),
         };
         let limits =
-            authorize(record.request(self.store.scope(), &snapshot, ReplayPhase::Request)).await?;
+            authorize(record.request(self.store.scope(), &snapshot, ReplayPhase::Request)?).await?;
         let reference = credential(&record, &limits)?;
         if reference != snapshot.credential {
             snapshot.credential = reference;
@@ -155,7 +238,7 @@ pub(crate) async fn authorize_attempt(
     record: &ReplayRecord,
     snapshot: &Snapshot,
 ) -> Result<()> {
-    let limits = authorize(record.request(scope, snapshot, ReplayPhase::Attempt)).await?;
+    let limits = authorize(record.request(scope, snapshot, ReplayPhase::Attempt)?).await?;
     if snapshot.credential != credential(record, &limits)?
         || snapshot.tries > limits.max_attempts
         || snapshot.lifetime > limits.lifetime_seconds
@@ -172,10 +255,14 @@ async fn authorize(request: ReplayRequest<'_>) -> Result<ReplayLimits> {
         .make::<RegisteredReplayPolicy>()
         .map_err(|_| Error::ReplayDenied)?;
     let generation = request.generation;
-    let source_succeeded = request.source_succeeded;
-    let limits = policy
-        .0
-        .authorize(request)
+    let source_state = request.source_state;
+    let authorization = match source_state {
+        ReplaySourceState::Cancelled | ReplaySourceState::Expired => {
+            policy.0.authorize_restoration(request)
+        }
+        ReplaySourceState::Failed | ReplaySourceState::Succeeded => policy.0.authorize(request),
+    };
+    let limits = authorization
         .await
         .map_err(|_| Error::ReplayDenied)?
         .ok_or(Error::ReplayDenied)?;
@@ -183,7 +270,7 @@ async fn authorize(request: ReplayRequest<'_>) -> Result<ReplayLimits> {
         || !(generation..=10).contains(&limits.max_generations)
         || !(1..=10).contains(&limits.max_attempts)
         || !(1..=86_400).contains(&limits.lifetime_seconds)
-        || source_succeeded && !limits.allow_succeeded
+        || source_state == ReplaySourceState::Succeeded && !limits.allow_succeeded
     {
         return Err(Error::ReplayDenied);
     }

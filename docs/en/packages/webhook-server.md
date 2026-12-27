@@ -322,6 +322,8 @@ Register an application `ReplayPolicy` before using replay. Validate the actual 
 
 Replay creates an audited delivery with its own attempts and deadline. It reuses the original message ID, body and destination, and the policy can authorize a different named signing credential. The scheduler sends it through the same Worker pipeline. The default source is a terminal failure. A previously successful source also requires `--include-succeeded` and explicit policy permission. The command reports both delivery IDs and the new generation.
 
+To create a generation from a cancelled or expired delivery, add `--restore` to the replay command or call `DeliveryService::restore`. Implement `ReplayPolicy::authorize_restoration` to authorize both registration and each Worker attempt. The policy defaults to denial and receives the original state in `ReplayRequest::source_state`. The original delivery stays cancelled or expired. Restoration requires the retained payload and a currently authorized destination.
+
 For a managed endpoint, a replay may use a newer endpoint revision when the endpoint is active, its destination matches the original and its current credential matches the replacement approved by the policy. The replay stores that revision for the worker to check before sending.
 
 ```sh

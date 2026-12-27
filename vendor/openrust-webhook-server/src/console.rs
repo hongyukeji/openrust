@@ -68,6 +68,13 @@ pub(super) fn register() -> Result<(), ConsoleError> {
             Arg::new("include-succeeded")
                 .long("include-succeeded")
                 .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("restore")
+                .long("restore")
+                .conflicts_with("include-succeeded")
+                .help("为已取消或已到期的投递申请独立授权的新代次")
+                .action(ArgAction::SetTrue),
         );
     Artisan::add(Box::new(Replay(CommandDefinition::new(replay))))?;
     let inspect = Syntax::new("webhook-server:inspect")
@@ -326,15 +333,17 @@ impl Command for Replay {
         Box::pin(async move {
             let service = delivery_service(app, input).await?;
             let args = input.matches();
-            let replay = service
-                .replay(
-                    args.get_one::<String>("id").expect("必填投递 ID"),
-                    args.get_one::<String>("actor").expect("必填操作者"),
-                    args.get_one::<String>("reason").expect("必填操作原因"),
-                    args.get_flag("include-succeeded"),
-                )
-                .await
-                .map_err(ConsoleError::from_source)?;
+            let id = args.get_one::<String>("id").expect("必填投递 ID");
+            let actor = args.get_one::<String>("actor").expect("必填操作者");
+            let reason = args.get_one::<String>("reason").expect("必填操作原因");
+            let replay = if args.get_flag("restore") {
+                service.restore(id, actor, reason).await
+            } else {
+                service
+                    .replay(id, actor, reason, args.get_flag("include-succeeded"))
+                    .await
+            }
+            .map_err(ConsoleError::from_source)?;
             output.info(&serde_json::to_string(&replay).map_err(ConsoleError::from_source)?);
             Ok(0)
         })

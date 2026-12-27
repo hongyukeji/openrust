@@ -33,7 +33,9 @@ use openrust_webhook_server::{
 use openrust_webhook_server::{
     EventType, PublicationCopy, PublicationCopyPolicy, PublicationCopyRequest, PublishOptions,
 };
-use openrust_webhook_server::{ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest};
+use openrust_webhook_server::{
+    ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest, ReplaySourceState,
+};
 use serde_json::json;
 
 const SCOPE: &str = "webhook-outbound-test";
@@ -216,6 +218,27 @@ impl ReplayPolicy for FixtureReplayPolicy {
                 credential_reference: std::env::var_os("FIXTURE_REPLAY_KEEP_ORIGINAL")
                     .is_none()
                     .then(|| ROTATED_REFERENCE.into()),
+            }))
+        })
+    }
+
+    fn authorize_restoration<'a>(
+        &'a self,
+        request: ReplayRequest<'a>,
+    ) -> HttpFuture<'a, Result<Option<ReplayLimits>>> {
+        Box::pin(async move {
+            let allowed = request.scope == SCOPE
+                && request.actor == "fixture-supervisor"
+                && request.original_credential == Some(REFERENCE)
+                && request.reason.starts_with("test-restore")
+                && std::env::var_os("FIXTURE_REPLAY_RESTORE").is_some();
+            Ok(allowed.then(|| ReplayLimits {
+                max_generations: 2,
+                max_attempts: 1,
+                lifetime_seconds: 60,
+                allow_succeeded: false,
+                credential_reference: (request.source_state == ReplaySourceState::Cancelled)
+                    .then(|| ROTATED_REFERENCE.to_owned()),
             }))
         })
     }
