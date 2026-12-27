@@ -47,9 +47,72 @@ fn application(path: PathBuf) -> Application {
         })
         .with_route_files(Routing::default().web(|| {
             Route::get("/cache", cache_http)?;
+            Route::get("/redis-shortcuts", redis_shortcuts_http)?;
             Ok(())
         }))
         .create()
+}
+
+async fn redis_shortcuts_http() -> Result<&'static str, HttpError> {
+    use openrust::redis::{self, Value as RedisValue};
+
+    let text = "shortcuts:text";
+    let counter = "shortcuts:counter";
+    let hash = "shortcuts:hash";
+    let list = "shortcuts:list";
+    let set = "shortcuts:set";
+    let sorted = "shortcuts:sorted";
+    let keys = [text, counter, hash, list, set, sorted];
+
+    assert!(redis::set_nx(text, "first").await?);
+    assert!(!redis::set_nx(text, "ignored").await?);
+    assert_eq!(redis::get(text).await?.as_deref(), Some("first"));
+    redis::set(text, "second").await?;
+    assert_eq!(
+        Redis::get(text).await?.as_deref(),
+        Some(b"second".as_slice())
+    );
+    assert_eq!(
+        Redis::command("GET", &[text.as_bytes()]).await?,
+        RedisValue::Nil
+    );
+    redis::set(counter, 4).await?;
+    assert_eq!(redis::incr(counter, 3).await?, 7);
+    assert_eq!(redis::decr(counter, 2).await?, 5);
+
+    assert_eq!(redis::hset(hash, "first", "keep").await?, 1);
+    assert_eq!(redis::hset(hash, "second", "remove").await?, 1);
+    assert_eq!(redis::hget(hash, "first").await?.as_deref(), Some("keep"));
+    assert_eq!(redis::hgetall(hash).await?.len(), 2);
+    assert_eq!(redis::hdel(hash, &["second"]).await?, 1);
+    assert_eq!(redis::hget(hash, "second").await?, None);
+
+    assert_eq!(redis::lpush(list, &["a", "b"]).await?, 2);
+    assert_eq!(redis::rpush(list, &["c"]).await?, 3);
+    assert_eq!(redis::llen(list).await?, 3);
+    assert_eq!(redis::lrange(list, 0, -1).await?, ["b", "a", "c"]);
+    assert_eq!(redis::lpop(list).await?.as_deref(), Some("b"));
+    assert_eq!(redis::rpop(list).await?.as_deref(), Some("c"));
+    assert_eq!(redis::lpop(list).await?.as_deref(), Some("a"));
+    assert_eq!(redis::rpop(list).await?, None);
+
+    assert_eq!(redis::sadd(set, &["keep", "remove"]).await?, 2);
+    assert_eq!(redis::smembers(set).await?.len(), 2);
+    assert!(redis::sismember(set, "remove").await?);
+    assert_eq!(redis::srem(set, &["remove"]).await?, 1);
+    assert!(!redis::sismember(set, "remove").await?);
+
+    assert_eq!(redis::zadd(sorted, "later", 20).await?, 1);
+    assert_eq!(redis::zadd(sorted, "earlier", 10).await?, 1);
+    assert_eq!(redis::zrange(sorted, 0, -1).await?, ["earlier", "later"]);
+    assert_eq!(redis::zscore(sorted, "earlier").await?, Some(10.0));
+    assert_eq!(redis::zrem(sorted, &["later"]).await?, 1);
+    assert_eq!(redis::zscore(sorted, "later").await?, None);
+
+    assert!(redis::exists(keys.as_slice()).await?);
+    assert_eq!(redis::del(keys.as_slice()).await?, 5);
+    assert!(!redis::exists(keys.as_slice()).await?);
+    Ok("ready")
 }
 
 fn cache_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -76,11 +139,11 @@ async fn transport(
     axum::response::Response::from_parts(parts, body)
 }
 
-async fn request(address: SocketAddr) -> String {
+async fn request(address: SocketAddr, path: &str) -> String {
     let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
     stream
         .write_all(
-            format!("GET /cache HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")
+            format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")
                 .as_bytes(),
         )
         .await
@@ -361,7 +424,8 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     let address = listener.local_addr().unwrap();
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
-    assert_eq!(request(address).await, "ready");
+    assert_eq!(request(address, "/redis-shortcuts").await, "ready");
+    assert_eq!(request(address, "/cache").await, "ready");
 
     // 只发起一次缓存读取，断线恢复不能依赖应用循环重试。
     let openrust::redis::Value::Int(client_id) = data.command("CLIENT", &[b"ID"]).await.unwrap()
@@ -392,7 +456,7 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
         "{}",
         String::from_utf8_lossy(&artisan.stderr)
     );
-    assert_eq!(request(address).await, "empty");
+    assert_eq!(request(address, "/cache").await, "empty");
     assert_eq!(default.get("sentinel").await.unwrap().unwrap(), b"keep");
     assert!(surviving.release().await.unwrap());
     server.abort();

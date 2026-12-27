@@ -182,7 +182,11 @@ Windows x64 和 Rust 1.99.0 的隔离源码经 `artisan-db-sqlsrv` 构建守卫�
 
 新增用例通过 Cargo 发现并执行，实际核对类型化管道、事务的连续结果及错误命令造成整组写入取消。Lua 首次执行前脚本缺失，执行后进入脚本缓存并可用新参数再次执行。独占连接阻塞时，应用共享连接成功写入并唤醒接收端。回环代理只切断本轮订阅，确认断开期间发送无接收者，重新订阅后收到恢复后发布的消息。用例采用专属 Redis 和随机键名，结束时删除主动写入的键。
 
-守卫 `rel-v01-8e97c` 使用 `cargo test --locked --offline --release -p openrust -p openrust-framework --no-default-features --features redis --test redis --test cache_facade --no-run`。四项均定向实际执行，通过且无失败。原始日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/redis-time-feature.log` 与 `redis-native-retry.log`。以同一新增用例的隔离源码通过 Redis 目标严格 Clippy 及 879 个 Cargo 目标的格式检查，证据位于 `target/tmp/redischeck5af/`。其他模块级快捷命令、集群、哨兵和正式部署组合仍按所属验收范围跟踪。
+模块级快捷命令经实际 TCP 请求进入应用路由，通过字符串、计数器、哈希、列表、集合、有序集合及多键存在和删除。旧门面可读到原生快捷命令写入的值，直接发送未加前缀的 GET 返回空值，核对模块级 API 与门面共享前缀。包括重复写入、空列表、缺少字段和成员、单次多键删除后查询为空等边界。
+
+守卫 `rel-v01-8e97c` 使用 `cargo test --locked --offline --release -p openrust -p openrust-framework --no-default-features --features redis --test redis --test cache_facade --no-run`。四项均定向实际执行，通过且无失败。原始日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/redis-time-feature.log`、`redis-native-retry.log` 和 `redis-shortcuts-retry.log`。集群、哨兵和正式部署组合按所属验收范围跟踪。
+
+完成快捷命令回归后的隔离源码通过 879 个 Cargo 目标格式、Redis 目标严格 Clippy 和 `cargo clippy --locked --offline --workspace --all-targets -- -D warnings`。最终复核日志为 `target/tmp/redischeck5af/final-checks.log`，三阶段均退出 0。
 
 ## SQL Server IPv6 原生连接 {#sqlsrv-ipv6}
 

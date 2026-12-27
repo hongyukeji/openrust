@@ -2,7 +2,7 @@
 
 2026-12-27 核对已通过的 Windows HTTP 回归日志，待办中的构造、连接、状态与解码四个具体用例均有实际结果。扩展联验按各专项接续。 [已验消费者](audits/06-04/README.md#native-http-error-consumer-evidence)
 
-2026-12-27 冻结候选的 Redis 单开组合在实际 Redis 8.12.0 上通过四项定向回归，覆盖具名连接、TTL、脚本缓存、管道、事务失败、独占阻塞连接及订阅重连。 [Redis 实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
+2026-12-27 冻结候选的 Redis 单开组合在实际 Redis 8.12.0 上通过四项定向回归，覆盖具名连接、快捷命令、TTL、脚本缓存、管道、事务失败、独占阻塞连接及订阅重连。 [Redis 实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
 
 2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 完整 Release ZIP 通过 MySQL 94 条迁移、Redis Worker、HTTP、自动拉起及正常关停。与同候选其余发布制品和文档共六组完成收件验收，复核 14 个摘要、八份不同 MPL 源码及 241 个 Debian 源码文件。 [完整 Windows 制品](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) · [六组收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
 
