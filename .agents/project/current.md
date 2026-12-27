@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Tinker 兼容引擎保留应用依赖锁并定位 Windows 动态标准库。Windows x64 标准 Release 实测普通 `PATH`、ConPTY、单次求值和跨输入模型事务。冻结候选继续统一复验。 [Tinker 验收记录](plans/tinker-native-repl.md#windows-standard-release-lockfile)
+
 2026-12-27 SQLite 的原生操作由打开连接的模块执行。Windows 实测 Tinker 跨求值输入写入、提交和回读，框架八个 Cargo 目标在隔离三库中报告 145 项通过。 [SQLite 消费者验收](audits/02-04/README.md#sqlite-native-connection-owner)
 
 2026-12-27 Telescope 入站与出站 HTTP 观察器接受程序化布尔 `size_limit`。三库实测零上限、默认上限及超过默认上限的允许值。 [响应上限验收](audits/telescope/README.md#boolean-response-size-limits)

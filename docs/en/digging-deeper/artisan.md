@@ -66,7 +66,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 The command list shows `pail` and `tinker` only when their respective features are enabled. Enable `pail` for [live log output](../the-basics/logging.md#tailing-log-messages-using-pail) or `tinker` for the interactive application shell. The enabled extension registers the working command.
 
-Enable the optional `tinker` feature to open an Evcxr session. Supply the executable with `--engine` or put it on your PATH. Artisan creates a temporary Cargo workspace using the application's local patches and a copy of its lock file when available.
+Enable the optional `tinker` feature to open an Evcxr session. Supply the executable with `--engine` or put it on your PATH. Artisan creates a temporary Cargo workspace using the application's local patches and a copy of its lock file when available. The compatible engine preserves that copy through startup and `:dep` probes, so Cargo can use the application's locked versions when resolving evaluation dependencies.
 
 ```sh
 cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
@@ -93,7 +93,7 @@ Use `--execute '21 * 2'` to evaluate once and return the engine's exit status. T
 
 Build the compatible engine by applying `vendor/openrust-tinker/patches/evcxr-0.21.1.patch` from your OpenRust checkout to the pinned Evcxr source. Run `cargo build --locked --release -p evcxr_repl --bin evcxr` in the Evcxr checkout, then pass the resulting `target/release/evcxr` (`evcxr.exe` on Windows) to `--engine`. [Pinned Evcxr source](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
 
-On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
+On Windows, the compatible engine locates the active Rust toolchain's dynamic libraries for the evaluation process. On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
 
 ```sh
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

@@ -67,7 +67,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 命令列表仅在对应的 feature 启用后显示 `pail` 或 `tinker`。启用 `pail` 可[实时查看日志](../the-basics/logging.md#tailing-log-messages-using-pail)，启用 `tinker` 可使用交互式应用 Shell。扩展启用后会注册可执行命令。
 
-启用可选的 `tinker` feature 后即可启动 Evcxr。通过 `--engine` 指定可执行文件，或提前将其加入 PATH。Artisan 会创建临时 Cargo 工作区，沿用应用的本地补丁，并在应用已有锁文件时复制一份。
+启用可选的 `tinker` feature 后即可启动 Evcxr。通过 `--engine` 指定可执行文件，或提前将其加入 PATH。Artisan 会创建临时 Cargo 工作区，沿用应用的本地补丁，并在应用已有锁文件时复制一份。兼容引擎在启动和 `:dep` 探测时保留这份副本，供 Cargo 解析求值依赖时沿用应用锁定的版本。
 
 ```sh
 cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
@@ -94,7 +94,7 @@ count
 
 将 OpenRust 源码中的 `vendor/openrust-tinker/patches/evcxr-0.21.1.patch` 应用到固定版本的 Evcxr 源码。在 Evcxr 源码目录运行 `cargo build --locked --release -p evcxr_repl --bin evcxr`，再通过 `--engine` 指定生成的 `target/release/evcxr`（Windows 上为 `evcxr.exe`）。[固定 Evcxr 源码](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
 
-在 Linux 上，如果 Evcxr 报告生成的库无法加载 `libstd`，请先将当前 Rust 工具链的库目录加入搜索路径，再启动控制台。
+在 Windows 上，兼容引擎为求值进程定位当前 Rust 工具链的动态库。在 Linux 上，如果 Evcxr 报告生成的库无法加载 `libstd`，请先将当前 Rust 工具链的库目录加入搜索路径，再启动控制台。
 
 ```sh
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

@@ -170,3 +170,19 @@ Artisan 现由应用创建时绑定的入口派发命令，使跨片段求值时
 2. 用真实 `./artisan tinker` 验证安装、进入和退出、用户 Rust 代码、会话变量、实库模型读写、跨片段单例与 Facade 身份、历史写入次数、命令允许清单和别名排除。允许清单限制控制台命令入口，任意 Rust 代码按本地开发者权限运行。
 3. 核对编译错误后的继续输入、panic、Ctrl+C、执行进程重启和变量状态，验证数据库副作用不会被自动重放。验证默认应用、生成项目、依赖补丁和部署产物边界。记录首启与热会话延迟，待验的平台单列。
 4. 同步英、简中、繁中教程和 Artisan 逐节账本。隔离原型只证明上述链路，五节在正式入口通过验收前保留待完成状态。按项目规范验收后单独本地提交，先不推送。
+
+<a id="windows-standard-release-lockfile"></a>
+
+### Windows x64 标准 Release 与求值依赖锁定
+
+2026-12-27，以 `ab14900d3` 的隔离快照叠加本批改动，使用 Windows x64 MSVC 和 Rust 1.99.0。原生 `cargo build --locked --offline --release --features standalone,tinker --bin main` 通过。固定 Evcxr `ace31b6c59c8b1280148424c4e3ee72eb5a71b72` 应用仓库补丁后，以 `cargo build --locked --offline --release -p evcxr_repl --bin evcxr` 构建通过。复核四份上游许可证及可执行文件摘要。应用和引擎的 SHA-256 分别为 `2eeab61fada54738989eee7ce3b1c2fdd72c4aacf4b832ca2ce69280fb7edc83` 和 `1e24fda876d13a806d7af3cc31d35a77729e32abea03f42453031ec06ec35d14`。引擎固定依赖仍有 `ra_ap_hir_def` 的未来不兼容提示。
+
+模型入口首次离线启动时，空求值和临时依赖探测改写了复制的锁文件，Cargo 随后尝试下载 `clap_derive` 4.6.9，应用锁定的是 4.6.7。新兼容补丁在暂时采用其他依赖图的操作后恢复锁文件副本，实际求值时由 Cargo 解析。两份本地依赖版本的对照中，旧引擎求值得到新版，新引擎沿用应用锁定的旧版。原应用锁文件摘要一致。
+
+实际 Release 引擎和 Artisan 各通过 10 种单次求值。`workspace` 通过两次预载、历史、引擎缺失及清理。两次独立会话约各 9 秒。完整锁定补丁的制品通过 ConPTY，真正的 `CTRL_C_EVENT` 中断已开始的长求值，返回提示符，更换执行进程，随后输入执行成功且在历史中恰好一次。`:quit` 退出 0，相关进程均结束。另用 `c0f3ffe41` 轻量 ZIP 对照关闭状态，实际命令拒绝且没有创建工作区。启用制品从实际 `list` 和 `help` 显示已注册命令及四个公开选项。
+
+Windows 模型夹具采用 `rlib`，符合该平台已验的应用库形态。真实 Artisan 加载应用后，分次求值核对容器和 Facade 单例、命令允许清单、SQLite 事务写入与回读、只读完整性检查及临时工作区清理。兼容引擎解析得到锁定的 `clap_derive` 4.6.7 与 `mago-text-edit` 1.23.0，原应用锁文件内容一致。独立 Cargo 目标共发现 4 项，本机分两轮实测通过，验收目标的格式和严格 Clippy 通过。SQLite 的访问冲突及修复见[框架数据库账本](../audits/02-04/README.md#sqlite-native-connection-owner)。
+
+恢复调用者的普通 Windows `PATH` 后，旧引擎因求值子进程找不到 Rust 动态标准库而报 `LoadLibraryExW failed`。兼容补丁从实际编译器取得动态库目录，只扩充求值子进程的搜索路径。更新引擎的标准 Release SHA-256 为 `daa9ba3b5a5cae19e43fc2bc62780f87790a3ce868925cbd132108b714b417dc`。真实 Artisan 在普通 `PATH` 求值得到 42，退出 0 并清理工作区。同一引擎复验 ConPTY 中断、求值进程更换及历史保存通过。Windows Cargo 夹具现直接使用调用者的库搜索路径。见 `tinker-native-path.log` 与 `tinker-native-path-fixed.log`。
+
+完整日志、ConPTY 输出、旧版对照以及保存的制品位于 `target/tmp/artisan-db-sqlsrv/rc-ab14900d3/`。原生信号证据为 `tinker-conpty-enabled-evidence/`，依赖对照为 `tinker-lock-app-probe.log`，可选开关为 `tinker-feature-discovery-retry.log`。`tinker-lock-pe-imports.log` 确认两个制品都是 x64 PE，导入 `VCRUNTIME140.dll` 及 Windows UCRT。本机运行库版本为 `14.52.37029.0`。`evcxr-locked-license-graph.log` 核对了 Windows 目标的 240 项依赖及构建依赖许可声明，`evcxr-locked-archives.json` 核对其中 238 份注册表归档的锁定摘要。正式分发的目标平台和随附许可按 [REL-V01 分发条件](../audits/rel-v01-distribution.md#rel-v01-p0-12-approval)继续核对。

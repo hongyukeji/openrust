@@ -13,18 +13,19 @@ fn model_transaction() {
     let text = fs::read_to_string(&manifest).unwrap();
     let target = "[lib]\nname = \"app\"\npath = \"lib.rs\"";
     assert_eq!(text.matches(target).count(), 1);
-    // Evcxr 首次编译空 eval 会重解依赖。沿用应用锁定的编辑类型版本，保持序列化契约。
-    let lock = fs::read_to_string(app.join("Cargo.lock")).unwrap();
-    assert!(lock.contains("name = \"mago-text-edit\"\nversion = \"1.23.0\""));
-    // 多次求值共用应用和内置 SQLite 的同一份动态库，跨输入持有事务时不能切换运行实例。
-    fs::write(
-        manifest,
-        text.replace(
-            target,
-            "[lib]\nname = \"tinker_application_probe\"\npath = \"tinker_application_probe.rs\"\ncrate-type = [\"dylib\"]",
-        ),
-    )
-    .unwrap();
+    let app_lock = app.join("Cargo.lock");
+    let original_lock = fs::read_to_string(&app_lock).unwrap();
+    let resolved_lock = logs.join("resolved-Cargo.lock");
+    let adapter =
+        "[lib]\nname = \"tinker_application_probe\"\npath = \"tinker_application_probe.rs\"";
+    // Windows 将应用作为 rlib 链入求值 DLL，避免完整应用 DLL 的 PE 导出限制。
+    // 其他平台共用应用和内置 SQLite 的同一份动态库。
+    let adapter = if cfg!(windows) {
+        adapter.to_owned()
+    } else {
+        format!("{adapter}\ncrate-type = [\"dylib\"]")
+    };
+    fs::write(manifest, text.replace(target, &adapter)).unwrap();
     let probe = app.join("tinker_application_probe.rs");
     fs::File::create_new(&probe).unwrap();
     fs::write(probe, include_str!("../fixtures/model_adapter.rs")).unwrap();
@@ -40,7 +41,7 @@ fn model_transaction() {
         )
         .unwrap();
     let path = serde_json::to_string(&app.to_str().unwrap().replace('\\', "/")).unwrap();
-    fs::write(config.join("init.evcxr"),format!(":dep mago-text-edit = \"=1.23.0\"\n:dep tinker_application_probe = {{ package = \"openrust\", path = {path}, features = [\"tinker\"] }}\n")).unwrap();
+    fs::write(config.join("init.evcxr"),format!(":dep tinker_application_probe = {{ package = \"openrust\", path = {path}, features = [\"tinker\"] }}\n")).unwrap();
     fs::write(config.join("prelude.rs"),"use tinker_application_probe::{Db, Model, NotebookEntry, Session, Transaction, Value};\nlet session: Session = Session::boot();\n").unwrap();
     let mut command = cli(&app);
     for (name, _) in std::env::vars_os() {
@@ -57,6 +58,7 @@ fn model_transaction() {
         .env("APP_LOCALE", "en")
         .env("DB_CONNECTION", "sqlite")
         .env("DB_DATABASE", &db)
+        .env("TINKER_TEST_RESOLVED_LOCK", &resolved_lock)
         .env("CARGO_PROFILE_DEV_DEBUG", "0")
         .env("CARGO_PROFILE_DEV_OPT_LEVEL", "0")
         .env("CARGO_PROFILE_DEV_CODEGEN_UNITS", "16")
@@ -68,7 +70,8 @@ fn model_transaction() {
     if cfg!(target_os = "macos") {
         command.env("CARGO_PROFILE_DEV_STRIP", "none");
     }
-    let input = r#"println!("SINGLETON={}", session.increment());
+    let input = r#"{ let eval = std::path::PathBuf::from(std::env::var_os("EVCXR_TMPDIR").unwrap()); std::fs::copy(eval.parent().unwrap().join("Cargo.lock"), std::env::var_os("TINKER_TEST_RESOLVED_LOCK").unwrap()).unwrap(); println!("LOCKFILE"); }
+println!("SINGLETON={}", session.increment());
 println!("SINGLETON={}", session.increment());
 session.verify_commands(); println!("ARTISAN_COMMANDS");
 let mut transaction: Transaction = session.evaluate(|| async { Db::begin_transaction().await.unwrap() }); println!("BEGIN");
@@ -80,6 +83,7 @@ println!("AFTER={:?}", session.evaluate(|| async { NotebookEntry::find(1_i64).aw
     let (status, out, err) = capture(&mut command, &logs, "session", input, 3600);
     assert_eq!(status, 0, "{err}");
     for expected in [
+        "LOCKFILE",
         "SINGLETON=1",
         "SINGLETON=2",
         "ARTISAN_COMMANDS",
@@ -93,6 +97,25 @@ println!("AFTER={:?}", session.evaluate(|| async { NotebookEntry::find(1_i64).aw
             "缺少 {expected}: {out} {err}"
         );
     }
+    let resolved = fs::read_to_string(&resolved_lock).unwrap();
+    for name in ["clap_derive", "mago-text-edit"] {
+        let versions = |lock: &str| {
+            let document = lock.parse::<toml_edit::DocumentMut>().unwrap();
+            let mut versions: Vec<_> = document["package"]
+                .as_array_of_tables()
+                .unwrap()
+                .iter()
+                .filter(|package| package["name"].as_str() == Some(name))
+                .map(|package| package["version"].as_str().unwrap().to_owned())
+                .collect();
+            versions.sort_unstable();
+            versions
+        };
+        let expected = versions(&original_lock);
+        assert!(!expected.is_empty(), "应用锁文件缺少 {name}");
+        assert_eq!(versions(&resolved), expected, "求值重新选择了 {name}");
+    }
+    assert_eq!(fs::read_to_string(app_lock).unwrap(), original_lock);
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let rows = |sql: &str| {
         conn.prepare(sql)

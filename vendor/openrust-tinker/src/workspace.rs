@@ -11,6 +11,7 @@ use toml_edit::{DocumentMut, Item, Value};
 pub(super) struct Workspace {
     pub(super) root: PathBuf,
     pub(super) config: PathBuf,
+    pub(super) seeded_lockfile: Option<PathBuf>,
     _session: Option<TempDir>,
     _history_lock: Option<File>,
 }
@@ -27,6 +28,7 @@ impl Workspace {
         Ok(Self {
             root,
             config,
+            seeded_lockfile: None,
             _session: None,
             _history_lock: None,
         })
@@ -70,15 +72,17 @@ members = ["eval"]
         let output = root.join("Cargo.toml");
         fs::write(&output, generated.to_string()).map_err(|error| file_error(&output, error))?;
         let app_lock = app.join("Cargo.lock");
-        match fs::copy(&app_lock, root.join("Cargo.lock")) {
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        let session_lockfile = root.join("Cargo.lock");
+        let seeded_lockfile = match fs::copy(&app_lock, &session_lockfile) {
+            Ok(_) => Some(session_lockfile),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return Err(file_error(&app_lock, error)),
-        }
+        };
 
         Ok(Self {
             root,
             config,
+            seeded_lockfile,
             _session: Some(session),
             _history_lock: Some(lock),
         })

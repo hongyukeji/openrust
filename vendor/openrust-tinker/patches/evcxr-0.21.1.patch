@@ -1,8 +1,168 @@
+diff --git a/evcxr/src/cargo_metadata.rs b/evcxr/src/cargo_metadata.rs
+index 8d49891..7143281 100644
+--- a/evcxr/src/cargo_metadata.rs
++++ b/evcxr/src/cargo_metadata.rs
+@@ -5,6 +5,7 @@
+ // or https://opensource.org/licenses/MIT>, at your option. This file may not be
+ // copied, modified, or distributed except according to those terms.
+
++use crate::errors::Error;
+ use crate::eval_context::Config;
+ use anyhow::Context;
+ use anyhow::Result;
+@@ -15,6 +16,22 @@ use once_cell::sync::Lazy;
+ use regex::Regex;
+ use std::collections::HashMap;
+
++/// Keep the host-provided seed through probes that use a temporary dependency graph.
++pub(crate) fn preserve_seeded_lockfile<T>(
++    probe: impl FnOnce() -> Result<T, Error>,
++) -> Result<T, Error> {
++    let Some(path) = std::env::var_os("EVCXR_PRESERVE_LOCKFILE") else {
++        return probe();
++    };
++    let path = std::path::Path::new(&path);
++    let contents = std::fs::read(path)
++        .with_context(|| format!("Reading seeded Cargo lockfile {}", path.display()))?;
++    let result = probe();
++    std::fs::write(path, contents)
++        .with_context(|| format!("Restoring seeded Cargo lockfile {}", path.display()))?;
++    result
++}
++
+ /// Returns the library names for the direct dependencies of the crate rooted at
+ /// the specified path.
+ pub(crate) fn get_library_names(config: &Config) -> Result<Vec<String>> {
+@@ -54,7 +71,7 @@ pub(crate) fn validate_dep(dep: &str, dep_config: &str, config: &Config) -> Resu
+         ),
+     )?;
+     let mut cmd = config.cargo_command("metadata");
+-    let output = cmd.arg("--format-version=1").output()?;
++    let output = preserve_seeded_lockfile(|| Ok(cmd.arg("--format-version=1").output()?))?;
+     if output.status.success() {
+         static NO_LIB_PATTERN: Lazy<Regex> = Lazy::new(|| {
+             Regex::new("ignoring invalid dependency `(.*)` which is missing a lib target").unwrap()
 diff --git a/evcxr/src/eval_context.rs b/evcxr/src/eval_context.rs
-index fe595be4d..f12947192 100644
+index fe595be..f6c226d 100644
 --- a/evcxr/src/eval_context.rs
 +++ b/evcxr/src/eval_context.rs
-@@ -906,6 +906,7 @@ impl EvalContext {
+@@ -28,7 +28,7 @@ use crate::rust_analyzer::TypeName;
+ use crate::rust_analyzer::VariableInfo;
+ use crate::toml_parse;
+ use crate::use_trees::Import;
+-use anyhow::Result;
++use anyhow::{Context, Result};
+ use once_cell::sync::Lazy;
+ use ra_ap_ide::TextRange;
+ use ra_ap_syntax::AstNode;
+@@ -368,25 +368,31 @@ impl EvalContext {
+         Self::with_subprocess_command(std::process::Command::new(current_exe))
+     }
+
+-    fn apply_platform_specific_vars(config: &Config, command: &mut std::process::Command) {
++    fn apply_platform_specific_vars(config: &Config, command: &mut Command) -> Result<()> {
+         if cfg!(not(windows)) {
+-            return;
+-        }
+-        // Windows doesn't support rpath, so we need to set PATH so that it
+-        // knows where to find dlls.
+-        let mut path_var_value = OsString::new();
+-        path_var_value.push(config.deps_dir());
+-        path_var_value.push(";");
+-
+-        let mut sysroot_command = std::process::Command::new("rustc");
+-        sysroot_command.arg("--print").arg("sysroot");
+-        path_var_value.push(format!(
+-            "{}\\bin;",
+-            String::from_utf8_lossy(&sysroot_command.output().unwrap().stdout).trim()
+-        ));
+-        path_var_value.push(std::env::var("PATH").unwrap_or_default());
+-
+-        command.env("PATH", path_var_value);
++            return Ok(());
++        }
++        // Windows doesn't support rpath. Use the same compiler-selected libstd as the evaluator.
++        let stdlib = std_lib_path(&config.rustc_path)?;
++        let libdir = stdlib
++            .parent()
++            .context("Rust libstd has no parent directory")?;
++        let sysroot = Command::new(&config.rustc_path)
++            .args(["--print", "sysroot"])
++            .output()?;
++        if !sysroot.status.success() {
++            anyhow::bail!(
++                "rustc --print sysroot failed: {}",
++                String::from_utf8_lossy(&sysroot.stderr)
++            );
++        }
++        let bin = Path::new(std::str::from_utf8(&sysroot.stdout)?.trim()).join("bin");
++        let mut paths = vec![config.deps_dir(), libdir.to_owned(), bin];
++        if let Some(path) = std::env::var_os("PATH") {
++            paths.extend(std::env::split_paths(&path));
++        }
++        command.env("PATH", std::env::join_paths(paths)?);
++        Ok(())
+     }
+
+     #[doc(hidden)]
+@@ -419,7 +425,7 @@ impl EvalContext {
+         let mut initial_config =
+             create_initial_config(tmpdir_path, subprocess_command.get_program().into())?;
+         parsed_config.update_config(&mut initial_config)?;
+-        Self::apply_platform_specific_vars(&initial_config, &mut subprocess_command);
++        Self::apply_platform_specific_vars(&initial_config, &mut subprocess_command)?;
+
+         let (stdout_sender, stdout_receiver) = crossbeam_channel::unbounded();
+         let (stderr_sender, stderr_receiver) = crossbeam_channel::unbounded();
+@@ -510,24 +516,30 @@ impl EvalContext {
+         let mut phases = PhaseDetailsBuilder::new();
+         let code_out = state.apply(user_code.clone(), &code_info.nodes)?;
+
+-        let mut outputs =
+-            match self.run_statements(code_out, code_info, &mut state, &mut phases, callbacks) {
+-                error @ Err(Error::SubprocessTerminated(_)) => {
+-                    self.restart_child_process()?;
+-                    return error;
+-                }
+-                Err(Error::CompilationErrors(errors)) => {
+-                    let mut errors = state.apply_custom_errors(errors, &user_code, code_info);
+-                    // If we have any errors in user code then remove all errors that aren't from user
+-                    // code.
+-                    if errors.iter().any(|error| error.is_from_user_code()) {
+-                        errors.retain(|error| error.is_from_user_code())
+-                    }
+-                    return Err(Error::CompilationErrors(errors));
++        let preserve_lockfile = state.external_deps.is_empty();
++        let run = || self.run_statements(code_out, code_info, &mut state, &mut phases, callbacks);
++        let output = if preserve_lockfile {
++            cargo_metadata::preserve_seeded_lockfile(run)
++        } else {
++            run()
++        };
++        let mut outputs = match output {
++            error @ Err(Error::SubprocessTerminated(_)) => {
++                self.restart_child_process()?;
++                return error;
++            }
++            Err(Error::CompilationErrors(errors)) => {
++                let mut errors = state.apply_custom_errors(errors, &user_code, code_info);
++                // If we have any errors in user code then remove all errors that aren't from user
++                // code.
++                if errors.iter().any(|error| error.is_from_user_code()) {
++                    errors.retain(|error| error.is_from_user_code())
+                 }
+-                error @ Err(_) => return error,
+-                Ok(x) => x,
+-            };
++                return Err(Error::CompilationErrors(errors));
++            }
++            error @ Err(_) => return error,
++            Ok(x) => x,
++        };
+
+         // Once, we reach here, our code has successfully executed, so we
+         // conclude that variable changes are now applied.
+@@ -906,6 +918,7 @@ impl EvalContext {
                          is_password,
                      }))?;
              } else if line == evcxr_internal_runtime::USER_ERROR_OCCURRED {
@@ -10,7 +170,7 @@ index fe595be4d..f12947192 100644
                  // A question mark operator in user code triggered an early
                  // return. Any newly defined variables won't have been stored.
                  state
-@@ -942,6 +943,7 @@ impl EvalContext {
+@@ -942,6 +955,7 @@ impl EvalContext {
              }
          }
          if got_panic {
@@ -18,25 +178,25 @@ index fe595be4d..f12947192 100644
              state
                  .variable_states
                  .retain(|_variable_name, variable_state| {
-@@ -1117,6 +1119,7 @@ pub struct EvalOutputs {
+@@ -1117,6 +1131,7 @@ pub struct EvalOutputs {
      pub content_by_mime_type: HashMap<String, String>,
      pub timing: Option<Duration>,
      pub phases: Vec<PhaseDetails>,
 +    pub execution_failed: bool,
  }
- 
+
  impl EvalOutputs {
-@@ -1125,6 +1128,7 @@ impl EvalOutputs {
+@@ -1125,6 +1140,7 @@ impl EvalOutputs {
              content_by_mime_type: HashMap::new(),
              timing: None,
              phases: Vec::new(),
 +            execution_failed: false,
          }
      }
- 
-@@ -1146,6 +1150,7 @@ impl EvalOutputs {
+
+@@ -1146,6 +1162,7 @@ impl EvalOutputs {
      }
- 
+
      pub fn merge(&mut self, mut other: EvalOutputs) {
 +        self.execution_failed |= other.execution_failed;
          for (mime_type, content) in other.content_by_mime_type {

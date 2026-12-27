@@ -66,7 +66,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 命令清單僅在對應的 feature 啟用後顯示 `pail` 或 `tinker`。啟用 `pail` 可[即時檢視記錄](../the-basics/logging.md#tailing-log-messages-using-pail)，啟用 `tinker` 可使用互動式應用程式 Shell。套件啟用後會註冊可執行命令。
 
-啟用選用的 `tinker` feature 後即可啟動 Evcxr。透過 `--engine` 指定執行檔，或預先將其加入 PATH。Artisan 會建立暫存 Cargo 工作區，沿用應用程式的本機修補，並在應用程式已有鎖定檔時複製一份。
+啟用選用的 `tinker` feature 後即可啟動 Evcxr。透過 `--engine` 指定執行檔，或預先將其加入 PATH。Artisan 會建立暫存 Cargo 工作區，沿用應用程式的本機修補，並在應用程式已有鎖定檔時複製一份。相容引擎在啟動和 `:dep` 探測時保留這份副本，供 Cargo 解析求值相依套件時沿用應用程式鎖定的版本。
 
 ```sh
 cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
@@ -93,7 +93,7 @@ count
 
 將 OpenRust 原始碼中的 `vendor/openrust-tinker/patches/evcxr-0.21.1.patch` 套用至固定版本的 Evcxr 原始碼。在 Evcxr 原始碼目錄執行 `cargo build --locked --release -p evcxr_repl --bin evcxr`，再透過 `--engine` 指定產生的 `target/release/evcxr`（Windows 上為 `evcxr.exe`）。[固定 Evcxr 原始碼](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
 
-在 Linux 上，如果 Evcxr 回報產生的程式庫無法載入 `libstd`，請先將目前 Rust 工具鏈的程式庫目錄加入搜尋路徑，再啟動主控台。
+在 Windows 上，相容引擎會為求值程序定位目前 Rust 工具鏈的動態程式庫。在 Linux 上，如果 Evcxr 回報產生的程式庫無法載入 `libstd`，請先將目前 Rust 工具鏈的程式庫目錄加入搜尋路徑，再啟動主控台。
 
 ```sh
 export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

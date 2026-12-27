@@ -134,6 +134,9 @@ impl Command for TinkerCommand {
                 .env("EVCXR_TMPDIR", workspace.root.join("eval"))
                 .env("EVCXR_CONFIG_DIR", &workspace.config)
                 .kill_on_drop(true);
+            if let Some(lockfile) = &workspace.seeded_lockfile {
+                process.env("EVCXR_PRESERVE_LOCKFILE", lockfile);
+            }
             if let Some(code) = args.get_one::<String>("execute") {
                 process.arg("--disable-readline").arg("--execute").arg(code);
             } else if args.get_flag("plain") {

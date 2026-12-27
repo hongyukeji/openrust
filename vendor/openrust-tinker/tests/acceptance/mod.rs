@@ -17,10 +17,13 @@ static MAIN: LazyLock<PathBuf> = LazyLock::new(|| {
             .ancestors()
             .find(|p| p.ends_with("target/tmp"))
             .unwrap();
+        let executable = format!("main{}", env::consts::EXE_SUFFIX);
         assert!(
             binary.is_file()
                 && binary.starts_with(tmp)
-                && binary.ends_with(format!("debug/main{}", env::consts::EXE_SUFFIX)),
+                && ["debug", "release"]
+                    .iter()
+                    .any(|profile| binary.ends_with(Path::new(profile).join(&executable))),
             "{binary:?}"
         );
         binary
@@ -59,12 +62,13 @@ fn markers(root: &Path, name: &str) -> Vec<PathBuf> {
     }
     all
 }
-// Cargo 启动的测试和直接启动的引擎都需要定位本工具链的动态标准库。
+// Unix 验收为生成的应用动态库补充搜索路径。Windows 验证兼容引擎自己的路径设置。
 fn runtime(command: &mut Command) {
+    if cfg!(windows) {
+        return;
+    }
     let var = if cfg!(target_os = "macos") {
         "DYLD_LIBRARY_PATH"
-    } else if cfg!(windows) {
-        "PATH"
     } else {
         "LD_LIBRARY_PATH"
     };

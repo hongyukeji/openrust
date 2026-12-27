@@ -2,6 +2,10 @@
 
 `evcxr-0.21.1.patch` 基于 Evcxr v0.21.1 的提交 `ace31b6c59c8b1280148424c4e3ee72eb5a71b72`，包含 `:quit` 的历史保存修正和 `--execute` 的求值退出码。同时参考 [Evcxr 的构建产物解析](https://github.com/evcxr/evcxr/blob/6ac1c87dd37603cce2e054025bbbf416c33c41e2/evcxr/src/module.rs)，按 Cargo 报告的目标名和文件名定位动态库，兼容产物不在 `debug/deps` 的工具链。上游源码按 MIT 或 Apache-2.0 许可提供。 [固定 Evcxr 源码](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
 
+Artisan 生成求值工作区并复制应用锁文件时，会将副本路径交给兼容引擎。引擎在无依赖求值及 `:dep` 临时探测完成后恢复该副本，随后由 Cargo 按实际求值依赖解析。原应用锁文件只读。
+
+Windows 引擎将编译器实际选用的 Rust 动态标准库目录加入求值子进程的搜索路径。正常启动沿用调用者的 `PATH`。
+
 在该提交的源码目录执行以下命令。将补丁路径替换为实际路径。
 
 ```sh
