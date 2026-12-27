@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 集中验收固定 `c0f3ffe41`。Windows x64 全仓格式与严格 Clippy、真实 HTTP、Artisan、SQLite 迁移和 Worker 重启已通过。39 库 Rustdoc 与三语站点双前缀通过浏览器验收，两份文档制品及匹配的许可包通过本机收件测试。 [应用候选](audits/rel-v01-msrv.md#rel-v01-c0f3ffe41-windows) · [文档候选](audits/laravel-rust-navigation.md#rel-v01-c0f3ffe41-docs) · [许可下载](audits/rel-v01-distribution.md#rel-v01-c0f3ffe41-doc-licenses)
+
 2026-12-27 P0-11 Rustdoc 导出器按 TOML 的 UTF-8 读取根清单。Windows 代码页 936、Python UTF-8 模式关闭的实际导出回归通过。 [清单编码验收](audits/laravel-rust-navigation.md#rustdoc-cargo-manifest-utf8)
 
 2026-12-27 REL-V01 全特性 Rustdoc 暴露的 SES v2 编译问题已修复。实际 AWS SDK 回环确认配置默认值以及单封邮件覆盖租户、列表和主题。 [SES v2 邮件头](audits/06-06/README.md#ses-v2-materialized-email-headers)

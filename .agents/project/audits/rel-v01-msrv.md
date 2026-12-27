@@ -1,5 +1,15 @@
 # REL-V01 最低工具链
 
+## 候选 c0f3ffe41 的 Windows x64 本地回归 {#rel-v01-c0f3ffe41-windows}
+
+固定 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc`，原生 Windows x64、Rust 1.99.0。Git 归档 SHA-256 为 `03925be8808b8508d21ecf7ba78877a6a9c8dc693289415aca4c9ac85bc6f460`。根与独立验收锁文件 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 和 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。复用工作路径和缓存，两份隔离源码逐字节匹配 Git 归档的 8,128 个文件。
+
+守卫 `artisan-db-sqlsrv --final-checks` 核对 879 个 Cargo 目标格式，锁定工作区默认 feature 的全目标严格 Clippy 退出 0。`startup` 的 27 项通过。隔离实际应用实测三条 SQLite 迁移及重跑、Artisan 成功和未知命令、数据库 Worker 暂停与重启、缓存清理、调度、HTTP 200 和 404。`549901997` 的应用实现相同，`welcome` 38 项与 `router_groups` 10 项通过。`artisan_entry` 在 Windows 因 Unix 条件发现 0 项，平台适用性按原测试定义。 [全特性 Rustdoc 与三语站点](laravel-rust-navigation.md#rel-v01-c0f3ffe41-docs)
+
+原生框架 `database_raw_expression`、`http_client`、`queue_worker`、`workflow_store` 汇总 105 项通过，五个供父测试调用的独立进程夹具沿用原有标记。另设必验数据库开关后定向重跑 `database_raw_expression`，SQLite、MySQL 8.4.13、PostgreSQL 18.7 合计五项全部通过，两个服务端临时库均已回收。本轮的队列与工作流回归使用默认配置，其他驱动组合按原账本和候选矩阵跟踪。
+
+原始记录在 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/{working-source,workspace-final,app-consumers,framework-consumers,raw-databases}.log` 及 `rc-549901997/app-entrypoints.log`。既有 Windows 发布 ZIP 与 Docker Compose 验收继续沿用其构建提交，最新组合制品和其他平台随发布矩阵复验。
+
 <a id="rel-v01-8e97c-windows"></a>
 
 ## 候选 8e97ccf10 的 Windows x64 核对

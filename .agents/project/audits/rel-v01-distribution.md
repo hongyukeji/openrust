@@ -1,5 +1,13 @@
 # REL-V01 分发前核查
 
+## 2026-12-27 文档候选许可与下载 {#rel-v01-c0f3ffe41-doc-licenses}
+
+为 `c0f3ffe41` 的独立 Rustdoc 和三语站点组装相符的本机许可随附包。Rustdoc 原始工具链声明七份，站点两个 API 入口各七份，另核对 71 份已导出源码的声明。站点的 npm 锁文件及 105 项实际安装包均与既有证据一致，逐项复核包内可取得的声明及六份原先从锁定上游归档取得的声明。764 项实际前端资源重新计算摘要。 [文档候选](laravel-rust-navigation.md#rel-v01-c0f3ffe41-docs)
+
+本机收件人通过回环 HTTP 下载两个制品及各自的许可包，四个下载项逐一校验 SHA-256 并检查许可包绑定的制品。对调随附包时验收明确拒绝，缺失路径返回 404。Rustdoc 与站点随附包 SHA-256 分别为 `c04decdecce2ca173b47f43d6f2ab670b107fc757d79cb72998008fc4818a169`、`ddcfa845d3e3e32d0f8e6080a172c3078bffeea5895876292a9d62d18ddcf7ef`。收件记录与完整摘要在 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/{doc-download-receipt.json,SHA256SUMS.docs-with-licenses}`。
+
+历史 Windows ZIP、两套 Linux 本机镜像、六份原许可包及已有 Debian 75 个源码包的 241 份文件已按原清单复核摘要，证据仍对应各自构建提交。实际交付渠道、三项上游归属及分发批准继续单列。 [历史收件人证据](#rel-v01-p0-12-download) · [批准条件](#rel-v01-p0-12-approval)
+
 <a id="rel-v01-p0-12-artifacts"></a>
 
 ## 候选快照与制品校验

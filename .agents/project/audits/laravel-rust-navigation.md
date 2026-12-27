@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-27 REL-V01 文档候选 {#rel-v01-c0f3ffe41-docs}
+
+固定 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的 Git 归档，隔离源码逐字节核对 8,128 个文件。Windows x64、Rust 1.99.0、Python 3.11 使用锁定的工作区全特性导出 39 个库和 4,378 个源码指纹。MySQL 单独使用框架既有的 `aws-lc-rs`、`minimal-rust`、`rustls-tls`。失效与私有链接检查通过。导出过程关闭 Python UTF-8 模式。 [清单编码验收](#rustdoc-cargo-manifest-utf8)
+
+同一快照接入 `DOCS_API_DIR` 后，导出校验接受匹配的清单并拒绝 14 项失效输入。三语站点通过 4 项入口和版本测试，每语 122 个导航章节和 124 份 Markdown 通过内容检查。真实 Chrome 在 `/` 和 `/docs/` 通过 12 组 API 导航与 12 组普通导航，每一前缀实测 39 库索引、源码链接、搜索和 7,338 条导航锚点。每语每个前缀通过 21 个支持状态页。VitePress 的分块大小提示仍存在。
+
+独立 Rustdoc ZIP 有 14,561 个文件，SHA-256 为 `532d0cbdffa385cf5212c8218ad3c85ed9e64f65ec9ed7c95d36c3905c6112a4`。三语站点 ZIP 有 31,396 个文件，SHA-256 为 `f8fe7219ee4cefdcfeb9a1d39ae3aad79d908acfac33563c5edbc6b22bed35fc`。两份归档逐文件摘要匹配，站点根与本机 `0.x` 镜像中的 API 文件均匹配独立导出。原始记录在 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/{rustdoc,rustdoc-site,doc-archives}.log`。正式托管及独立 `0.x` 来源继续按平台与分发条件跟踪。 [许可及下载结果](rel-v01-distribution.md#rel-v01-c0f3ffe41-doc-licenses)
+
 ## Rustdoc 导出器读取 UTF-8 清单 {#rustdoc-cargo-manifest-utf8}
 
 2026-12-27 Windows x64 的系统代码页为 936。候选 `549901997` 在 Python 的 UTF-8 模式关闭时，导出器按照系统编码读取含中文注释的 `Cargo.toml`，导出在 Cargo doc 前以 `UnicodeDecodeError` 退出。用同一系统编码在独立 `api_cli` 的实际导出正例中复现，错误来自读取根清单。导出器现将二进制流交给 `tomllib` 按 TOML 规范读取。
