@@ -44,7 +44,7 @@ pub use delivery_store::{DeliveryProgress, DeliveryStore};
 pub use destination::{BoundTarget, TargetPolicy};
 pub use diagnostics::{
     DeliveryAttemptDiagnostics, DeliveryAttemptTransport, DeliveryAttemptsPage,
-    DeliveryDiagnostics, DeliveryReview, DeliveryReviewPage, MessageDiagnostics,
+    DeliveryDiagnostics, DeliveryLookup, DeliveryReview, DeliveryReviewPage, MessageDiagnostics,
 };
 pub use dispatch::{QueuedDelivery, SynchronousDelivery};
 pub use endpoints::{Endpoint, EndpointState, EndpointStore};

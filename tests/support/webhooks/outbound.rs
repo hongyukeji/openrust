@@ -20,9 +20,9 @@ use openrust::{
     },
 };
 use openrust_webhook_server::{
-    BackoffStrategy, CallWebhookJob, DeliveryContext, DeliveryPermission, DeliveryPolicy,
-    DeliveryReview, DeliveryService, DeliveryStore, Error, ProxyMap, Result, TargetPolicy,
-    WebhookCall, WebhookJobAttempt,
+    BackoffStrategy, CallWebhookJob, DeliveryContext, DeliveryLookup, DeliveryPermission,
+    DeliveryPolicy, DeliveryReview, DeliveryService, DeliveryStore, Error, ProxyMap, Result,
+    TargetPolicy, WebhookCall, WebhookJobAttempt,
     events::{
         DispatchingWebhookCallEvent, FinalWebhookCallFailedEvent, WebhookCallEvent,
         WebhookCallFailedEvent, WebhookCallSucceededEvent, WebhookCallUnknownEvent,
@@ -469,6 +469,7 @@ pub(super) async fn register(app: &Application) -> ProviderResult {
             || std::env::var_os("FIXTURE_SEND_ENDPOINTS").is_some()
             || std::env::var_os("FIXTURE_SEND_LIMITS").is_some()
             || std::env::var_os("FIXTURE_SEND_FANOUT").is_some()
+            || std::env::var_os("FIXTURE_SEND_DIAGNOSTICS").is_some()
             || std::env::var_os("FIXTURE_SEND_HISTORY").is_some()
             || std::env::var_os("FIXTURE_SEND_RETENTION").is_some())
             && std::env::var_os("FIXTURE_REPLAY_UNREGISTERED").is_none()
@@ -542,7 +543,11 @@ pub(super) fn submit(
         let mut call = builder
             .map_err(super::internal)?
             .url(url)
-            .uuid(&key)
+            .uuid(if mode == "lookup-shared" {
+                "EXTERNAL-42"
+            } else {
+                key.as_str()
+            })
             .send_raw_body(data.to_vec())
             .use_secret_reference(REFERENCE)
             .use_timestamp(true)
@@ -1158,6 +1163,21 @@ pub(super) fn inspect(
                                 DeliveryReview::Unknown
                             },
                             (id != "first").then_some(id),
+                            options("x-fixture-limit", 50)?,
+                        )
+                        .await?,
+                ),
+                "lookup-message" | "lookup-endpoint" => serde_json::to_value(
+                    store
+                        .find_deliveries(
+                            if operation == "lookup-message" {
+                                DeliveryLookup::Message(id)
+                            } else {
+                                DeliveryLookup::Endpoint(id)
+                            },
+                            headers
+                                .get("x-fixture-after")
+                                .and_then(|value| value.to_str().ok()),
                             options("x-fixture-limit", 50)?,
                         )
                         .await?,

@@ -4,7 +4,13 @@
 
 `webhook-server:inspect` 将相同契约写成单行 JSON。Artisan 由可信运维操作，支持指定数据库和范围。[单次传输诊断](transport-diagnostics.md)通过独立选项返回有界网络观测。扩展未注册对公网的诊断路由。应用按自身授权规则开放范围后可重用公开服务。输出不含请求或响应正文、URL、密钥、Header、幂等键或完整快照。借鉴 Svix 分开查询消息与尝试、按已授权应用隔离并有界分页的职责。 [Svix 投递诊断说明](https://www.svix.com/webhook-monitoring/)
 
-直接 Builder 提交目前以投递 ID 查询；按任意 Builder 指定的外部消息 UUID 聚合、端点维度列表、墓碑回收和多主机验收仍跟踪。[批量重放](outbound-replay.md#batch-replay)、[共享发布正文回收](publication-retention.md)和[出站快照与尝试留存](outbound-retention.md)已接入。普通 CONNECT 代理仍在 WS-08。
+[消息和端点查询](#delivery-lookup)、[批量重放](outbound-replay.md#batch-replay)、[共享发布正文回收](publication-retention.md)、[出站快照与尝试留存](outbound-retention.md)及[幂等键到期释放](idempotency-expiry.md)已接入。固定地址 [HTTP CONNECT](http-connect.md) 与 [HTTPS CONNECT](https-connect.md) 已有本机证据。外部代理和多主机部署随目标环境验收。
+
+## 签名消息和端点查询 {#delivery-lookup}
+
+2026-12-27 从 `c06a942c5` 接续 WH-06。投递登记事务写入范围内的签名消息 ID 摘要和可选端点 ID。应用可调用 `DeliveryStore::find_deliveries`，Artisan 可用 `webhook-server:review message` 或 `endpoint` 走同一写库的有界分页。查询覆盖迁移后登记的原投递和重放，端点使用跨版本的稳定身份。索引键在快照清理后保留至投递历史删除，输出只包含投递 ID 与游标。
+
+Windows x64、Rust 1.99.0 经构建守卫执行三个 `send::diagnostics::lookup_*`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的 HTTP、Artisan 与实际发送通过。覆盖带自定义签名 ID 的直接投递及精确大小写、端点版本更新和删除、原投递与重放、范围隔离、权限拒绝、游标和非法参数、快照清理后定位及迁移回滚保护。SQLite 复验原有诊断、发布复制和批量重放，验收目标与两个 Webhook 特性、Redis 及 S3 组合的应用夹具通过严格 Clippy。改动文件格式和三语正文通过，现场日志在 `target/tmp/artisan-db-sqlsrv/webhook-delivery-lookup-matrix.log`。
 
 ## 验收
 

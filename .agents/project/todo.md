@@ -1701,6 +1701,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## Webhook独立扩展（持续实施中／完整收发未闭合）
 
+- [x] WH-06 出站诊断按签名消息 ID 和端点查询。三库实测作用域隔离、跨修订端点、重放关联和快照清理后的有界分页。 [开发记录](audits/webhooks/outbound-diagnostics.md#delivery-lookup)
 - [x] WH-06 出站批量重放显式选取投递，逐项授权与登记。三库实测部分失败、成功结果保留、历史恢复授权及独立 Worker。 [开发记录](audits/webhooks/outbound-replay.md#batch-replay)
 - [x] WD-06 / WH-V23 已取消或到期的出站投递经专用策略建立恢复代次。三库实测登记与发送前的二次授权、终态保留和端点限制。 [开发记录](audits/webhooks/outbound-replay.md#restore-terminal-delivery)
 - [x] WD-06 / WH-V23 经应用授权复制为新消息。SQLite、MySQL、PostgreSQL 实测当前订阅扇出、独立消息 ID、并发幂等及清理保护。 [开发记录](audits/webhooks/outbound-replay.md#copy-publication)

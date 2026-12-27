@@ -2,9 +2,10 @@ use openrust::database::{Row, Value, query::Builder};
 
 use crate::{
     DeliveryStore, Error, EventType, Result,
-    delivery_store::{ATTEMPTS, DELIVERIES, check_id, number, text},
+    delivery_store::{ATTEMPTS, DELIVERIES, check_id, hash, number, text},
     events::WebhookTransportFailure,
     publication::{MESSAGES, read_delivery_manifest},
+    webhook_call::validate_message_id,
 };
 
 #[derive(Debug, serde::Serialize)]
@@ -67,10 +68,48 @@ pub enum DeliveryReview {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum DeliveryLookup<'a> {
+    Message(&'a str),
+    Endpoint(&'a str),
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct DeliveryReviewPage {
     pub delivery_ids: Vec<String>,
     pub next_after: Option<String>,
+}
+
+async fn delivery_page(
+    mut query: Builder<'_>,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<DeliveryReviewPage> {
+    if let Some(after) = after {
+        query = query.r#where("id", ">", after);
+    }
+    let rows = query
+        .select(["id"])
+        .order_by_column("id", "asc")
+        .limit(u64::from(limit) + 1)
+        .get_rows()
+        .await?;
+    let mut delivery_ids = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = text(&row, "id")?;
+        check_id(id)?;
+        delivery_ids.push(id.to_owned());
+    }
+    let next_after = if delivery_ids.len() > limit as usize {
+        delivery_ids.pop();
+        delivery_ids.last().cloned()
+    } else {
+        None
+    };
+    Ok(DeliveryReviewPage {
+        delivery_ids,
+        next_after,
+    })
 }
 
 impl DeliveryStore {
@@ -84,16 +123,15 @@ impl DeliveryStore {
         if !(1..=100).contains(&limit) {
             return Err(Error::InvalidConfig("review.limit"));
         }
-        let mut query = self.connection.table(DELIVERIES).use_write_pdo().r#where(
+        let query = self.connection.table(DELIVERIES).use_write_pdo().r#where(
             "scope_key",
             "=",
             self.scope_key.as_str(),
         );
         if let Some(after) = after {
             check_id(after)?;
-            query = query.r#where("id", ">", after);
         }
-        query = match kind {
+        let query = match kind {
             DeliveryReview::Failed => {
                 query.where_in("state", vec![Value::from("failed"), Value::from("expired")])
             }
@@ -106,28 +144,44 @@ impl DeliveryStore {
                 query.where_in_sub("id", &mut attempts)?
             }
         };
-        let rows = query
-            .select(["id"])
-            .order_by_column("id", "asc")
-            .limit(u64::from(limit) + 1)
-            .get_rows()
-            .await?;
-        let mut delivery_ids = Vec::with_capacity(rows.len());
-        for row in rows {
-            let id = text(&row, "id")?;
-            check_id(id)?;
-            delivery_ids.push(id.to_owned());
+        delivery_page(query, after, limit).await
+    }
+
+    /// 根据签名消息 ID 或端点名称查询本范围的投递，包括原投递及其重放。
+    pub async fn find_deliveries(
+        &self,
+        lookup: DeliveryLookup<'_>,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<DeliveryReviewPage> {
+        if !(1..=100).contains(&limit) {
+            return Err(Error::InvalidConfig("lookup.limit"));
         }
-        let next_after = if delivery_ids.len() > limit as usize {
-            delivery_ids.pop();
-            delivery_ids.last().cloned()
-        } else {
-            None
+        if let Some(after) = after {
+            check_id(after)?;
+        }
+        let (field, value) = match lookup {
+            DeliveryLookup::Message(id) => {
+                validate_message_id(id)?;
+                ("message_id_digest", hash(id.as_bytes()))
+            }
+            DeliveryLookup::Endpoint(name) => {
+                let Some(endpoint) = self.endpoints().find(name).await? else {
+                    return Ok(DeliveryReviewPage {
+                        delivery_ids: Vec::new(),
+                        next_after: None,
+                    });
+                };
+                ("endpoint_id", endpoint.binding.id)
+            }
         };
-        Ok(DeliveryReviewPage {
-            delivery_ids,
-            next_after,
-        })
+        let query = self
+            .connection
+            .table(DELIVERIES)
+            .use_write_pdo()
+            .r#where("scope_key", "=", self.scope_key.as_str())
+            .r#where(field, "=", value);
+        delivery_page(query, after, limit).await
     }
 
     /// 读取同一范围的脱敏投递状态。调用应用负责授权该范围。

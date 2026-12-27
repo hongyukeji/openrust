@@ -10,8 +10,9 @@ use openrust::{
 };
 
 use crate::{
-    DeliveryRetention, DeliveryReview, DeliveryService, DeliveryStore, Error, IdempotencyKind,
-    RecoveryReport, ReplayBatchMode, RetentionRecord, replay_batch::MAX_REPLAY_BATCH_SIZE,
+    DeliveryLookup, DeliveryRetention, DeliveryReview, DeliveryService, DeliveryStore, Error,
+    IdempotencyKind, RecoveryReport, ReplayBatchMode, RetentionRecord,
+    replay_batch::MAX_REPLAY_BATCH_SIZE,
 };
 
 pub(super) fn register() -> Result<(), ConsoleError> {
@@ -110,11 +111,16 @@ pub(super) fn register() -> Result<(), ConsoleError> {
         );
     Artisan::add(Box::new(Inspect(CommandDefinition::new(inspect))))?;
     let review = Syntax::new("webhook-server:review")
-        .about("分页列出失败或有未知结果的投递 ID，不触发重放")
+        .about("按状态、签名消息 ID 或端点分页查询投递 ID")
         .arg(
             Arg::new("kind")
                 .required(true)
-                .value_parser(["failed", "unknown"]),
+                .value_parser(["failed", "unknown", "message", "endpoint"]),
+        )
+        .arg(
+            Arg::new("selector")
+                .required_if_eq_any([("kind", "message"), ("kind", "endpoint")])
+                .help("签名消息 ID 或具名端点名称"),
         )
         .arg(Arg::new("scope").long("scope").required(true))
         .arg(Arg::new("database").long("database"))
@@ -482,22 +488,39 @@ impl Command for Review {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let args = input.matches();
-            let kind = match args.get_one::<String>("kind").map(String::as_str) {
-                Some("failed") => DeliveryReview::Failed,
-                Some("unknown") => DeliveryReview::Unknown,
+            let kind = args.get_one::<String>("kind").map(String::as_str);
+            let selector = args.get_one::<String>("selector").map(String::as_str);
+            let after = args.get_one::<String>("after").map(String::as_str);
+            let limit = *args.get_one::<u32>("limit").expect("默认批次大小");
+            let store = delivery_store(app, input).await?;
+            let page = match (kind, selector) {
+                (Some("failed"), None) => {
+                    store
+                        .review_deliveries(DeliveryReview::Failed, after, limit)
+                        .await
+                }
+                (Some("unknown"), None) => {
+                    store
+                        .review_deliveries(DeliveryReview::Unknown, after, limit)
+                        .await
+                }
+                (Some("message"), Some(id)) => {
+                    store
+                        .find_deliveries(DeliveryLookup::Message(id), after, limit)
+                        .await
+                }
+                (Some("endpoint"), Some(name)) => {
+                    store
+                        .find_deliveries(DeliveryLookup::Endpoint(name), after, limit)
+                        .await
+                }
                 _ => {
                     return Err(ConsoleError::from_source(Error::InvalidConfig(
                         "review.kind",
                     )));
                 }
-            };
-            let after = args.get_one::<String>("after").map(String::as_str);
-            let limit = *args.get_one::<u32>("limit").expect("默认批次大小");
-            let page = delivery_store(app, input)
-                .await?
-                .review_deliveries(kind, after, limit)
-                .await
-                .map_err(ConsoleError::from_source)?;
+            }
+            .map_err(ConsoleError::from_source)?;
             let json = serde_json::to_string(&page).map_err(ConsoleError::from_source)?;
             output
                 .write_raw(&format!("{json}\n"))

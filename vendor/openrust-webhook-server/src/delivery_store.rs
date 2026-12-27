@@ -237,6 +237,17 @@ impl DeliveryStore {
                 ("scope_key".into(), self.scope_key.as_str().into()),
                 ("snapshot".into(), bytes.into()),
                 ("digest".into(), fingerprint.as_str().into()),
+                (
+                    "message_id_digest".into(),
+                    hash(snapshot.uuid.as_bytes()).into(),
+                ),
+                (
+                    "endpoint_id".into(),
+                    snapshot
+                        .endpoint
+                        .as_ref()
+                        .map_or(Value::Null, |endpoint| endpoint.id.as_str().into()),
+                ),
                 ("state".into(), "pending".into()),
                 ("maximum_tries".into(), i64::from(snapshot.tries).into()),
                 ("timeout_seconds".into(), i64::from(snapshot.timeout).into()),

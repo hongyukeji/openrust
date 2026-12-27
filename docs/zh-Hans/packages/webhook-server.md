@@ -352,6 +352,8 @@ Worker 根据投递策略和 `Retry-After` 算出延迟，将原任务释放回�
 
 运行 `./artisan webhook-server:review failed --scope=billing --limit=50` 列出失败或过期的投递。将 `failed` 换为 `unknown` 可查找仍保留结果不明尝试的投递，包括后来成功的投递。应用可调用 `DeliveryStore::review_deliveries(DeliveryReview::Unknown, None, 50)`。两类可能重叠。查询只从写库返回当前范围的 `delivery_ids` 和 `next_after`，每页 1 至 100 条。将非空游标传给 `--after`，定期从头复查游标之前的状态变化。请在清理尝试历史前按消息 ID 与接收方核对，查询不会自动重放。
 
+对查询索引迁移后登记的投递，可运行 `webhook-server:review message <签名消息ID> --scope=billing` 或 `webhook-server:review endpoint <名称> --scope=billing`。消息筛选精确匹配签名所用的 ID，返回相关投递及重放。端点筛选覆盖同一具名端点的多个版本。请求快照清理后仍可查询，直到投递历史被删除。应用授权范围后可调用 `DeliveryStore::find_deliveries`。
+
 使用 `./artisan webhook-server:inspect <id> --scope=<scope>` 查询投递 ID。查询 `publish` 返回的内部消息 ID 时添加 `--message`。添加 `--attempts --limit=25` 读取一页尝试，下一页通过 `--after` 传入返回的 `next_after`。时间字段以 Unix 秒表示。使用 `--database` 选择具名数据库连接。
 
 查询返回状态、时间、HTTP 状态码及有限的尝试结果。已发布消息的摘要还包含事件类型、schema 版本和首次投递 ID。包不注册诊断 HTTP 路由，应用授权范围后可调用 `DeliveryStore` 的只读方法。Artisan 允许选择数据库和范围，仅交给可信运维人员。诊断输出不包含请求 URL、正文、Header、签名材料或远端响应正文。

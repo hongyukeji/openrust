@@ -590,7 +590,7 @@ pub(crate) fn validate_secret(value: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_message_id(id: &str) -> Result<()> {
+pub(crate) fn validate_message_id(id: &str) -> Result<()> {
     if id.is_empty()
         || id.len() > 256
         || !id.is_ascii()
