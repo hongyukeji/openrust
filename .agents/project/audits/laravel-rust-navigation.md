@@ -136,17 +136,17 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 独立 Artisan 已验时区、频率、过滤、错误和继续执行。真实 Redis 跨进程通过同分钟选举、重叠锁、共享中断和关停，三语共同示例经编译并用 `schedule:list` 执行。类型化事件和包注册继续核对。 [调度消费者](06-05/README.md#验收) |
 | Digging Deeper | `websockets.md` | `packages/reverb.md` | 部分对应 |
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
-| Database | `database.md` | `database/getting-started.md` | Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。其他公开配置及生产拓扑继续按数据库账本核对。 [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
-| Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块的相关边界。SQL Server 的实际连接与其余查询入口仍待核对。 [查询开发回归](02-04/README.md#native-sql-preview) |
+| Database | `database.md` | `database/getting-started.md` | Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。SQL Server 通过 Windows 和 Linux 的 IPv6 TLS 登录、迁移账本读取及错误 CA 拒绝。其余公开配置及生产拓扑按数据库账本核对。 [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server](rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
+| Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块。SQL Server 实服务通过绑定脱敏、普通查询、事务回滚及后续写入。其余类型化投影和查询表达式按专项账本核对。 [查询开发回归](02-04/README.md#native-sql-preview) · [SQL Server 查询与事务](02-04/README.md#schema-session-query-errors) |
 | Database | `pagination.md` | `database/pagination.md` | 三库实际 HTTP 与独立 Rust 消费者已验链式普通、简易与游标分页。另有双分页参数、JSON 链接和 Blade 视图验收。 [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
-| Database | `schema.md` | `database/migrations.md` | 部分对应。实际数据库已验表、列、索引、外键和限定名。目标驱动的扩展类型和在线 DDL 按各自证据核对。 [Schema Builder](02-05/README.md#验收) · [表目录](02-05/README.md#表目录范围与限定名) |
-| Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [PostgreSQL 原生迁移建库和快照](laravel-rust-v030-delta.md#postgresql-原生迁移建库和快照) |
+| Database | `schema.md` | `database/migrations.md` | 实际数据库已验表、列、索引、外键和限定名。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验在线索引失败的数据库诊断。扩展类型及其他方言组合按各自账本跟踪。 [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
+| Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
 | Database | `seeding.md` | `database/seeding.md` | SQLite 与 MySQL 已执行三语命令示例，核对默认与具名填充、调用顺序、重复与失败路径。编译期登记和声明式写法按各自消费证据复核。 [数据库填充](02-07/README.md#验收) |
 | Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
-| Models | `models.md` | `eloquent/getting-started.md` | 对应页待逐项验收 |
-| Models | `model-relationships.md` | `eloquent/relationships.md` | 对应页待逐项验收 |
-| Models | `factories.md` | `eloquent/factories.md` | 对应页待逐项验收 |
-| Models | `search.md` | `digging-deeper/search.md` | 部分对应 |
+| Models | `models.md` | `eloquent/getting-started.md` | 实际 HTTP 已验声明式列、模型单值读取、SQL NULL 及缺失和多行拒绝。三库实测可重复排序的模型游标。其余序列化与模型生命周期示例按专项核对。 [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
+| Models | `model-relationships.md` | `eloquent/relationships.md` | SQLite、MySQL 和 PostgreSQL 上的真实 HTTP 核对了具名关联、不同关联的预加载及多态筛选。多对多中间表写入已验实际读写及调用行。其余关系声明组合按专项账本核对。 [多态类型发现](telescope/README.md#morph-discovery-callers) · [关联预加载](02-04/README.md#chained-morph-target-types) · [中间表操作](telescope/README.md#typed-join-write-callers) |
+| Models | `factories.md` | `eloquent/factories.md` | 三库实际 HTTP 已验模型工厂的最终状态、父模型及静默创建和异步延迟写入。实际行数、调用位置和同一工厂重复调用已核对。其余序列、自定义状态和关联组合见工厂账本。 [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
+| Models | `search.md` | `digging-deeper/search.md` | 实际 Meilisearch 和应用入口已验 Artisan 索引、导入、应用向量、Hugging Face 真模型语义分页、索引删除和 Worker。Typesense 与 Turbopuffer 按各自账本跟踪，OpenAI 与托管向量服务待授权。 [真实 Meilisearch](02-04/README.md#meilisearch-hugging-face-consumer) · [模型向量及同步](02-04/README.md#lr-03-数据库向量存储与排名) |
 | Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 |
 | Security | `authorization.md` | `security/authorization.md` | 对应页待逐项验收 |
 | Security | `verification.md` | `security/verification.md` | SQLite、MySQL 和隔离 SMTP 已实测实际链接、邮箱变更后旧签名拒绝、重复验证只发一次事件及验证后的身份。正式邮件供应商按部署条件继续核对。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
@@ -166,6 +166,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 2026-12-27 从固定 v0.3.0 源码核对 Cache、Events、Queues、Task Scheduling、Redis、Mail、Notifications、Slack 和 SMS 九章的内容范围，并补入已通过的实际消费者。Linux 队列制品证据来自 `5af36abe7`，其他条目使用各自账本的源码与环境。逐章剩余示例、类型化入口及正式供应商范围继续核对。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+
+2026-12-27 核对固定 v0.3.0 的 Database、Query Builder、Schema Builder、Migrations、Models、Model Relationships、Factories 和 Search 八章，将实际消费者写入三语映射。新证据来自 Schema 会话修复 `afe097d2c` 和 Meilisearch 真模型 `f9a6747bd`，其余引用保留各自已验证的源码与平台范围。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 
