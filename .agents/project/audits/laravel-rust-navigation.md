@@ -97,20 +97,20 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 部分对应 |
-| Getting Started | `configuration.md` | `getting-started/configuration.md` | 对应页待逐项验收 |
+| Getting Started | `configuration.md` | `getting-started/configuration.md` | 已实测环境选择、启动配置错误，以及 Artisan 配置缓存的生成、清除和损坏恢复。生产注入及其余配置示例继续核对。 |
 | Getting Started | `structure.md` | `getting-started/structure.md` | 对应页待逐项验收 |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 部分对应，应用和测试导入已实际验收 |
 | Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
-| Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 对应页待逐项验收 |
-| Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 对应页待逐项验收 |
+| Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 |
+| Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 对应页待逐项验收 |
 | The Basics | `routing.md` | `the-basics/routing.md` | 对应页待逐项验收 |
 | The Basics | `handlers.md` | `the-basics/controllers.md` | 部分对应 |
-| The Basics | `middleware.md` | `the-basics/middleware.md` | 对应页待逐项验收 |
-| The Basics | `requests.md` | `the-basics/requests.md` | 对应页待逐项验收 |
-| The Basics | `validation.md` | `the-basics/validation.md` | 对应页待逐项验收 |
-| The Basics | `responses.md` | `the-basics/responses.md` | 对应页待逐项验收 |
-| The Basics | `urls.md` | `the-basics/urls.md` | 对应页待逐项验收 |
+| The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 |
+| The Basics | `requests.md` | `the-basics/requests.md` | 已实测 JSON、表单、独立查询字符串及原生 Axum 部件。文件上传和头部边界继续核对。 |
+| The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 |
+| The Basics | `responses.md` | `the-basics/responses.md` | 已实测 JSON、流式正文、Cookie 到期、下载文件名、视图及重定向。其余响应构造示例继续核对。 |
+| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 |
 | The Basics | `session.md` | `the-basics/session.md` | 对应页待逐项验收 |
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 部分对应 |
 | The Basics | `csrf.md` | `the-basics/csrf.md` | 对应页待逐项验收 |
@@ -147,12 +147,12 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Models | `model-relationships.md` | `eloquent/relationships.md` | 对应页待逐项验收 |
 | Models | `factories.md` | `eloquent/factories.md` | 对应页待逐项验收 |
 | Models | `search.md` | `digging-deeper/search.md` | 部分对应 |
-| Security | `authentication.md` | `security/authentication.md` | 对应页待逐项验收 |
+| Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 |
 | Security | `authorization.md` | `security/authorization.md` | 对应页待逐项验收 |
-| Security | `verification.md` | `security/verification.md` | 对应页待逐项验收 |
+| Security | `verification.md` | `security/verification.md` | SQLite、MySQL 和隔离 SMTP 已实测实际链接、邮箱变更后旧签名拒绝、重复验证只发一次事件及验证后的身份。正式邮件供应商按部署条件继续核对。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
 | Security | `encryption.md` | `security/encryption.md` | 对应页待逐项验收 |
 | Security | `hashing.md` | `security/hashing.md` | 对应页待逐项验收 |
-| Security | `passwords.md` | `security/passwords.md` | 对应页待逐项验收 |
+| Security | `passwords.md` | `security/passwords.md` | 已实测 SMTP 收件回访、重置限流、并发令牌单次消费、自定义邮件，以及未登记账户的失败路径。其他后端和生产邮件按认证账本验收。 [真实邮件与数据库](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
 | Security | `social-login.md` | `packages/socialite.md` | 部分对应。原生授权、OIDC、测试替身及令牌加密已用 HTTP 消费者验收。 [LR-05 验收](02-04/README.md#lr-05-socialite-原生-oauth2-授权与回调) |
 | Communication | `mail.md` | `digging-deeper/mail.md` | 对应页待逐项验收 |
 | Communication | `notifications.md` | `digging-deeper/notifications.md` | 对应页待逐项验收 |
@@ -163,7 +163,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
 | Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。三语测试入门已核对 `create()` 与 `try_create()` 的共享预检。Windows x64／Rust 1.99.0 的 `refuses_production_and_never_migrates_an_existing_database` 通过。服务替换启动顺序和测试时钟按专项记录复验。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
 
-2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。各记录沿用原有源码、工具链及数据库范围。固定章节的其余适用示例和发布组合继续核对。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 

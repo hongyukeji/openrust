@@ -10,10 +10,10 @@
 |---|---|---|---|---|---|
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
 | P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `8e97ccf10` 的 Windows x64 两套预设编译与制品冒烟通过。WSL2 和 macOS 保留已有证据，其余目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-8e97c-windows) |
-| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `5af36abe7` 的 Windows x64 默认启动、配置缓存及服务替换通过，WSL2 默认组合复验 26 项通过。Rc 回调与完整预设继续按专项验收 | [当前启动回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
+| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `5af36abe7` 的 Windows x64 默认启动通过同步 `Rc` 回调、跨线程启动、配置缓存、服务替换及错误传播。WSL2 默认组合复验 26 项通过，完整预设按制品组合继续验收 | [同步回调](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [当前启动回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。WSL2 保留两库主从提升、常驻 HTTP 会话及 Artisan 的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
-| P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | Windows x64 完整制品双账号会话隔离、跨副本注销及改密失效通过，WSL2 文件、SQLite 和 Redis 会话断连恢复及三库 HTTP 授权通过，最终组合待复验 | [认证任务](#2-lr-02-http认证验证与测试) · [最低工具链](audits/rel-v01-msrv.md) |
+| P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | `5af36abe7` 的 Windows x64 默认应用复验类型化认证、账户隔离及真实 SMTP 回访。完整制品保留双账号、跨副本注销和改密失效证据，WSL2 保留会话断连恢复和三库授权证据，最终组合继续验收 | [当前认证邮件](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [认证任务](#2-lr-02-http认证验证与测试) |
 | P0-06 | LR-01、LR-05 扩展边界 | P0-00、LR-01-B 至 D | 关闭、单开和交付组合分别检查依赖、编译、启动及服务访问，核对生成代码和驱动选择 | 55 组依赖树、20 组反向检查及 B3 组合 75 项通过，其他扩展和发布组合待验 | [扩展接续](#p0-lr-01-骨架和可选能力) · [驱动夹具](../../tests/acceptance/tests/custom_providers.rs) |
 | P0-07 | 安装、升级及重跑 | P0-02 至 P0-06 对应能力 | 干净源码跑 `install:init` 和 `install:full`，验重编译、单机、双副本、失败恢复、定制保留及适用升级路径 | 候选 `8e97ccf10` 的 Windows x64 完整首装、故障恢复及原位重装通过。macOS 和 WSL2 保留历史结果，最终平台与适用升级路径继续验收 | [候选完整安装](audits/00-03/init-full.md#rel-v01-8e97c-windows-install) · [骨架复核](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-08 | 冻结候选并回归 | P0-01 至 P0-07、选入的 P1 与 P2 | 固定提交、Cargo.lock、平台与 feature，跑格式、严格 Clippy、相关全量测试及业务端到端，登记失败与跳过 | `5af36abe7` 已通过 Windows x64 全仓格式、严格 Clippy 和 Tinker 标准 Release 真实消费者。默认与完整应用的制品覆盖见各自账本，生产组合与其余平台按矩阵执行 | [当前候选](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows) · [此前应用回归](audits/rel-v01-msrv.md#rel-v01-c0f3ffe41-windows) · [验收标准](conventions.md#验收清单) |
@@ -1669,7 +1669,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - **验收标准**。简中、繁中和英文的章节、命令、配置与支持边界一致。运行相关教程与生成模板，完成三语内容、链接、站点构建和浏览器检查；固定提交、锁文件、目标和 feature 后进入 [REL-V01](#平台与发布条件)。
 
-- **链接和消费者证据**。历史 67 章的三语目标和 v0.3.0 新增的 Upgrading 入口均已核对。浏览器 scope 检查在两个站点前缀中核对正文指向导航章节的片段。逐章账本已登记安装、部署、Artisan、分页、Schema、迁移和填充的实际消费者及范围，剩余契约与示例继续核对。 [三语导航账本](audits/laravel-rust-navigation.md)
+- **链接和消费者证据**。历史 67 章的三语目标和 v0.3.0 新增的 Upgrading 入口均已核对。浏览器 scope 检查在两个站点前缀中核对正文指向导航章节的片段。逐章账本持续登记实际消费者及范围，最新补入启动、容器、请求、验证、URL 与认证邮件证据。剩余契约与示例继续核对。 [三语导航账本](audits/laravel-rust-navigation.md)
 
 ## 待认领的缺口
 

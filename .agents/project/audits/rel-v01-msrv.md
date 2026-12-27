@@ -1,5 +1,16 @@
 # REL-V01 最低工具链
 
+<a id="rel-v01-5af36abe7-startup-auth"></a>
+
+## 候选 5af36abe7 的同步启动与认证邮件
+
+Windows x64 MSVC、Rust 1.99.0，在冻结源码上经 `artisan-db-sqlsrv` 执行以下两个测试目标。
+
+- `cargo test --locked --offline -p openrust --test local_startup_callbacks` 的 3 项通过。实际捕获 `Rc` 的认证、路由和中间件回调在同步构建阶段执行一次。应用交给新线程后正常启动，Artisan `list` 返回 0。Provider 配置失败时回调未执行，独立进程验证环境覆盖、缓存、Provider 顺序和延迟工厂。
+- `cargo test --locked --offline -p openrust --test password_reset_http -- --test-threads=1` 的 4 项通过。为 SQLite、MySQL 8.4.13 与真实 SMTP 使用隔离夹具。实际 HTTP 验证未知邮箱、重复申请限流、重置令牌仅消费一次、默认和自定义邮件。SQLite 与 MySQL 均验证邮箱变更后旧链接拒绝、并发验证仅发一次事件及验证后的身份。Mailpit 从实际 SMTP 收件提供重置和验证链接供回访，夹具要求 `REQUIRE_VERIFY_MYSQL=1` 与 `REQUIRE_MAILPIT=1`。
+
+运行日志位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `local-consumers-Startup.log` 和 `local-consumers-AuthMail.log`。两份夹具均随本轮回收。其他正式身份、邮件供应商和生产组合按各自范围验收。
+
 <a id="rel-v01-5af36abe7-http"></a>
 
 ## 候选 5af36abe7 的 Windows 启动与 HTTP 回归
