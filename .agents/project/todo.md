@@ -1452,6 +1452,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 原生 HTTP 在单次及总超时都关闭时，`Retry-After` 仍受退避约束。回环实测超预算保留原 429、零等待重试和有限超时内的等待。 [开发记录](audits/06-04/README.md#native-retry-after-without-attempt-timeout)
 - [x] LR-04 实测 Telescope 空参数回退到请求中间件改写后的缓冲正文，并在重试中保留非空原始参数。[记录](audits/telescope/README.md#client-request-original-parameters)
 - [ ] LR-04：继续核对原生 HTTP 文件重放、multipart 和传输配置；验收 PendingRequest 与 RequestBuilder 的扩展消费路径。
+- [x] LR-04 原生 HTTP 传输配置与 multipart 媒体类型保留底层构造错误。回环及 Fake 复验共享错误、单次请求配置、有效上传及模拟命中。 [开发记录](audits/06-04/README.md#native-http-builder-causes)
 - [x] LR-04 验证 HTTP 最终地址在重定向、模拟、错误和事件脱敏路径中的行为。[记录](audits/06-04/README.md)
 - [x] LR-04 实测流式 HTTP 客户端的 SSE 分块、断流、空闲超时及累计字节限制。[记录](audits/06-04/README.md)
 - [x] LR-04 原生流式拒绝保留原状态与最多 8 KiB 的诊断。真实 TCP 和 Fake 验证超时保留片段、录制一致与成功正文继续串流。 [开发记录](audits/06-04/README.md#native-stream-rejection-diagnostic)

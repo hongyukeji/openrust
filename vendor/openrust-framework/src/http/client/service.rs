@@ -5,12 +5,13 @@ use std::{
 
 use http::{HeaderValue, Method};
 
-use super::{PendingRequest, Response, native::Configure};
+use super::{InvalidRequest, PendingRequest, Response, native::Configure};
 use crate::time::ExactDuration;
 
 type Before = Arc<dyn Fn(PendingRequest) -> PendingRequest + Send + Sync>;
 type After = Arc<dyn Fn(&Response) + Send + Sync>;
-pub(super) type TransportCache = Arc<OnceLock<std::result::Result<reqwest::Client, ()>>>;
+pub(super) type TransportCache =
+    Arc<OnceLock<std::result::Result<reqwest::Client, InvalidRequest>>>;
 
 /// 可复用的出站客户端。克隆共享连接，修改传输设置后使用独立连接池。
 #[derive(Clone)]

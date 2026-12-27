@@ -26,6 +26,8 @@ HTTP 狀態錯誤從 `Error::RequestFailed(response)` 遷移為 `Error::Status(r
 
 `body_file(path, mime)` 串流傳送檔案，預設以檔案大小設定 `Content-Length`，空檔案為 `0`。使用 `form(fields).attach("report", Attachment::from_path(path))` 上傳多部分表單。相對路徑依應用程式根目錄解析。請在串流請求及其重試結束前保持檔案內容不變。啟用測試模擬時，用戶端只緩衝一次每個檔案，錄製和所有獲准存取網路的嘗試共用這些位元組。附件不能與 JSON 或原始本文混用。`configure_transport` 設定目前請求的 reqwest 用戶端，僅存取網路時建立，重試時重用。
 
+原生用戶端的傳輸設定或多部分附件的媒體類型無效時會回傳 `Error::Invalid`。可透過 `InvalidRequest` 的 `std::error::Error::source` 讀取底層建構錯誤。
+
 空 `POST`、`PUT` 或 `PATCH` 預設傳送 `Content-Length: 0`，包含未設定本文、空的原始本文及空表單。
 
 `response.url()` 傳回重新導向後的最終請求網址，模擬回應和錯誤回應也適用。網址可能含敏感查詢參數。`redact_url()` 將事件和錄製記錄中的網址限制為網站來源，不改變呼叫端收到的回應。

@@ -1,5 +1,13 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 原生 HTTP 构造错误来源 {#native-http-builder-causes}
+
+2026-12-27 从 `9311b0720` 接续。固定 Laravel Rust 在传输构建和 multipart 附件媒体类型无效时，用 `InvalidRequest` 保存 `reqwest` 构造错误。基线通过两项回环消费者复现传输错误只剩 `Configuration`、媒体类型错误只剩 `InvalidRequest` 的通用来源。OpenRust 在传输缓存和附件构造时保留底层错误；错误显示继续使用现有诊断边界。 [固定传输构建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/service.rs#L315-L336) · [固定附件媒体类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L127-L145)
+
+Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test http_client --test testing_request_attachments`。HTTP 客户端 51 项、入站上传 2 项通过，追踪夹具由父测试在独立进程调用。真实回环和 Fake 核对客户端共享错误、单次请求构建错误、模拟命中时延迟创建传输、无效媒体类型不产生网络请求，以及合法附件正常到达。修复版首次编译触及磁盘停线，由守卫回收编译产物后从同一源码重建。日志为 `target/tmp/artisan-db-sqlsrv/native-http-builder-causes-{baseline,rebuilt}.log`。
+
+框架库和两个测试目标严格 Clippy、修改文件格式、三语正文和差异检查通过。
+
 ## LR-04 流式拒绝响应的正文诊断 {#native-stream-rejection-diagnostic}
 
 2026-12-27 从 `48da99a2b` 接续。固定 Laravel Rust 在 `ensure_successful().stream()` 遇到非 2xx 状态时最多读取正文开头 8 KiB。基线在真实回环服务已发出 503 和超过 8 KiB 的正文后仍等待完整正文，触发五秒外部观察限时。现在在保留 HTTP 状态的同时读取有限正文，受到单次时间和总截止时间约束，并在响应事件和录制前形成诊断副本。 [固定 Laravel Rust 流式正文诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L239-L270)

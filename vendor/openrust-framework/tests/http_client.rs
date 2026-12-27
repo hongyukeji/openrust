@@ -933,6 +933,113 @@ async fn native_client_runs_hooks_on_fakes_and_shares_only_client_transports() {
 }
 
 #[tokio::test]
+async fn native_transport_configuration_keeps_the_builder_error() {
+    use openrust::{foundation::Application, http::client};
+    use std::error::Error as _;
+
+    let (origin, task) = serve(Router::new().route("/", get(|| async { "ok" }))).await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let built = builds.clone();
+        let invalid = client::Client::new().configure_transport(move |builder| {
+            built.fetch_add(1, Ordering::Relaxed);
+            builder.user_agent("invalid\nagent")
+        });
+        {
+            let fake = client::fake().with("*", 204);
+            assert_eq!(
+                invalid.get(&origin).await.unwrap().status(),
+                StatusCode::NO_CONTENT
+            );
+            fake.assert_sent_count(1);
+        }
+        assert_eq!(builds.load(Ordering::Relaxed), 0);
+
+        let valid = client::Client::new();
+        for request in [
+            invalid.get(&origin),
+            invalid.clone().get(&origin),
+            valid
+                .get(&origin)
+                .configure_transport(|builder| builder.user_agent("invalid\nagent")),
+        ] {
+            let Err(Error::Invalid(reason)) = request.await else {
+                panic!("未返回传输构建错误")
+            };
+            assert!(!reason.is_stray());
+            assert!(
+                reason.source().is_some_and(|cause| {
+                    cause
+                        .downcast_ref::<reqwest::Error>()
+                        .is_some_and(reqwest::Error::is_builder)
+                }),
+                "{reason:?}"
+            );
+        }
+        assert_eq!(builds.load(Ordering::Relaxed), 1);
+        assert_eq!(valid.get(&origin).await.unwrap().text(), "ok");
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
+async fn native_attachment_keeps_the_media_type_error() {
+    use openrust::{foundation::Application, http::client};
+    use std::error::Error as _;
+
+    let received = Arc::new(AtomicUsize::new(0));
+    let (origin, task) = serve(
+        Router::new()
+            .route(
+                "/",
+                axum::routing::post(|State(received): State<Arc<AtomicUsize>>| async move {
+                    received.fetch_add(1, Ordering::Relaxed);
+                    StatusCode::NO_CONTENT
+                }),
+            )
+            .with_state(received.clone()),
+    )
+    .await;
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_owned()).create();
+    app.scope(async {
+        let result = client::post(&origin)
+            .attach(
+                "report",
+                client::Attachment::from_data("data", "report.txt").mime("not-a-media-type"),
+            )
+            .await;
+        let Err(Error::Invalid(reason)) = result else {
+            panic!("未返回附件媒体类型错误")
+        };
+        assert!(
+            reason.source().is_some_and(|cause| {
+                cause
+                    .downcast_ref::<reqwest::Error>()
+                    .is_some_and(reqwest::Error::is_builder)
+            }),
+            "{reason:?}"
+        );
+        assert!(reason.to_string().contains("媒体类型"), "{reason:?}");
+        assert_eq!(received.load(Ordering::Relaxed), 0);
+        let response = client::post(&origin)
+            .attach(
+                "report",
+                client::Attachment::from_data("data", "report.txt").mime("text/plain"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        assert_eq!(received.load(Ordering::Relaxed), 1);
+    })
+    .await;
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_replaced_clients_and_stray_allowlists_are_isolated_between_applications() {
     use openrust::{foundation::Application, http::client};
 

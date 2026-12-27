@@ -5,7 +5,7 @@ use std::{
 
 use axum::body::Bytes;
 
-use super::{Error, Part};
+use super::{Error, InvalidRequest, Part};
 
 /// 可由请求加载的文件附件。
 #[derive(Clone)]
@@ -120,7 +120,9 @@ impl Attachment {
         let part = Part::stream_with_length(body, length)
             .file_name(self.file_name)
             .mime_str(&mime)
-            .map_err(|_| Error::InvalidRequest)?;
+            .map_err(|error| {
+                Error::Invalid(InvalidRequest::new("HTTP 附件的媒体类型无效").with_source(error))
+            })?;
         Ok((part, recorded))
     }
 

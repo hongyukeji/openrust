@@ -58,8 +58,8 @@ fn trace_attempt(span: &tracing::Span, request: &mut Request, redact_url: bool) 
 }
 
 use super::{
-    Error, Factory, RecordedMultipartField, RecordedRequest, RecordedRequestDataSource, Response,
-    Result,
+    Error, Factory, InvalidRequest, RecordedMultipartField, RecordedRequest,
+    RecordedRequestDataSource, Response, Result,
     digest::DigestCredentials,
     events::{ConnectionFailed, ConnectionFailure, RequestSending, ResponseReceived},
     factory::has_diagnostic_data,
@@ -153,10 +153,18 @@ impl Transport<'_> {
                     .iter()
                     .fold(builder, |builder, configure| configure(builder))
                     .build()
-                    .map_err(|_| ())
+                    .map_err(|error| {
+                        InvalidRequest::new("无法创建 HTTP 客户端").with_source(error.without_url())
+                    })
             })
             .clone()
-            .map_err(|()| Error::Configuration)
+            .map_err(|error| {
+                if self.native {
+                    Error::Invalid(error)
+                } else {
+                    Error::Configuration
+                }
+            })
     }
 
     pub(super) async fn send(

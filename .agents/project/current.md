@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生 HTTP 客户端保留传输构建和附件媒体类型的底层错误。真实回环与 Fake 复验错误缓存、合法上传及模拟命中时延迟构建传输。 [原生 HTTP 构造错误](audits/06-04/README.md#native-http-builder-causes)
+
 2026-12-27 服务提供者登记同名迁移时，应用启动返回 `StartupError::Migrations`。实际 Artisan `migrate --force` 退出 1，诊断包含提供者和重复迁移名。 [迁移错误分类](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification)
 
 2026-12-27 Pulse 慢查询和异常的位置开关按 PHP 真值处理运行时设置。SQLite、MySQL 和 PostgreSQL 经实际 HTTP 内核与仓储复验显式关闭、保留指标及启用时的源码位置。 [Pulse 位置开关](audits/pulse/README.md#recorder-location-values)
