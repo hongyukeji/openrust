@@ -112,12 +112,15 @@ impl SessionManager {
         base: PathBuf,
     ) -> SessionResult<Self> {
         let raw_config = config.clone().unwrap_or(Value::Null);
-        let settings: Settings = match config {
+        let mut settings: Settings = match config {
             None | Some(Value::Null) => Settings::default(),
             Some(config) => {
                 serde_json::from_value(config).map_err(|_| SessionError::Configuration)?
             }
         };
+        if let Some(driver) = &mut settings.driver {
+            driver.make_ascii_lowercase();
+        }
         let lifetime = settings
             .lifetime
             .checked_mul(60)
@@ -295,7 +298,7 @@ impl SessionManager {
         let custom_driver_registered = || {
             self.factories
                 .read()
-                .map(|factories| factories.contains_key(&driver.to_ascii_lowercase()))
+                .map(|factories| factories.contains_key(driver))
                 .map_err(|_| "会话驱动注册表不可用")
         };
         match driver {
@@ -434,7 +437,7 @@ impl SessionManager {
             .factories
             .read()
             .map_err(|_| SessionError::Storage)?
-            .get(&driver.to_ascii_lowercase())
+            .get(driver)
             .cloned();
         let handler: Box<dyn SessionHandler> = if let Some(factory) = custom {
             let container = facades::current_container().ok_or(SessionError::Configuration)?;
@@ -529,7 +532,7 @@ impl SessionManager {
             .factories
             .read()
             .map_err(|_| SessionError::Storage)?
-            .contains_key(&driver.to_ascii_lowercase())
+            .contains_key(driver)
         {
             return Err(SessionError::Configuration);
         }

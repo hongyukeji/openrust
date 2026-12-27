@@ -470,13 +470,13 @@ async fn start(
         }
         config
     }
-    let load = if driver == "database" {
-        |_: &std::path::Path, _: &openrust::config::Environment| Ok(config("database"))
-    } else {
-        |_: &std::path::Path, _: &openrust::config::Environment| Ok(config("array"))
-    };
     let app = Application::configure_at(std::env::temp_dir())
-        .with_config(load)
+        .with_config(match driver {
+            "database" => |_, _| Ok(config("database")),
+            "MeMoRy" => |_, _| Ok(config("MeMoRy")),
+            "array" => |_, _| Ok(config("array")),
+            _ => unreachable!(),
+        })
         .with_middleware(move |middleware, _| {
             let mut entries = Vec::new();
             if protected {
@@ -658,6 +658,11 @@ async fn request_sessions_round_trip_through_array_storage() {
     assert!(response.starts_with("HTTP/1.1 500 "));
     assert!(!response.contains("set-cookie:"));
     server.abort();
+}
+
+#[tokio::test]
+async fn request_sessions_round_trip_through_mixed_case_memory_storage() {
+    verify("MeMoRy").await;
 }
 
 async fn verify_in_flight_save(address: SocketAddr, invalidator: SocketAddr) {
@@ -881,7 +886,7 @@ async fn verify_session_clock(key: &str) {
         let driver = if key == "cookie" {
             "cookie"
         } else {
-            "database"
+            "DaTaBaSe"
         };
         [
             ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
@@ -915,6 +920,14 @@ async fn verify_session_clock(key: &str) {
     })
     .unwrap();
     fixture.boot().await.unwrap();
+    if key != "cookie" {
+        let sessions = fixture
+            .app()
+            .make::<openrust::session::SessionManager>()
+            .await
+            .unwrap();
+        assert_eq!(sessions.get_session_config()["driver"], "DaTaBaSe");
+    }
     let db = fixture
         .app()
         .make::<DatabaseManager>()
@@ -1217,7 +1230,7 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     let configuration = json!({
         "app": {"key": "a".repeat(32), "locale": "en"},
         "session": {
-            "driver": "redis", "store": "payloads", "connection": "sessions",
+            "driver": "ReDiS", "store": "payloads", "connection": "sessions",
             "prefix": "session-only:", "lifetime": 2, "encrypt": true,
             "cookie": "probe_session", "expire_on_close": true
         },

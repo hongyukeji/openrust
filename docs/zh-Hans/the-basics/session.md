@@ -6,7 +6,7 @@
 
 服务端记录缺失时，会话使用新 ID。记录存在但无法解密时，会话保留原 ID，丢弃全部属性并生成新的 CSRF 令牌。存储读取错误仍会向上返回。
 
-`SESSION_DRIVER=memory` 与 `array` 使用相同的进程内会话存储，不能跨进程共享，重启后数据丢失。自定义驱动名忽略 ASCII 大小写，未注册的驱动在启动时返回 `StartupError::Session`。
+`SESSION_DRIVER=memory` 与 `array` 使用相同的进程内会话存储，不能跨进程共享，重启后数据丢失。内置和自定义驱动名都忽略 ASCII 大小写。应用缓存配置前将 `SESSION_DRIVER` 中的 ASCII 字母转换为小写。未注册的驱动在启动时返回 `StartupError::Session`。
 
 ## 配置
 

@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 会话驱动名的大小写 {#session-driver-name-case}
+
+2026-12-27 从 `623fda018` 接续。基线的实际 Artisan 对 `SESSION_DRIVER=database` 能生成配置缓存，使用 `DATABASE` 和 `FiLe` 时退出 1。记录见 `target/tmp/artisan-db-sqlsrv/session-driver-name-probe-3e7afd55/`。固定 Laravel Rust 在选择内置及已注册驱动前将 ASCII 字母转成小写。OpenRust 将应用环境值以同样规则写入配置缓存，框架解析程序化配置时也应用该规则。`SessionManager::get_session_config()` 保留交给框架的原始配置值。后台设备列表与注销按同一规则识别数据库会话。 [固定版驱动名解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/session.rs#L119-L132)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust -p openrust-framework --test config_cache --test session_http`，报告 31 项通过。真实 Artisan 核对 `DATABASE` 和 `FiLe` 的配置缓存，以及缺少构建支持时 `ReDiS` 仍给出 feature 错误。真实 TCP 核对 `MeMoRy` 的加密会话跨请求、Cookie 续读和闪存生命周期。SQLite 通过程序化 `DaTaBaSe` 复验配置快照、HTTP 续读与 Artisan 过期清理。日志见 `session-driver-case-second.log`。
+
+`cargo +1.99.0 test --locked --offline -p openrust-admin --test session` 通过 41 项，两项手工页面预览沿用原有忽略标记。该包的测试启动时开启登录指纹后，两个独立登录会话经后台 HTTP 列出当前和其他设备，注销其他设备返回 204，原设备随后仍可使用，被注销设备返回 401。旧媒体夹具在默认测试线程栈上溢出，整组复跑采用 `RUST_MIN_STACK=16777216`。日志见 `session-driver-case-final.log`。
+
+应用与框架添加 `--features redis` 和 `REQUIRE_SESSION_REDIS=1` 后复跑两个目标，报告 33 项通过。真实 Redis 8.12.0 通过程序化 `ReDiS` 核对指定连接和键前缀、会话续读、轮换与过期。隔离 MySQL 8.4.13 与 PostgreSQL 18.7 各通过 HTTP 会话及 Artisan 过期清理和数据库存储往返两项。应用、框架及后台受影响的库和测试目标通过严格 Clippy，改动范围格式、三语内容及 Git 差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/session-driver-case-final.log`。
+
 ## Redis 会话驱动启动校验 {#redis-session-driver-startup}
 
 2026-12-27 从 `bd9f4d0e6` 接续。固定 Laravel Rust 允许应用登记的自定义会话驱动覆盖内置驱动，使用内置 Redis 时检查必需的 Cargo feature。OpenRust 沿用该启动错误分类，并保留通过同名自定义缓存驱动提供 Redis 会话存储的能力。启动校验只检查 Redis 支持与工厂注册。 [固定版会话驱动注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/session/drivers.rs#L82-L121)

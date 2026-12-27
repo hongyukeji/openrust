@@ -120,9 +120,10 @@ fn artisan_checks_session_table_names_before_publishing_configuration() {
         );
         assert!(!root.cache().exists(), "{table}");
     }
-    for (driver, table) in [
-        ("database", "tenant._sessions2"),
-        ("array", "session-table"),
+    for (driver, canonical, table) in [
+        ("DATABASE", "database", "tenant._sessions2"),
+        ("FiLe", "file", "session-table"),
+        ("array", "array", "session-table"),
     ] {
         fs::write(
             &config,
@@ -132,7 +133,7 @@ fn artisan_checks_session_table_names_before_publishing_configuration() {
         success(root.run(&["config:cache"], None));
         let snapshot: serde_json::Value =
             serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap();
-        assert_eq!(snapshot["session"]["driver"], driver);
+        assert_eq!(snapshot["session"]["driver"], canonical);
         assert_eq!(snapshot["session"]["table"], table);
         success(root.run(&["config:clear"], None));
     }
@@ -142,7 +143,7 @@ fn artisan_checks_session_table_names_before_publishing_configuration() {
 fn artisan_checks_redis_session_support_before_publishing_configuration() {
     let root = AppRoot::new();
     let config = root.0.join(".env");
-    fs::write(&config, "SESSION_DRIVER=redis\n").unwrap();
+    fs::write(&config, "SESSION_DRIVER=ReDiS\n").unwrap();
 
     let result = root.run(&["config:cache"], None);
     if openrust::foundation::starter::REDIS_ENABLED {

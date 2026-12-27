@@ -1125,6 +1125,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 广播校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测同名连接改用回调注册的驱动。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)
 - [x] LR-01 内置数据库会话在启动时校验配置表名。Artisan 实测拒绝无效值，三库复验会话存储与清理。 [会话表名](audits/00-02/lr-01-macos-skeleton.md#database-session-table-startup)
 - [x] LR-01 Redis 会话校验构建能力。Artisan 核对启用和未启用 `redis` 的配置缓存，HTTP 实测自定义工厂与真实 Redis。 [Redis 会话启动](audits/00-02/lr-01-macos-skeleton.md#redis-session-driver-startup)
+- [x] LR-01／LR-02 会话驱动名忽略 ASCII 大小写。Artisan 配置缓存、三库 HTTP、真实 Redis、进程内会话及后台设备注销通过。 [驱动名解析](audits/00-02/lr-01-macos-skeleton.md#session-driver-name-case)
 - [ ] 随平台验收核对开发服务器与 Vite 重启、嵌入 Schema、Provider、Inertia 及频道注册。复用[历史结果](audits/todo-2026-12-16.md#lr-01-应用装配)，当前私有频道以 `default-channel` 为准。
 - [x] LR-01 [日志嵌套栈路径切换、独立通道与保留句柄、tracing 过滤刷新](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [command_span 上下文恢复、嵌套命令隔离和常驻命令不建跨度](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
@@ -1578,7 +1579,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 广播待实测默认连接、未注册驱动、普通与类型化事件分别覆盖连接和队列、立即广播及 Worker 投递。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 邮件及 Pennant 待实测组合邮件器、自定义传输、队列优先级与 Worker、功能表跨组覆盖和存储错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [x] LR-01／LR-04 缓存启动在 `booted` 后校验默认存储和驱动。HTTP 读写与 MySQL／Redis 下的 Artisan 启动、隔离锁及迁移回归通过。[缓存启动回归](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)
-- [ ] 缓存和会话驱动启动校验已开发，待实测故障转移链、大小写匹配、应用自定义工厂和 memory 跨请求会话。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [ ] 最终组合复验缓存启动校验与故障转移链。具名缓存默认项、自定义工厂和会话的大小写匹配、memory 跨请求开发回归分别见 [缓存启动](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)和[驱动名解析](audits/00-02/lr-01-macos-skeleton.md#session-driver-name-case)。
 - [ ] 搜索、队列和工作流驱动已接入启动错误分类，待验收自定义 Provider 延后注册、错误配置、Artisan 与 Worker 启动。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
 #### 事件、队列驱动与其他公开契约

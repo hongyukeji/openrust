@@ -6,7 +6,7 @@ Implement `session::SessionStore` and register a factory with `registrar.session
 
 A missing server-side record starts a new session with a fresh ID. If a record exists but its payload cannot be decrypted, the session keeps the ID, discards all attributes and generates a new CSRF token. Storage read errors still propagate.
 
-`SESSION_DRIVER=memory` uses the same process-local session storage as `array`. It does not share sessions across processes or persist them across restarts. Custom driver names are matched without regard to ASCII case. An unregistered driver returns `StartupError::Session` during boot.
+`SESSION_DRIVER=memory` uses the same process-local session storage as `array`. It does not share sessions across processes or persist them across restarts. Built-in and custom driver names are matched without regard to ASCII case. The application lowercases ASCII letters in `SESSION_DRIVER` before caching its configuration. An unregistered driver returns `StartupError::Session` during boot.
 
 ## Configuration
 

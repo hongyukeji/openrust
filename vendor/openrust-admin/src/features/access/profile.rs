@@ -156,7 +156,7 @@ async fn device_list(
         items.push(json!({"current":true,"ip":request.get_client_ip(),
                 "agent":request.user_agent(),"last_activity":null}));
     }
-    let listed = Config::string_or("session.driver", "") == "database";
+    let listed = Config::string_or("session.driver", "").eq_ignore_ascii_case("database");
     if listed {
         let manager = App::make::<openrust::session::SessionManager>().await?;
         let key = operation_key().await?;
@@ -238,7 +238,7 @@ pub fn logout_device(request: &mut Request) -> HttpFuture<'_, Result<Response, H
 }
 
 async fn device_proof(request: &mut Request, team: bool) -> Result<BTreeSet<String>, HttpError> {
-    if Config::string_or("session.driver", "") != "database" {
+    if !Config::string_or("session.driver", "").eq_ignore_ascii_case("database") {
         return Err(HttpError::NotFound);
     }
     let body = request.json_field(None).await?.unwrap_or_default();

@@ -78,10 +78,19 @@ async fn build_host(_with_settings: bool, inbox: bool) -> TestApp {
     Box::pin(host_with_providers(_with_settings, inbox, vec![])).await
 }
 
-async fn host_with_providers(
+fn host_with_providers(
     _with_settings: bool,
     inbox: bool,
     extra: Vec<Box<dyn openrust::support::ServiceProvider>>,
+) -> impl Future<Output = TestApp> {
+    host_with_session_driver(_with_settings, inbox, extra, "array")
+}
+
+async fn host_with_session_driver(
+    _with_settings: bool,
+    inbox: bool,
+    extra: Vec<Box<dyn openrust::support::ServiceProvider>>,
+    driver: &'static str,
 ) -> TestApp {
     let mut providers = openrust_admin::package_providers();
     providers.extend(extra);
@@ -100,20 +109,22 @@ async fn host_with_providers(
     } else {
         providers
     };
-    let mut app=TestApp::create(move |b|b.with_artisan_commands(|_|openrust::support::facades::Schedule::configure(|schedule|{
+    let mut app=TestApp::create(move |b|b.with_env("SESSION_DRIVER", driver).with_artisan_commands(|_|openrust::support::facades::Schedule::configure(|schedule|{
         schedule.call_with_output(|_,out|Box::pin(async move {out.stdout.push_str("private-output");Ok(())})).name("manual fixture").allow_manual_run();
         schedule.call_with_output(|_,_|Box::pin(async {Err(std::io::Error::other("private-exception").into())})).name("failure fixture").allow_manual_run();
         Ok(())
-    })).with_config(|root,_|{
+    })).with_config(|root,env|{
         std::fs::write(root.join("users.sqlite"),[]).unwrap();
+        let driver = env.get_utf8("SESSION_DRIVER")?;
+        let fingerprint = driver.is_some_and(|name| name.eq_ignore_ascii_case("database"));
         Ok([
             ("app".into(),json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
             ("database".into(),json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("users.sqlite"),"max_connections":1}}})),
             ("cache".into(),json!({"default":"file","stores":{"file":{"driver":"file","path":root.join("cache"),"lock_path":root.join("locks")}}})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
-            ("session".into(),json!({"driver":"array","cookie":"admin_session"})),
+            ("session".into(),json!({"driver":driver,"cookie":"admin_session"})),
             ("filesystems".into(),json!({"default":"local","disks":{"local":{"driver":"local","root":root.join("private")}}})),
-            ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}}})),
+            ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"database","table":"users"}},"session_fingerprint_on_login":fingerprint})),
         ].into())
     }).with_route_files(openrust::foundation::configuration::Routing::default().api(move |router:&mut openrust::routing::Router| {
         #[cfg(feature="settings")]
@@ -1010,6 +1021,59 @@ async fn personal_password_checks_share_one_limit_independent_of_member_creation
             .unwrap()
             .assert_status(status);
     }
+}
+
+#[tokio::test]
+async fn database_devices_can_be_listed_and_revoked_with_a_mixed_case_driver() {
+    let mut app = Box::pin(host_with_session_driver(false, false, vec![], "DaTaBaSe")).await;
+    let db = app
+        .app()
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.get_schema_builder()
+        .create("sessions", |table| {
+            table.string("id", 255).primary();
+            table.big_integer("user_id").nullable();
+            table.string("ip_address", 45).nullable();
+            table.text("user_agent").nullable();
+            table.long_text("payload");
+            table.integer("last_activity");
+        })
+        .await
+        .unwrap();
+
+    let current = Client::login(&mut app, "admin@example.test").await;
+    let other = Client::login(&mut app, "admin@example.test").await;
+    let devices = app
+        .call(current.request("GET", "me/devices", json!({})))
+        .await
+        .unwrap();
+    devices
+        .assert_ok()
+        .assert_json_path("data.listed", true)
+        .assert_json_path("data.items.0.current", true)
+        .assert_json_path("data.items.1.current", false);
+    let device = devices.json()["data"]["items"][1]["device"].clone();
+    assert!(device.as_str().is_some_and(|handle| handle.len() == 64));
+    app.call(current.request(
+        "DELETE",
+        "me/devices",
+        json!({"current_password":"session-fixture", "device":device}),
+    ))
+    .await
+    .unwrap()
+    .assert_status(204);
+    app.call(other.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.call(current.request("GET", "me", json!({})))
+        .await
+        .unwrap()
+        .assert_ok();
 }
 
 #[tokio::test]

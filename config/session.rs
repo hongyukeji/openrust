@@ -11,6 +11,10 @@ pub(super) fn load(
     app_name: &str,
 ) -> Result<Value, ConfigError> {
     let cookie = format!("{}-session", slug(app_name));
+    let driver = env
+        .get_utf8("SESSION_DRIVER")?
+        .unwrap_or("database")
+        .to_ascii_lowercase();
     let same_site = match env.get_utf8("SESSION_SAME_SITE")? {
         Some(_) => get(env, "SESSION_SAME_SITE", Value::Null)?,
         None => Value::from("lax"),
@@ -25,7 +29,7 @@ pub(super) fn load(
         | 可以设置浏览器关闭时过期，也可加密会话数据。
         |
         */
-        "driver": get(env, "SESSION_DRIVER", "database")?,
+        "driver": driver,
         "lifetime": get(env, "SESSION_LIFETIME", 120)?,
         "expire_on_close": get(env, "SESSION_EXPIRE_ON_CLOSE", false)?,
         "encrypt": get(env, "SESSION_ENCRYPT", false)?,
