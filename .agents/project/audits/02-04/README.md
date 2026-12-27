@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 中断事务的回调登记 {#interrupted-transaction-callbacks}
+
+2026-12-27 从 `b45870a52` 接续。固定 Laravel Rust 的提交回调在事务不能提交时返回错误。OpenRust 已把关闭和中断分别报告为 `TransactionClosed`、`TransactionInterrupted`，但 `after_commit_at_level` 与 `after_roll_back` 使用各自的登记路径。SQLite 基线在手动事务作用域内开启连接游标后尝试回滚，游标使回滚中断事务，普通提交回调拒绝登记，父级提交与回滚入口却都返回成功。三个入口现共用活动层级和会话状态检查。父级提交回调仍在最外层确认提交后执行。 [固定事务回调](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/transaction.rs#L251-L270)
+
+Windows x64、Rust 1.99.0，经守卫 `artisan-db-sqlsrv` 在 `database_sql` 运行 SQLite 4 项、独占 MySQL 8.4.13 2 项、独占 PostgreSQL 18.7 1 项。三库分别使用普通连接的流式读取中断手动事务，核对三个登记入口都拒绝、关闭后仍拒绝、正常父级回调按原时机执行、未提交行未写入。SQLite 的保存点与 Schema 回滚、MySQL 的保存点回调继承同时通过。依赖锁定、相关严格 Clippy、范围格式及三语正文检查通过。日志 `target/tmp/artisan-db-sqlsrv/tx-interrupted-callback-{baseline,three-db}.log`。
+
+活动日志消费者另通过 2 项。`openrust-activitylog` 的 `activitylog` 和 `preparation` 分别验证模型日志在最外层提交后写入、撤销保存点后不写入，以及真实 HTTP 和 Artisan 的事务准备路径。日志 `target/tmp/artisan-db-sqlsrv/tx-interrupted-callback-activitylog.log`。
+
 ## PostgreSQL 具名多态路径的缺失筛选 {#postgres-named-morph-absence}
 
 2026-12-27 从 `bc4cef1de` 的查询实现接续。在 PostgreSQL 18.7 的 Telescope 回归中，实际 HTTP 对具名多态路径的缺失筛选返回 500。原查询把布尔表达式和整数 `0` 交给 `COALESCE`，PostgreSQL 拒绝统一两种类型。缺失筛选现在使用整数结果的 `CASE WHEN`，把条件为假或 SQL `NULL` 的记录纳入，符合原本的缺失语义。 [固定 Laravel 关联筛选](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Concerns/QueriesRelationships.php) · [PostgreSQL 条件表达式](https://www.postgresql.org/docs/18/functions-conditional.html)

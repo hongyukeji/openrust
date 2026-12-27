@@ -868,15 +868,22 @@ impl Transaction {
         &self,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
-        if self.levels.is_empty() || self.levels.iter().any(|level| !level.is_open()) {
+        let level = self.transaction_level();
+        self.ensure_callback_level(level)?;
+        self.session.callbacks.add(level, Box::new(callback))
+    }
+
+    fn ensure_callback_level(&self, level: u32) -> DatabaseResult<()> {
+        if level == 0
+            || level > self.transaction_level()
+            || self.levels.iter().any(|level| !level.is_open())
+        {
             return Err(DatabaseError::TransactionClosed);
         }
         if self.session.interrupted() {
             return Err(DatabaseError::TransactionInterrupted);
         }
-        self.session
-            .callbacks
-            .add(self.transaction_level(), Box::new(callback))
+        Ok(())
     }
 
     /// Registers a callback on an active ancestor transaction level.
@@ -889,13 +896,8 @@ impl Transaction {
         level: u32,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
-        if level == 0 || level > self.transaction_level() {
-            return Err(DatabaseError::TransactionClosed);
-        }
-        self.session
-            .callbacks
-            .add_at_level(level, Box::new(callback));
-        Ok(())
+        self.ensure_callback_level(level)?;
+        self.session.callbacks.add(level, Box::new(callback))
     }
 
     /// Runs an owned callback if the current transaction level is rolled back.
@@ -903,9 +905,11 @@ impl Transaction {
         &mut self,
         callback: impl FnOnce() -> DatabaseFuture<'static, DatabaseResult<()>> + Send + 'static,
     ) -> DatabaseResult<()> {
+        let level = self.transaction_level();
+        self.ensure_callback_level(level)?;
         self.session
             .callbacks
-            .add_rollback(self.transaction_level(), Box::new(callback))
+            .add_rollback(level, Box::new(callback))
     }
 
     pub async fn commit(&mut self) -> DatabaseResult<()> {

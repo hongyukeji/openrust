@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 中断的事务会拒绝登记父级提交和回滚回调，普通提交回调共用同一检查。 [事务回调回归](audits/02-04/README.md#interrupted-transaction-callbacks)
+
 2026-12-27 `DeliveredMessage` 的供应商回执头在读取延迟附件并重建 MIME 后仍可读取。Resend 回环复验回执、Message-ID 和附件顺序。 [MIME 回执回归](audits/06-06/README.md#deferred-mime-provider-receipt)
 
 2026-12-27 MIME 邮件头使用应用时钟的 UTC 日期。真实 HTTP 验证预览与发送，回环附件下载验证重建 MIME 后日期一致。 [邮件日期回归](audits/06-06/README.md#mime-application-clock)

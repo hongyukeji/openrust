@@ -5722,6 +5722,118 @@ async fn mysql_transaction_callbacks_observe_savepoint_ancestry() {
 }
 
 #[tokio::test]
+async fn sqlite_rejects_callback_registration_on_interrupted_transaction() {
+    let root = Root::new();
+    let manager = manager(
+        &root,
+        json!({"default":"main","connections":{"main":{
+            "driver":"sqlite", "database":"database/database.sqlite"
+        }}}),
+    );
+    verify_interrupted_callback_registration(manager.connection(None).unwrap(), "SELECT 1").await;
+}
+
+#[tokio::test]
+async fn mysql_rejects_callback_registration_on_interrupted_transaction() {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let root = Root::new();
+    let manager = manager(
+        &root,
+        json!({"default":"main","connections":{"main":{"url":url}}}),
+    );
+    verify_interrupted_callback_registration(manager.connection(None).unwrap(), "SELECT 1").await;
+}
+
+#[tokio::test]
+async fn postgres_rejects_callback_registration_on_interrupted_transaction() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    let root = Root::new();
+    let manager = manager(
+        &root,
+        json!({"default":"main","connections":{"main":{"url":url}}}),
+    );
+    // SHOW 使用持有连接的流式读取，无需声明服务端游标。
+    verify_interrupted_callback_registration(
+        manager.connection(None).unwrap(),
+        "SHOW transaction_isolation",
+    )
+    .await;
+}
+
+async fn verify_interrupted_callback_registration(db: Connection, query: &str) {
+    let mut valid = db.begin_transaction().await.unwrap();
+    valid.begin_transaction().await.unwrap();
+    let completed = Arc::new(AtomicUsize::new(0));
+    let callback_count = completed.clone();
+    valid
+        .after_commit_at_level(1, move || {
+            Box::pin(async move {
+                callback_count.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            })
+        })
+        .unwrap();
+    valid.commit().await.unwrap();
+    assert_eq!(completed.load(Ordering::SeqCst), 0);
+    valid.commit().await.unwrap();
+    assert_eq!(completed.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        valid.after_commit_at_level(1, || Box::pin(async { Ok(()) })),
+        Err(DatabaseError::TransactionClosed)
+    ));
+
+    db.statement(
+        "CREATE TABLE interrupted_callback_probe (id INTEGER PRIMARY KEY)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.insert("INSERT INTO interrupted_callback_probe VALUES (1)", &[])
+        .await
+        .unwrap();
+    tx.begin_transaction().await.unwrap();
+    tx.scope(async |tx| {
+        let mut cursor = db.cursor(query, &[]);
+        assert!(cursor.try_next().await?.is_some());
+        assert!(matches!(
+            tx.roll_back(None).await,
+            Err(DatabaseError::TransactionCursorActive)
+        ));
+        drop(cursor);
+        let ordinary = tx.after_commit(|| async { Ok(()) }).await;
+        let ancestor = tx.after_commit_at_level(1, || Box::pin(async { Ok(()) }));
+        let rollback = tx.after_roll_back(|| Box::pin(async { Ok(()) }));
+        assert!(matches!(
+            ordinary,
+            Err(DatabaseError::TransactionInterrupted)
+        ));
+        assert!(
+            matches!(ancestor, Err(DatabaseError::TransactionInterrupted))
+                && matches!(rollback, Err(DatabaseError::TransactionInterrupted)),
+            "提交到父级：{ancestor:?}，回滚：{rollback:?}"
+        );
+        Ok(())
+    })
+    .await
+    .unwrap();
+    drop(tx);
+    assert_eq!(
+        db.table("interrupted_callback_probe")
+            .count_column("*")
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
 async fn sqlite_schema_rollback_callbacks_observe_restored_session_settings() {
     struct ObserveSchema(Arc<Mutex<Vec<(Value, Value)>>>);
 

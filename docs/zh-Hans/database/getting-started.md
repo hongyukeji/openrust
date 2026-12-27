@@ -838,7 +838,7 @@ fn register() -> EventResult<()> {
 
 调用 `tx.observe()`，或在事务作用域内调用 `openrust::db::observe_transaction()`，即可观察本次事务尝试，观察器不占用连接。作用域外后者返回 `None`。结果未定时 `observer.outcome()` 返回 `None`。请在事务外等待 `observer.wait()`，结果为 `TransactionOutcome::Committed`、`RolledBack` 或数据库未能确认结果时的 `Unknown`。释放保存点后仍需等待外层事务结束。提交后回调失败时，结果仍为 `Committed`。
 
-`Transaction::after_roll_back` 为当前层级注册回调。保存点提交后，回滚回调保留在父事务，直到最外层事务结束。确认回滚后执行被撤销层级的回调。最外层回滚回调在会话归还后运行。
+`Transaction::after_roll_back` 为当前层级注册回调。`Transaction::after_commit_at_level` 可以在仍打开的父级登记提交回调。事务已关闭或中断时，两个入口都返回错误。保存点提交后，回滚回调保留在父事务，直到最外层事务结束。确认回滚后执行被撤销层级的回调。最外层回滚回调在会话归还后运行。
 
 ```rust
 use openrust::{database::DatabaseResult, support::facades::Db};

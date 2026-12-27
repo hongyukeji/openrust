@@ -75,12 +75,6 @@ impl DatabaseTransactionsManager {
         Ok(())
     }
 
-    pub(super) fn add_at_level(&self, level: u32, callback: TransactionCallback) {
-        Self::record_at(&mut self.records(), level)
-            .callbacks
-            .push(callback);
-    }
-
     pub(super) fn add_rollback(
         &self,
         level: u32,
