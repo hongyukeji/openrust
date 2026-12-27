@@ -12,6 +12,8 @@
 
 构建守卫 `sqlsrv-tls-runtime-5af36` 退出 0，耗时 25.55 秒。日志、镜像验证记录和收据位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/sqlsrv-tls/`。收据 SHA-256 为 `922eabf0b50ed2fcc7d0818fd91982be5d9aec449999c43de63ea4dee9db8299`。
 
+后续同源复验经 Linux x86_64 轻量镜像的原生 SQL Server 驱动和 `artisan migrate:status`，使用 IPv6 TLS 读取 Windows 制品写入的同一三条迁移。替换私有 CA 后返回非零，原生驱动隐藏连接详情。两平台原生入口、Linux 的 Go 客户端及拒绝分支同轮通过，守卫耗时 28.73 秒。原始结果在同目录的 `runtime-linux-native.log` 和 `receipt-linux-native.json`，收据 SHA-256 为 `37e6d6841f73aeb8b322bfd3ed9099956a0e552bbc2e88d8975b01c035319cc2`。
+
 <a id="rel-v01-5af36abe7-startup-auth"></a>
 
 ## 候选 5af36abe7 的同步启动与认证邮件
