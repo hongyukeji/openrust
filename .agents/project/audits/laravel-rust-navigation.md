@@ -103,7 +103,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 |
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 |
-| Architecture Concepts | `context.md` | `digging-deeper/context.md` | 对应页待逐项验收 |
+| Architecture Concepts | `context.md` | `digging-deeper/context.md` | 实际 HTTP 已验类型化公开与隐藏值、序列化失败、并发请求隔离和任务传递。`once` 与 `once_for` 已验共享计算、错误、取消及 panic 后重试。独立进程组合按原账本接续。 [原生作用域](06-04/lr-04-workflows.md#原生-context-数据与作用域) · [记忆化消费者](06-04/lr-04-workflows.md#原生-context-记忆化函数) |
 | The Basics | `routing.md` | `the-basics/routing.md` | 实际 HTTP 和 Artisan 已验路由组、静态和参数优先级、资源路由、重叠域名、HEAD 与后备。冷启动与 `route:cache` 后均验证 405、`Allow` 和探活。按名及类型化链接的其余签名组合继续按路由账本核对。 [路径分派及缓存](00-02/lr-02-routing.md#跨方法路径选择重叠域名和-head) · [默认后备方法](00-02/lr-02-routing.md#默认后备方法) |
 | The Basics | `handlers.md` | `the-basics/controllers.md` | 函数、处理器参数和同步响应用真实 HTTP 验证。按值 `Request`、类型化路由参数和容器服务经过实际应用。第三方提取器通过 `AxumParts`、`AxumBody` 接入，直接把第三方类型写入签名的上游入口继续跟踪。 [按值请求](00-02/lr-02-routing.md#处理器按值接收-request) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
 | The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 |
@@ -118,19 +118,19 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `logging.md` | `the-basics/logging.md` | 对应页待逐项验收 |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 部分对应 |
 | Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
-| Frontend | `views.md` | `the-basics/views.md` | 对应页待逐项验收 |
-| Frontend | `templates.md` | `the-basics/blade.md` | 部分对应 |
-| Frontend | `head.md` | `packages/head.md` | 部分对应 |
-| Digging Deeper | `broadcasting.md` | `digging-deeper/broadcasting.md` | 对应页待逐项验收 |
+| Frontend | `views.md` | `the-basics/views.md` | 真实 HTTP、三语示例和 Artisan 已验视图数据、具名片段、缺失及条件回退、子视图和并发应用隔离。包视图和可选模板引擎的装配按路由账本逐项核对。 [视图片段](03-08/README.md#blade-片段) · [套件视图配置](00-02/lr-02-routing.md#应用与套件的视图配置) |
+| Frontend | `templates.md` | `the-basics/blade.md` | OpenRust 默认使用 Blade。实际 HTTP 与 Artisan 已验布局、子视图、组件属性、默认转义、算术、模板错误和缓存。固定章节中的 MiniJinja 宏和过滤器按可选引擎及具体示例继续对照。 [布局栈](03-08/README.md#布局栈和单次渲染) · [Blade 算术与启动器](testing-rust.md#windows-rust-naming-encoding) |
+| Frontend | `head.md` | `packages/head.md` | 实际 HTTP 在路由缓存前后渲染标题、描述和 canonical 链接。三语 Artisan 示例和 HTML 断言已验，Inertia 首屏、局部重载和标签去重有独立证据。 [路由与 Blade Head](00-02/lr-02-http-testing.md#路由配置与-blade-页面头部) · [Inertia 局部重载](00-02/lr-02-http-testing.md#inertia-head-标签与局部重载) |
+| Digging Deeper | `broadcasting.md` | `digging-deeper/broadcasting.md` | 本机 Reverb 和 Pusher 协议消费者已验私有频道授权、无效订阅拒绝及 HTTP 批量发布。类型化事件验证路由键及驱动失败，SQLite Artisan Worker 验证发布重试。正式托管集群和组合制品按专项核对。 [频道授权](06-04/README.md#lr-0205-reverb-授权边界) · [发布批次](06-04/README.md#lr-0405-广播消息与发布批次) · [广播失败](06-04/lr-04-workflows.md#类型化广播条件及失败路径) |
 | Digging Deeper | `cache.md` | `digging-deeper/cache.md` | Windows 实际 HTTP 已验晚注册自定义默认存储的写后读和无效默认项的 Artisan 启动拒绝。隔离 Redis 已验命令互斥，三库已验批量清理，三库和 Redis 通过 `flexible` 刷新。其余自定义驱动和最终组合继续核对。 [默认存储与缓存消费者](06-04/lr-04-cache-native.md#default-cache-startup-check) |
-| Digging Deeper | `tasks.md` | `digging-deeper/concurrency.md` | 部分对应 |
+| Digging Deeper | `tasks.md` | `digging-deeper/concurrency.md` | 实际 HTTP 已验并发上限、超时 504、错误取消、后台异常及关停拒绝。HTTP、Worker 和独立 Artisan 进程覆盖 Ticks 登记、运行和关停回调。阻塞任务与剩余平台继续按专项核对。 [并发与超时](06-04/lr-04-workflows.md#task-进程内并发与超时) · [后台任务](06-04/lr-04-workflows.md#task-后台任务) · [独立进程 Ticks](06-04/lr-04-workflows.md#worker-与长运行命令的-ticks) |
 | Digging Deeper | `console.md` | `digging-deeper/artisan.md` | 独立 Artisan 已验命令注册、参数、交互、信号和退出状态，Windows 标准 Release 已验可选 Tinker。固定 Rust 章节的其余适用示例继续逐项核对。 [Artisan 教程消费者](artisan-tutorial/README.md) · [Windows Tinker](../plans/tinker-native-repl.md#windows-standard-release-lockfile) |
 | Digging Deeper | `events.md` | `digging-deeper/events.md` | WSL2 的 HTTP 和 Artisan 实测类型化事件同步、后台派发、替身记录及应用隔离。队列监听器在独立 Worker 上的事务与失败路径按专项逐项核对。 [类型化事件消费者](06-04/lr-04-workflows.md#类型化事件替身的-http-与-artisan-消费者) |
 | Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 部分对应 |
-| Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 对应页待逐项验收 |
+| Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 两个实际应用已验默认与具名盘的隔离、并发解析、旧句柄拒绝、签名上传及下载。Windows 实测本地盘和外部驱动边界，WSL2 实测自定义／读穿盘及失败报告。托管 S3 和最终部署按实际凭据与范围核对。 [磁盘归属与签名](03-01/README.md#storage-signed-disk-owner) · [自定义与读穿盘](06-04/lr-04-storage.md) |
 | Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 已实测原生与构建器的重试条件、最终状态、文件上传和正文重放。其他扩展消费者及最终组合继续核对。 [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |
 | Digging Deeper | `packages.md` | `digging-deeper/packages.md` | 对应页待逐项验收 |
-| Digging Deeper | `processes.md` | `digging-deeper/processes.md` | 对应页待逐项验收 |
+| Digging Deeper | `processes.md` | `digging-deeper/processes.md` | 实际进程已验字面参数、应用路径、异步输出、PID、Unix 信号、非零退出及空闲时限。Artisan 与 HTTP 验证运行中进程和替身入口，Windows 与 Unix 的最终制品按平台复验。 [运行中进程](06-04/lr-04-workflows.md#原生-runningprocess-与-chunks) · [错误与时限](06-04/lr-04-workflows.md#原生-processresult-与错误类型) · [进程替身](06-04/lr-04-workflows.md#原生-processfake) |
 | Digging Deeper | `queues.md` | `digging-deeper/queues.md` | 冻结候选 `5af36abe7` 两套 Linux 制品已验独立和常驻 Worker 消费、关停和恢复，轻量版另验 PostgreSQL 在途作业正常完成。各类型化派发、批次、重试及外部驱动按队列账本逐项核对。 [轻量制品](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整制品](08-04/docker.md#rel-v01-5af36abe7-linux-full) |
 | Digging Deeper | `rate-limiting.md` | `digging-deeper/rate-limiting.md` | 对应页待逐项验收 |
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 独立 Artisan 已验时区、频率、过滤、错误和继续执行。真实 Redis 跨进程通过同分钟选举、重叠锁、共享中断和关停，三语共同示例经编译并用 `schedule:list` 执行。类型化事件和包注册继续核对。 [调度消费者](06-05/README.md#验收) |
@@ -170,6 +170,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 2026-12-27 核对固定 v0.3.0 的 Database、Query Builder、Schema Builder、Migrations、Models、Model Relationships、Factories 和 Search 八章，将实际消费者写入三语映射。新证据来自 Schema 会话修复 `afe097d2c` 和 Meilisearch 真模型 `f9a6747bd`，其余引用保留各自已验证的源码与平台范围。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 2026-12-28 核对固定 v0.3.0 的 Routing、Handlers、Session、Cookies、CSRF Protection 和 Error Handling 六章。按实际 HTTP、独立 Artisan、数据库会话与测试客户端的已验范围记录对应行为，保留各消费者原有源码和平台范围。剩余参数和部署行为按各专项接续。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+
+2026-12-28 核对固定 v0.3.0 的 Context、Views、Templates、Head Metadata、Broadcasting、Concurrency and Tasks、File Storage、Processes 八章。按实际 App、HTTP、Artisan、Worker 或子进程记录已验证契约，保留模板引擎、托管广播、对象存储和目标制品的各自条件。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 
