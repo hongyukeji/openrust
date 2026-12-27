@@ -945,7 +945,7 @@ async fn native_transport_configuration_keeps_the_builder_error() {
         let built = builds.clone();
         let invalid = client::Client::new().configure_transport(move |builder| {
             built.fetch_add(1, Ordering::Relaxed);
-            builder.user_agent("invalid\nagent")
+            builder.no_proxy().user_agent("invalid\nagent")
         });
         {
             let fake = client::fake().with("*", 204);
@@ -957,7 +957,7 @@ async fn native_transport_configuration_keeps_the_builder_error() {
         }
         assert_eq!(builds.load(Ordering::Relaxed), 0);
 
-        let valid = client::Client::new();
+        let valid = client::Client::new().configure_transport(|builder| builder.no_proxy());
         for request in [
             invalid.get(&origin),
             invalid.clone().get(&origin),
@@ -1006,7 +1006,9 @@ async fn native_attachment_keeps_the_media_type_error() {
     let root = tempfile::tempdir().unwrap();
     let app = Application::configure_at(root.path().to_owned()).create();
     app.scope(async {
-        let result = client::post(&origin)
+        let client = client::Client::new().configure_transport(|builder| builder.no_proxy());
+        let result = client
+            .post(&origin)
             .attach(
                 "report",
                 client::Attachment::from_data("data", "report.txt").mime("not-a-media-type"),
@@ -1025,7 +1027,8 @@ async fn native_attachment_keeps_the_media_type_error() {
         );
         assert!(reason.to_string().contains("媒体类型"), "{reason:?}");
         assert_eq!(received.load(Ordering::Relaxed), 0);
-        let response = client::post(&origin)
+        let response = client
+            .post(&origin)
             .attach(
                 "report",
                 client::Attachment::from_data("data", "report.txt").mime("text/plain"),

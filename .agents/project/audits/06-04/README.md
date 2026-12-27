@@ -8,6 +8,8 @@ Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offli
 
 框架库和两个测试目标严格 Clippy、修改文件格式、三语正文和差异检查通过。
 
+后续进程批次复跑 HTTP 测试时，环境代理使合法上传的回环夹具返回 502。两项新增回环用例显式关闭夹具客户端的代理，保留网络请求和响应断言。51 项 HTTP 测试及严格 Clippy 复验通过。日志为 `target/tmp/artisan-db-sqlsrv/native-process-fake-contracts-and-loopback.log`。
+
 ## LR-04 流式拒绝响应的正文诊断 {#native-stream-rejection-diagnostic}
 
 2026-12-27 从 `48da99a2b` 接续。固定 Laravel Rust 在 `ensure_successful().stream()` 遇到非 2xx 状态时最多读取正文开头 8 KiB。基线在真实回环服务已发出 503 和超过 8 KiB 的正文后仍等待完整正文，触发五秒外部观察限时。现在在保留 HTTP 状态的同时读取有限正文，受到单次时间和总截止时间约束，并在响应事件和录制前形成诊断副本。 [固定 Laravel Rust 流式正文诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/sending.rs#L239-L270)
