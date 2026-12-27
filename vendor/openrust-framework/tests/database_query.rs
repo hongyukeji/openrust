@@ -551,7 +551,11 @@ async fn list_order_and_reset_follow_the_active_dialect() {
     let ranked = priority();
     let sql = ranked.to_sql().unwrap().text().to_owned();
     assert!(sql.contains("is null then 0"), "{sql}");
-    assert!(sql.contains("= ? then 1 else 2 end asc"), "{sql}");
+    let rank_placeholder = if driver == "pgsql" { "$2" } else { "?" };
+    assert!(
+        sql.contains(&format!("= {rank_placeholder} then 1 else 2 end asc")),
+        "{sql}"
+    );
     assert_eq!(ranked.get_bindings().unwrap(), [1.into(), 3.into()]);
     assert_eq!(
         ranked.pluck_values("id").await.unwrap(),

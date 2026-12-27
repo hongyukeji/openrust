@@ -1332,7 +1332,7 @@ async fn provider_boot_is_lazy_and_native_lifecycles_flush_isolated_collectors()
 async fn path_policy_matches_decoded_application_paths_for_all_request_entries() {
     use openrust::contracts::foundation::Application as _;
 
-    let mut app = application();
+    let mut app = application_with(|builder| builder.with_config(isolated_provider_config));
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -1426,7 +1426,7 @@ async fn domain_policy_matches_the_effective_host_before_recording() {
 
     let mut app = application_with(|builder| {
         builder.with_config(|base, env| {
-            let mut config = provider_config(base, env)?;
+            let mut config = isolated_provider_config(base, env)?;
             config.get_mut("app").unwrap()["url"] = json!("http://example.test");
             Ok(config)
         })
