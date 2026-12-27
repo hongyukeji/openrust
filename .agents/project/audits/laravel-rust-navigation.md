@@ -92,13 +92,13 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 
 | 固定上游分组 | 固定上游入口 | 三语对应页面 | 当前状态 |
 | --- | --- | --- | --- |
-| Getting Started | `installation.md` | `getting-started/installation.md` | 对应页待逐项验收 |
+| Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 部分对应 |
 | Getting Started | `configuration.md` | `getting-started/configuration.md` | 对应页待逐项验收 |
 | Getting Started | `structure.md` | `getting-started/structure.md` | 对应页待逐项验收 |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 部分对应，应用和测试导入已实际验收 |
-| Getting Started | `deployment.md` | `getting-started/deployment.md` | 对应页待逐项验收 |
+| Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-c0f3ffe41-linux-default) |
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 对应页待逐项验收 |
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 对应页待逐项验收 |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 对应页待逐项验收 |
@@ -122,7 +122,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `broadcasting.md` | `digging-deeper/broadcasting.md` | 对应页待逐项验收 |
 | Digging Deeper | `cache.md` | `digging-deeper/cache.md` | 对应页待逐项验收 |
 | Digging Deeper | `tasks.md` | `digging-deeper/concurrency.md` | 部分对应 |
-| Digging Deeper | `console.md` | `digging-deeper/artisan.md` | 对应页待逐项验收 |
+| Digging Deeper | `console.md` | `digging-deeper/artisan.md` | 独立 Artisan 已验命令注册、参数、交互、信号和退出状态，Windows 标准 Release 已验可选 Tinker。固定 Rust 章节的其余适用示例继续逐项核对。 [Artisan 教程消费者](artisan-tutorial/README.md) · [Windows Tinker](../plans/tinker-native-repl.md#windows-standard-release-lockfile) |
 | Digging Deeper | `events.md` | `digging-deeper/events.md` | 对应页待逐项验收 |
 | Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 部分对应 |
 | Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 对应页待逐项验收 |
@@ -136,10 +136,10 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
 | Database | `database.md` | `database/getting-started.md` | 对应页待逐项验收 |
 | Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块的相关边界。SQL Server 的实际连接与其余查询入口仍待核对。 [查询开发回归](02-04/README.md#native-sql-preview) |
-| Database | `pagination.md` | `database/pagination.md` | 对应页待逐项验收 |
-| Database | `schema.md` | `database/migrations.md` | 部分对应 |
-| Database | `migrations.md` | `database/migrations.md` | 对应页待逐项验收 |
-| Database | `seeding.md` | `database/seeding.md` | 对应页待逐项验收 |
+| Database | `pagination.md` | `database/pagination.md` | 三库实际 HTTP 与独立 Rust 消费者已验链式普通、简易与游标分页。另有双分页参数、JSON 链接和 Blade 视图验收。 [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
+| Database | `schema.md` | `database/migrations.md` | 部分对应。实际数据库已验表、列、索引、外键和限定名。目标驱动的扩展类型和在线 DDL 按各自证据核对。 [Schema Builder](02-05/README.md#验收) · [表目录](02-05/README.md#表目录范围与限定名) |
+| Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [PostgreSQL 原生迁移建库和快照](laravel-rust-v030-delta.md#postgresql-原生迁移建库和快照) |
+| Database | `seeding.md` | `database/seeding.md` | SQLite 与 MySQL 已执行三语命令示例，核对默认与具名填充、调用顺序、重复与失败路径。编译期登记和声明式写法按各自消费证据复核。 [数据库填充](02-07/README.md#验收) |
 | Database | `redis.md` | `database/redis.md` | 对应页待逐项验收 |
 | Models | `models.md` | `eloquent/getting-started.md` | 对应页待逐项验收 |
 | Models | `model-relationships.md` | `eloquent/relationships.md` | 对应页待逐项验收 |
@@ -160,6 +160,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 对应页待逐项验收 |
 | Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。三语测试入门已核对 `create()` 与 `try_create()` 的共享预检。Windows x64／Rust 1.99.0 的 `refuses_production_and_never_migrates_an_existing_database` 通过。服务替换启动顺序和测试时钟按专项记录复验。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
+
+2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。各记录沿用原有源码、工具链及数据库范围。固定章节的其余适用示例和发布组合继续核对。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 
