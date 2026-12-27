@@ -1291,6 +1291,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化认证。联合 LR-03 实测借用型输入、原生模型装配及持久化钩子。MailFake 载荷转 LR-04。 [阶段证据](audits/todo-2026-12-16.md#记录-950)
 - [x] 类型化校验在标准 `Vec` 部分解码时按提交位置检查成功成员。真实 HTTP 验证 JSON、稀疏表单、去重集合及自定义解码重排。 [有序列表部分解码](audits/00-02/lr-02-validation.md#ordered-list-partial-decoding)
 - [x] 类型化校验在可恢复的部分解码中保留比较条件需要的成功字段默认值。真实 HTTP 验证 JSON、稀疏表单和查询，以及占位与实际提交的区别。 [部分解码的条件默认值](audits/00-02/lr-02-validation.md#recovered-conditional-defaults)
+- [x] 类型化校验在部分解码中按类型化映射键关联恢复成员。真实 HTTP 验证 IPv6 展开写法、等价键冲突以及 JSON、表单和查询条件。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)
 - [ ] 类型化验证。复核 HTTP 方括号解析、嵌套和相邻字段、候选值与严格 JSON 差异、数据库写入、邮箱规则及 builder 命名。 [阶段证据](audits/todo-2026-12-16.md#记录-951)
 - [ ] HTTP 测试应用与异常响应。除下列服务替换和时钟专项外，复核响应契约、客户端组合和实际消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-952)
 

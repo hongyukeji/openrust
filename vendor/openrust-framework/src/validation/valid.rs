@@ -230,7 +230,7 @@ impl Request {
                 )?,
                 None => Vec::new(),
             };
-            data.normalize_aliases::<T>();
+            data.normalize_aliases::<T>(false);
             let errors = decode_errors(self, data, rules, &form, failures).await?;
             if !errors.is_empty() {
                 let error =
@@ -290,7 +290,8 @@ impl Request {
                     &lists,
                 );
                 failures.extend(unknown);
-                data.normalize_aliases::<T>();
+                // 恢复投影使用类型化键，规则路径仍映射到原始提交键。
+                data.normalize_aliases::<T>(partial.is_some());
                 if let Some(partial) = partial {
                     // 解码未完成时，只从动态规则读取应当隐藏的密码路径。
                     if let Ok(rules) = partial

@@ -18,6 +18,7 @@ pub(super) enum Comparison {
 #[derive(Clone, Debug, Default)]
 pub struct InputAliases {
     pub(super) has_decoded_value: bool,
+    pub(super) normalize_typed_keys: bool,
     pub(super) set_items: BTreeMap<String, Value>,
     pub(super) map_collisions: std::collections::BTreeSet<String>,
     renamed: BTreeMap<String, String>,
@@ -206,7 +207,7 @@ impl InputAliases {
                 changes.insert(raw.clone(), canonical);
             }
         }
-        if changes.is_empty() || !self.has_decoded_value {
+        if changes.is_empty() || !self.normalize_typed_keys {
             return;
         }
         // 保留提交顺序，规则使用解码后的键，错误路径仍使用原始拼写。
@@ -304,6 +305,7 @@ impl InputAliases {
     pub(super) fn scoped(&self, relative: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             has_decoded_value: false,
+            normalize_typed_keys: false,
             set_items: self
                 .set_items
                 .iter()

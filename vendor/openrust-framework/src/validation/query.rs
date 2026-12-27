@@ -155,7 +155,7 @@ impl<T: QueryInput + Send> Query<T> {
                         &numbers,
                         &lists,
                     );
-                    data.normalize_aliases::<T>();
+                    data.normalize_aliases::<T>(partial.is_some());
                     if let Some(partial) = partial {
                         partial.overlay_projection(&mut data, &failures);
                     }

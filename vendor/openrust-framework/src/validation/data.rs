@@ -634,17 +634,19 @@ impl Data {
         Ok(Some(decoded))
     }
 
-    pub(super) fn normalize_aliases<T: Validate>(&mut self) {
+    pub(super) fn normalize_aliases<T: Validate>(&mut self, normalize_typed_keys: bool) {
         self.remember_submission();
         if let Some(fields) = Arc::make_mut(&mut self.input).as_object_mut() {
+            self.aliases.normalize_typed_keys = normalize_typed_keys;
             T::normalize_input_aliases(fields, &mut self.aliases);
+            self.aliases.normalize_typed_keys = false;
         }
         self.normalize_input_paths();
     }
 
     pub(super) fn normalize_decoded<T: Validate>(&mut self, decoded: &T) {
         self.aliases.has_decoded_value = true;
-        self.normalize_aliases::<T>();
+        self.normalize_aliases::<T>(true);
         self.aliases.has_decoded_value = false;
         if !self.aliases.set_items.is_empty() {
             let mut paths = JsonProjectionPaths {

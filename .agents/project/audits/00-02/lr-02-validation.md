@@ -678,6 +678,14 @@ Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offli
 
 Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test typed_conditional_rules --test typed_query --test typed_nested_validation --test validation_json_projection --test typed_input_transforms --test validation_password_input`，25 项通过。同一库和六个测试目标的严格 Clippy 通过。真实 HTTP 覆盖 JSON、稀疏表单和查询，保留显式 `null`、Serde 别名与失败路径，确认恢复占位值不会触发比较。日志为 `target/tmp/artisan-db-sqlsrv/validation-recovered-defaults-comparison-baseline.log` 和 `target/tmp/artisan-db-sqlsrv/validation-recovered-defaults-verified.log`。
 
+## 部分解码时的类型化映射键 {#recovered-typed-map-keys}
+
+2026-12-27 从 `03be19652` 接续。固定 Laravel Rust 通过解码后的键定位映射条目，并保留原始提交键用于诊断。真实 HTTP 基线中，IPv6 地址采用展开写法且相邻条目有类型错误时，投影使用规范键，输入仍用提交键，导致 `required_if` 漏报。OpenRust 在成功恢复部分结构后按类型化键对齐 JSON、表单和查询数据，并将错误路径映射回实际提交键。 [固定映射投影](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/decoded.rs#L1515-L1548)
+
+Windows x64、Rust 1.99.0，经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-framework --test typed_conditional_rules --test typed_query --test typed_nested_validation --test validation_json_projection --test validation_password_input`，20 项通过并通过同范围严格 Clippy。真实 HTTP 验证 JSON、表单和查询的条件错误、展开写法的错误键、恢复占位排除及等价键冲突。日志为 `target/tmp/artisan-db-sqlsrv/validation-recovered-typed-map-{baseline,regressions}.log`。
+
+同一源码的 `typed_map_keys` 与 `typed_input_transforms` 共 10 项通过，包含自定义键、时间戳等价键、诊断预算和确认字段转换。两个目标的严格 Clippy、改动格式、三语正文及差异检查通过。补充日志为 `target/tmp/artisan-db-sqlsrv/validation-recovered-typed-map-neighbors.log`。
+
 ## 自定义字段规则读取实际请求
 
 - 对照固定 Rust v0.1.3 `crates/http/src/validation/mod.rs` 的 `Field::request(rule)`。把当前请求的只读借用沿用已有验证上下文传入原生字段规则。独立验证没有请求时，按上游返回规则执行错误，保留规则名称。

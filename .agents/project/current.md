@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 可恢复的部分解码按类型化映射键关联成功成员。真实 HTTP 核对 JSON、表单和查询的条件校验、原始 IPv6 写法及等价键冲突。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)
+
 2026-12-27 原生进程句柄只返回真实系统 PID，替身断言报告应用调用位置。Windows 子进程、旧式替身和异步启动回调均通过回归。 [进程 PID 与断言位置](audits/06-04/lr-04-workflows.md#native-process-fake-contracts)
 
 2026-12-27 原生 HTTP 客户端保留传输构建和附件媒体类型的底层错误。真实回环与 Fake 复验错误缓存、合法上传及模拟命中时延迟构建传输。 [原生 HTTP 构造错误](audits/06-04/README.md#native-http-builder-causes)

@@ -558,6 +558,8 @@ The same type-error message is available through `Request::parse` and typed quer
 
 A typed request, explicit parse, or typed query can report multiple type errors in the same input. Paths include list positions, map keys, nested field names and accepted Serde aliases.
 
+When validation recovers a partially decoded map, it uses the decoded key to match each recovered entry. Error paths keep the submitted spelling, including expanded IPv6 addresses. Equivalent keys submitted together still produce a collision error.
+
 For a declared list, the first decoding failure identifies which elements have already been read successfully. Further diagnostics resume at that position and use the original submitted indices.
 
 JSON decoding can also skip an already-read prefix during diagnostic retries. New errors and recovered values are checked against the complete sequence. If a custom Serde visitor rejects the shortened sequence, subsequent reads use the complete sequence.

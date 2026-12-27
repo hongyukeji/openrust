@@ -119,6 +119,17 @@ struct ReviewBatch {
 
 #[openrust::input]
 #[validate(anyone)]
+struct ReviewMap {
+    lines: std::collections::BTreeMap<std::net::Ipv6Addr, ReviewLine>,
+}
+
+#[openrust::query]
+struct ReviewMapQuery {
+    lines: std::collections::BTreeMap<std::net::Ipv6Addr, ReviewLine>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
 struct ReorderedReviewBatch {
     #[serde(deserialize_with = "reverse_review_lines")]
     lines: Vec<ReviewLine>,
@@ -151,6 +162,14 @@ fn review_routes(router: &mut Router) -> Result<(), openrust::routing::RoutingEr
     router.post("/reviews", |Valid(batch): Valid<ReviewBatch>| async move {
         batch.lines.len().to_string()
     });
+    router.post(
+        "/mapped-reviews",
+        |Valid(batch): Valid<ReviewMap>| async move { batch.lines.len().to_string() },
+    );
+    router.get(
+        "/mapped-reviews",
+        |Query(batch): Query<ReviewMapQuery>| async move { batch.lines.len().to_string() },
+    );
     router.post(
         "/reordered-reviews",
         |Valid(batch): Valid<ReorderedReviewBatch>| async move { batch.lines.len().to_string() },
@@ -334,6 +353,64 @@ async fn decoded_review_lines_keep_their_rules_when_a_neighbor_fails_decoding() 
     let errors = query.json::<Value>().await.unwrap();
     assert!(errors["errors"]["quantity"].is_array(), "{errors}");
     assert!(errors["errors"]["publication"].is_array(), "{errors}");
+
+    let expanded = "2001:0DB8:0:0:0:0:0:1";
+    let invalid = "2001:0DB8:0:0:0:0:0:2";
+    let expected = [
+        format!("lines.{expanded}.rationale"),
+        format!("lines.{invalid}.quantity"),
+    ];
+    let ignored = format!("lines.{invalid}.zero_note");
+    let mapped_json = post(
+        "mapped-reviews",
+        json!({
+            expanded: { "stage": " APPROVED ", "quantity": 1 },
+            invalid: { "stage": "pending", "quantity": "wrong", "zero_note": "kept" }
+        }),
+    );
+    let fields = [
+        (format!("lines[{expanded}][stage]"), " APPROVED "),
+        (format!("lines[{expanded}][quantity]"), "1"),
+        (format!("lines[{invalid}][stage]"), "pending"),
+        (format!("lines[{invalid}][quantity]"), "wrong"),
+        (format!("lines[{invalid}][zero_note]"), "kept"),
+    ];
+    let mapped_form = client
+        .post(format!("{base}/mapped-reviews"))
+        .header("accept", "application/json")
+        .form(&fields)
+        .send();
+    let mapped_query = client
+        .get(format!("{base}/mapped-reviews"))
+        .header("accept", "application/json")
+        .query(&fields)
+        .send();
+    for (response, status) in [
+        (mapped_json.await.unwrap(), 422),
+        (mapped_form.await.unwrap(), 422),
+        (mapped_query.await.unwrap(), 400),
+    ] {
+        assert_eq!(response.status(), status);
+        let errors = response.json::<Value>().await.unwrap();
+        for key in &expected {
+            assert!(errors["errors"][key].is_array(), "{errors}");
+        }
+        assert!(errors["errors"].get(&ignored).is_none(), "{errors}");
+        assert_eq!(errors["errors"].as_object().unwrap().len(), 2, "{errors}");
+    }
+
+    let collision = post(
+        "mapped-reviews",
+        json!({
+            expanded: { "stage": "pending", "quantity": 1 },
+            "2001:db8::1": { "stage": "pending", "quantity": 2 }
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(collision.status(), 422);
+    let errors = collision.json::<Value>().await.unwrap();
+    assert!(errors["errors"]["lines"].is_array(), "{errors}");
     server.abort();
 }
 
