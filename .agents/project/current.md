@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 数据库 TLS 与快照入口通过全部五项框架用例。原生 MySQL 和 PostgreSQL 客户端实测身份拒绝、双向 TLS、Artisan 建库和快照恢复。 [两库验收](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls)
+
 2026-12-27 冻结候选 `5af36abe7` 的 Windows、Linux 轻量制品与两份文档归档已通过本机收件演练。匹配的许可包、四份不同 MPL 源码、75 个 Debian 源版本及 241 个文件均重新核对。 [许可与收件记录](audits/rel-v01-distribution.md#rel-v01-5af36abe7-download)
 
 2026-12-27 冻结候选 `5af36abe7` 的 Linux x86_64 轻量 Release 镜像通过 SQLite 独立容器、PostgreSQL 与 MySQL Compose。代理关停和恢复已验，PostgreSQL 的在途任务在 SIGTERM 后完成。 [镜像与部署证据](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default)

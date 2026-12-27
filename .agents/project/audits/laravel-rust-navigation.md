@@ -134,7 +134,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 对应页待逐项验收 |
 | Digging Deeper | `websockets.md` | `packages/reverb.md` | 部分对应 |
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
-| Database | `database.md` | `database/getting-started.md` | 对应页待逐项验收 |
+| Database | `database.md` | `database/getting-started.md` | Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。其他公开配置及生产拓扑继续按数据库账本核对。 [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) |
 | Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块的相关边界。SQL Server 的实际连接与其余查询入口仍待核对。 [查询开发回归](02-04/README.md#native-sql-preview) |
 | Database | `pagination.md` | `database/pagination.md` | 三库实际 HTTP 与独立 Rust 消费者已验链式普通、简易与游标分页。另有双分页参数、JSON 链接和 Blade 视图验收。 [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
 | Database | `schema.md` | `database/migrations.md` | 部分对应。实际数据库已验表、列、索引、外键和限定名。目标驱动的扩展类型和在线 DDL 按各自证据核对。 [Schema Builder](02-05/README.md#验收) · [表目录](02-05/README.md#表目录范围与限定名) |
