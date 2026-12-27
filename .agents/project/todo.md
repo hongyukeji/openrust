@@ -1651,7 +1651,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：验证 Reverb transport、channels、缓存重放和 Redis 双节点转发中客户端 JSON 类型与 REST 字符串。
 - [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [x] LR-05：候选停服后按序收到两批共 20 条消息和关闭帧。实际测试发现并通过 `cancelled_writer_releases_active_count` 与 `slow_writer_yields_its_turn`。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
-- [ ] LR-05：继续实测多连接并发顺序和慢接收连接超时。保留已有的停服排空验证。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
+- [x] LR-05：候选 Linux 镜像的两个并发 WebSocket 消费者均按序收到两批共 20 条签名发布消息。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
+- [ ] LR-05：继续实测慢接收连接的写入超时。单连接关停排空和内部写入调度已通过。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [ ] LR-05：运行 debug_log_skips_formatting_when_unavailable，验证慢终端下 WebSocket、REST 投递与用户频道脱敏。
 - [ ] LR-05：独立及托管模式补验启动配置错误。`invalid_apps_report_the_problem_without_credentials` 已核对构建入口的配置诊断及脱敏。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [ ] LR-05：验证 Linux 和 macOS 独立 Reverb 进程文件上限、托管模式及无效主机名提前失败。

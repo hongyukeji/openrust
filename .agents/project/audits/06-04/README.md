@@ -197,7 +197,7 @@ SQLite 内存队列通过 `TestApp::artisan` 运行 `queue:work --once --tries=2
 
 候选 `16b3311bd` 的完整 Linux x86_64 镜像以实际 `artisan reverb:start` 加载独立证书和密钥，以嵌入模式加载合并 PEM。两条启动路径在回环完成签名 HTTPS 发布与真实 WSS 订阅。并发的一个未完成握手约 10 秒关闭，正常 HTTPS 和 WSS 在等待期间仍能工作。两进程收到 SIGTERM 后退出 0。证书不存在和密钥不匹配分别在启动阶段退出 1。未配置证书时，独立入口继续接受普通 HTTP 并拒绝未签名请求。完整镜像的包发现及 `reverb-config` 发布通过，轻量预设的 Artisan 命令表未登记 Reverb。
 
-同一完整镜像的实际独立进程在回环 WebSocket 上验证文本和二进制消息共用限流窗口，超限先返回 4301 再关闭。控制帧往返后，两次 Pong 均刷新心跳，后续静默由服务器发出 4201 并关闭。重发握手得到相同的连接标识。两个实际客户端进入同一在线频道，静默成员超时关闭后，另一个连接收到成员移除事件并继续在线。探针关停退出 0。证据为候选目录的 `reverb-direct-candidate.log` 与 `reverb-presence-heartbeat-candidate.log`。真实跨节点拓扑、慢接收连接和正式证书按相应验收项跟踪。 [候选 Linux 制品](../08-04/docker.md#rel-v01-16b3311bd-linux) · [独立代理与浏览器](../08-02/README.md#rel-v01-16b3311bd-reverb-windows)
+同一完整镜像的实际独立进程在回环 WebSocket 上验证文本和二进制消息共用限流窗口，超限先返回 4301 再关闭。控制帧往返后，两次 Pong 均刷新心跳，后续静默由服务器发出 4201 并关闭。重发握手得到相同的连接标识。两个实际客户端进入同一在线频道，静默成员超时关闭后，另一个连接收到成员移除事件并继续在线。两个并发订阅端均按序收到两批签名 HTTP 发布的 20 条消息。探针关停退出 0。证据为候选目录的 `reverb-direct-candidate.log`、`reverb-presence-heartbeat-candidate.log` 和 `reverb-multiple-sockets-candidate.log`。真实跨节点拓扑、慢接收连接和正式证书按相应验收项跟踪。 [候选 Linux 制品](../08-04/docker.md#rel-v01-16b3311bd-linux) · [独立代理与浏览器](../08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 
 ## LR-04 广播队列任务（待验）
 
