@@ -392,6 +392,12 @@ Subscribe a managed endpoint to an exact event name and schema version using `De
 
 Publications accept up to 32 matching endpoints and a 1 MiB envelope. A repeat with the same scoped key and input returns the original receipt, including an empty delivery set. A changed input for the same key returns a conflict. Each delivery and replay uses the original shared body and message ID. The scheduler can recover publication delivery after commit.
 
+### Copy a publication {#copy-publication}
+
+Run the package migrations before using `DeliveryStore::copy_publication`. Supply a new scoped operation key, a `PublicationCopy` with the source message ID, an actor derived from the authenticated application identity, and a reason. Pass an application `PublicationCopyPolicy` that explicitly authorizes a new publication in that scope and a `TargetPolicy` for its recipients. The policy receives the event type and version without the message body. Use the same operation key and inputs when retrying the request.
+
+The new message preserves the original body bytes and receives its own message ID and delivery budget. It uses the subscriptions present when the copy is committed. A pruned source body prevents a new copy. While the source receipt and the copy's idempotency key remain available, an authorized retry can still return a previously created receipt. Authorize audit access separately and call `inspect_publication_copy` to read the original ID, actor and reason.
+
 ## Custom signers and retry timing {#customization}
 
 Implement `Signer` in an external crate. `SigningContext` supplies immutable body bytes, URL, runtime credential, stable message ID and per-attempt timestamp; this context is the Rust adaptation of the upstream signature arguments. Its secret is borrowed, and the context is not serializable or Debug-printable. The `headers` method lets protocols provide their additional authenticated headers. Do not add secrets to request metadata, logs or ordinary queue payloads.

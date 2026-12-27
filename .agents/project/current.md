@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Webhook 出站支持经应用授权复制消息，使用新的消息 ID 和当前订阅。三库实测并发幂等、范围隔离、审计、原文保留及 Artisan／Worker。 [复制为新消息](audits/webhooks/outbound-replay.md#copy-publication)
+
 2026-12-27 Webhook 接收补派对重放授权、队列探测和入列确认采用共享等待预算。三库和 Redis 实测第三条意图留给下一轮，已入列任务仍由 Worker 处理。 [接收补派等待预算](audits/webhooks/dispatch-recovery.md#dispatch-recovery-batch-budget)
 
 2026-12-27 应用启动在 `booted` 后校验默认密码哈希驱动。HTTP 验证自定义驱动首次使用时初始化，真实 Artisan 拒绝未知驱动并保留配置缓存状态。 [哈希驱动启动](audits/00-02/lr-01-macos-skeleton.md#hashing-default-driver-startup)

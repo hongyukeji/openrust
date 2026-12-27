@@ -26,6 +26,10 @@ pub enum Error {
     EndpointConflict,
     #[error("Webhook 订阅端点数量超过单次发布上限")]
     FanoutLimit,
+    #[error("Webhook 消息复制未获授权")]
+    PublicationCopyDenied,
+    #[error("Webhook 原消息或正文已不可用")]
+    PublicationCopyUnavailable,
     #[error("Webhook 端点已暂停")]
     EndpointPaused,
     #[error("Webhook 端点已撤销或配置版本已变更")]

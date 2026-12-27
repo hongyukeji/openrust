@@ -57,7 +57,10 @@ pub use limits::{
     register_delivery_limits,
 };
 pub use message_retention::PublicationPruneReport;
-pub use publication::{EventType, PublishOptions, PublishedMessage};
+pub use publication::{
+    EventType, PublicationCopy, PublicationCopyAudit, PublicationCopyPolicy,
+    PublicationCopyRequest, PublishOptions, PublishedMessage,
+};
 pub use recovery::{RecoveryBacklog, RecoveryReport};
 pub use replay::{
     ReplayDelivery, ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest, register_replay_policy,

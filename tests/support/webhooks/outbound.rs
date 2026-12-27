@@ -30,7 +30,9 @@ use openrust_webhook_server::{
     register_backoff_strategy, register_call_webhook_job, register_delivery_policy,
     register_replay_policy,
 };
-use openrust_webhook_server::{EventType, PublishOptions};
+use openrust_webhook_server::{
+    EventType, PublicationCopy, PublicationCopyPolicy, PublicationCopyRequest, PublishOptions,
+};
 use openrust_webhook_server::{ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest};
 use serde_json::json;
 
@@ -504,6 +506,9 @@ pub(super) fn submit(
         if mode.starts_with("publish") {
             return publish(&key, &mode, &data, &policy).await;
         }
+        if mode.starts_with("copy-") {
+            return copy_publication(&key, &mode, &data, &policy).await;
+        }
         let builder = if mode == "proxy-map-config" {
             WebhookCall::from_configuration(&json!({
                 "proxy": {"http":"unused-egress","https":"fixture-egress","no":[".another.invalid"]}
@@ -721,6 +726,93 @@ async fn publish(
         Ok(receipt) => Response::json(StatusCode::ACCEPTED, receipt),
         Err(Error::IdempotencyConflict) => Response::json(StatusCode::CONFLICT, json!({})),
         Err(Error::FanoutLimit | Error::TargetDenied | Error::InvalidPayload) => {
+            Response::json(StatusCode::UNPROCESSABLE_ENTITY, json!({}))
+        }
+        Err(error) => Err(super::internal(error)),
+    }
+}
+
+struct FixturePublicationCopyPolicy;
+
+impl PublicationCopyPolicy for FixturePublicationCopyPolicy {
+    fn authorize<'a>(
+        &'a self,
+        request: PublicationCopyRequest<'a>,
+    ) -> HttpFuture<'a, Result<bool>> {
+        Box::pin(async move {
+            Ok(request.scope == SCOPE
+                && request.source.actor == "fixture-operator"
+                && request.event_type == "invoice.paid"
+                && request.schema_version == 1)
+        })
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct CopyInput {
+    source: String,
+    reason: String,
+}
+
+async fn copy_publication(
+    key: &str,
+    mode: &str,
+    data: &[u8],
+    policy: &TargetPolicy,
+) -> std::result::Result<Response, HttpError> {
+    let manager = super::Databases::get_facade_root().map_err(super::internal)?;
+    let connection = manager.connection(None).map_err(super::internal)?;
+    let scope = if mode.ends_with("-other-scope") {
+        "wrong-scope"
+    } else {
+        SCOPE
+    };
+    let store = DeliveryStore::new(connection, scope).map_err(super::internal)?;
+    if matches!(mode, "copy-audit" | "copy-audit-other-scope") {
+        return Response::json(
+            StatusCode::OK,
+            store
+                .inspect_publication_copy(key)
+                .await
+                .map_err(super::internal)?,
+        );
+    }
+    if !matches!(
+        mode,
+        "copy-send" | "copy-denied" | "copy-send-other-scope" | "copy-new-options"
+    ) {
+        return Err(HttpError::NotFound);
+    }
+    let input: CopyInput = serde_json::from_slice(data).map_err(super::internal)?;
+    let actor = if mode == "copy-denied" {
+        "fixture-read-only"
+    } else {
+        "fixture-operator"
+    };
+    let options = PublishOptions {
+        lifetime_seconds: if mode == "copy-new-options" { 60 } else { 120 },
+        connection: Some("database".into()),
+        queue: Some("webhook-outgoing".into()),
+    };
+    match store
+        .copy_publication(
+            key,
+            PublicationCopy {
+                source_message_id: &input.source,
+                actor,
+                reason: &input.reason,
+            },
+            &options,
+            &FixturePublicationCopyPolicy,
+            policy,
+        )
+        .await
+    {
+        Ok(receipt) => Response::json(StatusCode::ACCEPTED, receipt),
+        Err(Error::PublicationCopyDenied) => Response::json(StatusCode::FORBIDDEN, json!({})),
+        Err(Error::PublicationCopyUnavailable) => Response::json(StatusCode::NOT_FOUND, json!({})),
+        Err(Error::IdempotencyConflict) => Response::json(StatusCode::CONFLICT, json!({})),
+        Err(Error::FanoutLimit | Error::TargetDenied | Error::InvalidConfig(_)) => {
             Response::json(StatusCode::UNPROCESSABLE_ENTITY, json!({}))
         }
         Err(error) => Err(super::internal(error)),

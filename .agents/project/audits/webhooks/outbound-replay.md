@@ -1,5 +1,11 @@
 # Webhook 出站人工重放
 
+## 通过应用授权复制为新消息 {#copy-publication}
+
+2026-12-27 从 `ed21038d4` 接续 WD-06／WH-V23。固定 Spatie Server 在自动重试中沿用消息 ID，Svix 文档将人工重试独立处理。OpenRust 另提供 `DeliveryStore::copy_publication`，授权策略取得可信范围、操作者、原因和事件类型／版本。调用通过后，以同一范围发布的幂等键约束登记新消息，并在现有扇出事务中记录原消息、操作者和原因。Worker 使用同样的目标许可与正常发布预算。复制保留原正文的字节且使用自己的消息 ID，按新发布当次的订阅发送。普通发布收据与诊断形状沿用原契约，应用经独立授权用 `inspect_publication_copy` 读取复制审计。[固定 Spatie Server](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/README.md#delivery-ids) · [Svix 重试参考](https://docs.svix.com/retries#manual-retries)
+
+Windows x64、Rust 1.99.0，经构建守卫运行 `webhook_protocol` 的三个 `send::fanout::copy_publication_*`。SQLite、MySQL 8.4.13、PostgreSQL 18.7 实测两路并发登记得到同一收据，普通发布键、不同来源、原因和预算冲突均无写入。实际 HTTP 验证只读身份和跨范围拒绝，Artisan 恢复和 Worker 按更新后的订阅发送并留存原投递历史。还验证了三库升级前发布、迁移重跑、已有审计的回滚保护、正文清理后拒绝再次复制及独立副本仍能发送。SQLite 既有扇出和人工重放回归通过，验收目标和启用两个 Webhook 特性、Redis、S3 的实际应用夹具通过严格 Clippy。修改文件格式、三语正文和品牌检查通过。现场日志在 `target/tmp/artisan-db-sqlsrv/webhook-copy-publication-final.log`。
+
 ## 具名端点凭据轮换 {#managed-endpoint-credential-rotation}
 
 2026-12-26 从 `7d649b2e2` 接续 WD-03／WD-06。此前应用策略批准了新凭据后，具名端点仍校验原投递的绑定修订，导致同一端点完成轮换后无法重放。新代次只采用同一范围、同一端点、同一签名目的地的较新启用修订，并核对当前凭据与批准的替换引用一致。登记事务锁定并重验当前许可，Worker 继续按新快照核对。原投递及尝试保留原记录。[Webhook 方案](../../plans/webhooks.md)
@@ -20,4 +26,4 @@ Windows x64 使用同一 SQLite 拓扑验收制品，启用 `FIXTURE_SEND_REPLAY
 
 Rust 1.94.0 隔离源码叠加 `eef630f3d` 的 Webhook 实现及本批文件。使用 SQLite、PostgreSQL 18.7、MySQL 8.4.13 的隔离数据库、实际 HTTP、Artisan、恢复扫描和独立 Worker。覆盖跨范围、无策略、操作者与申请限流拒绝、并发代次、活动冲突、保持原历史、实际 HMAC 凭据轮换、发送前撤销和批准的凭据引用变更、独立尝试与截止时间、成功项高权限、正文失效以及迁移保护。出站定时恢复和具名 Job 回归通过，SQLite 接收回归包含 136 个真实 HTTP 请求和 83 次独立 Worker。八个包测试、三语六组编译示例、全仓格式与双特性 workspace/all-targets 严格 Clippy 通过。记录在 `target/tmp/webhooks-outbound-replay/`。
 
-本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)已在后续批次接入。取消后恢复、批量重放、复制为新消息、保留期清理及多主机部署验收仍开放。WH-04／WH-05 仍在推进。
+本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)、[重放审计保留期](replay-retention.md)与[复制为新消息](#copy-publication)已在后续批次接入。取消后恢复、批量重放及多主机部署验收仍开放。WH-04／WH-05 仍在推进。

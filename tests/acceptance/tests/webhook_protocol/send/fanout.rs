@@ -3,6 +3,7 @@ const MAIN: &str = "/receiver";
 const BACKUP: &str = "/receiver?endpoint=backup";
 const TOPIC: &str = "invoice.paid";
 const CONCURRENT: &str = "invoice.concurrent";
+const COPY_MIGRATION: &str = "--path=vendor/openrust-webhook-server/database/migrations/2026_12_27_000001_add_webhook_publication_copy_audit.rs";
 fn ids(receipt: &Value) -> Vec<&str> {
     array(&receipt["delivery_ids"]).iter().map(text).collect()
 }
@@ -45,6 +46,141 @@ impl Site {
         assert_eq!(snapshot["body"], "");
         assert_eq!(snapshot["message_ref"]["id"], receipt["message_id"]);
     }
+
+    fn copy_request(
+        &self,
+        key: &str,
+        source: &str,
+        reason: &str,
+        mode: &str,
+        status: u16,
+    ) -> Value {
+        let body = serde_json::to_vec(&json!({"source":source,"reason":reason})).unwrap();
+        json(&self.post(self.app.addr, key, mode, &body, status, true))
+    }
+
+    fn copy_publication(&self) {
+        self.cli(&["migrate:rollback", COPY_MIGRATION, "--force"]);
+        let payload = json!({"status":"example","details":["原文",123]});
+        let empty = self.publish("source-without-target", payload.clone(), "publish", 202);
+        let empty_id = text(&empty["message_id"]);
+        assert!(ids(&empty).is_empty());
+        self.cli(&["migrate", COPY_MIGRATION, "--force"]);
+        self.subscribe("primary");
+        let original = self.publish("source-publication", payload.clone(), "publish", 202);
+        let original_id = text(&original["message_id"]);
+        let original_delivery = single(&original);
+        self.expect_send(original_delivery, "succeeded");
+        self.verify(&original, &[MAIN], &payload, 1, TOPIC);
+        self.admin(&["unsubscribe", "primary"]);
+        self.admin(&["create", "backup", "--backup", "--rotated"]);
+        self.admin(&["subscribe", "backup"]);
+        for action in ["create", "subscribe"] {
+            self.admin(&[action, "other", "--scope=wrong-scope"]);
+        }
+
+        let reason = "重新通知已更新的订阅";
+        let copy = |key, source, mode, status| self.copy_request(key, source, reason, mode, status);
+        let counts = || {
+            [
+                "webhook_messages",
+                "webhook_deliveries",
+                "webhook_idempotency_keys",
+            ]
+            .map(|table| self.sql(&format!("SELECT COUNT(*) FROM {table}")))
+        };
+        let before = counts();
+        copy("copy-publication", original_id, "copy-denied", 403);
+        copy(
+            "copy-publication",
+            original_id,
+            "copy-send-other-scope",
+            404,
+        );
+        copy("source-publication", original_id, "copy-send", 409);
+        self.copy_request("copy-publication", original_id, "", "copy-send", 422);
+        assert_eq!(counts(), before);
+
+        let copies = parallel(2, |_| {
+            copy("copy-publication", original_id, "copy-send", 202)
+        });
+        assert_eq!(copies[0], copies[1]);
+        let receipt = &copies[0];
+        let new_id = text(&receipt["message_id"]);
+        assert!(valid(new_id));
+        assert_ne!(new_id, original_id);
+        let delivery = single(receipt);
+        assert!(valid(delivery));
+        assert_ne!(delivery, original_delivery);
+        self.shared(delivery, receipt);
+        assert_eq!(
+            self.sql(&format!(
+                "SELECT body,body_digest FROM webhook_messages WHERE id='{original_id}'"
+            )),
+            self.sql(&format!(
+                "SELECT body,body_digest FROM webhook_messages WHERE id='{new_id}'"
+            ))
+        );
+        let audit =
+            json!({"source_message_id":original_id,"actor":"fixture-operator","reason":reason});
+        assert_eq!(copy(new_id, original_id, "copy-audit", 200), audit);
+        assert_eq!(
+            copy(new_id, original_id, "copy-audit-other-scope", 200),
+            Value::Null
+        );
+        assert_eq!(
+            copy(original_id, original_id, "copy-audit", 200),
+            Value::Null
+        );
+        copy("copy-publication", original_id, "copy-denied", 403);
+        copy("copy-publication", empty_id, "copy-send", 409);
+        copy("copy-publication", original_id, "copy-new-options", 409);
+        self.copy_request(
+            "copy-publication",
+            original_id,
+            "另一原因",
+            "copy-send",
+            409,
+        );
+        self.publish("copy-publication", payload.clone(), "publish", 409);
+        assert_eq!(counts(), ["3", "2", "3"]);
+
+        assert_eq!(self.state(delivery), "pending\t0");
+        self.cli(&["webhook-server:recover", "--scope", SCOPE]);
+        self.work();
+        assert_eq!(self.state(delivery), "succeeded\t1");
+        assert_eq!(self.state(original_delivery), "succeeded\t1");
+        self.verify(receipt, &[BACKUP], &payload, 1, TOPIC);
+        self.verify(&original, &[MAIN], &payload, 1, TOPIC);
+
+        let from_empty = copy("copy-empty-source", empty_id, "copy-send", 202);
+        self.write(&format!(
+            "UPDATE webhook_messages SET created_at=1 WHERE id='{empty_id}'"
+        ));
+        let pruned = self.app.json(&[
+            "webhook-server:prune",
+            "--scope",
+            SCOPE,
+            "--messages",
+            "--days=1",
+        ]);
+        assert_eq!(pruned["pruned"], 1);
+        let before = counts();
+        copy("copy-pruned", empty_id, "copy-send", 404);
+        assert_eq!(
+            copy("copy-empty-source", empty_id, "copy-send", 202),
+            from_empty
+        );
+        assert_eq!(counts(), before);
+        self.expect_send(single(&from_empty), "succeeded");
+        self.verify(&from_empty, &[BACKUP], &payload, 1, TOPIC);
+        assert!(
+            self.fail(&["migrate:rollback", COPY_MIGRATION, "--force"])
+                .contains("Webhook 消息复制审计仍存在")
+        );
+        assert_eq!(copy(new_id, original_id, "copy-audit", 200), audit);
+    }
+
     pub(super) fn fanout(&self) {
         self.admin(&["create", "primary"]);
         self.admin(&["create", "backup", "--backup", "--rotated"]);
@@ -224,4 +360,38 @@ impl Site {
         self.verify(&held, &[MAIN, BACKUP], paid, 1, CONCURRENT);
         self.verify(&second, &[BACKUP], paid, 1, CONCURRENT);
     }
+}
+
+#[test]
+fn copy_publication_sqlite() {
+    Site::scenario(
+        "sqlite",
+        "FIXTURE_SEND_FANOUT",
+        false,
+        Site::copy_publication,
+    );
+}
+
+#[test]
+fn copy_publication_mysql() {
+    db::isolated("send::fanout::copy_publication_mysql", "mysql", || {
+        Site::scenario(
+            "mysql",
+            "FIXTURE_SEND_FANOUT",
+            false,
+            Site::copy_publication,
+        );
+    });
+}
+
+#[test]
+fn copy_publication_postgres() {
+    db::isolated("send::fanout::copy_publication_postgres", "postgres", || {
+        Site::scenario(
+            "pgsql",
+            "FIXTURE_SEND_FANOUT",
+            false,
+            Site::copy_publication,
+        );
+    });
 }
