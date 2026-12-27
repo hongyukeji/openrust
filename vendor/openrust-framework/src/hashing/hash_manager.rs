@@ -64,7 +64,15 @@ impl HashManager {
         })
     }
 
-    pub(crate) fn validate_rounds(&self) -> Result<(), String> {
+    pub(crate) fn validate_configuration(&self) -> Result<(), String> {
+        let driver = self
+            .get_default_driver()
+            .map_err(|_| "配置 `hashing.driver` 必须是驱动名字符串")?;
+        if !matches!(driver.as_str(), "bcrypt" | "argon" | "argon2id")
+            && !self.driver_state().factories.contains_key(&driver)
+        {
+            return Err("配置 `hashing.driver` 指定的密码哈希驱动未注册".into());
+        }
         let bcrypt = read::<super::BcryptConfig>(self.config.as_ref(), "hashing.bcrypt")
             .map_err(|error| error.to_string())?
             .unwrap_or_default();

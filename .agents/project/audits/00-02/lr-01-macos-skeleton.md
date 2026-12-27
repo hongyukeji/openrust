@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 默认密码哈希驱动的启动校验 {#hashing-default-driver-startup}
+
+2026-12-27 从 `d3e03997c` 接续。固定 Laravel Rust 的密码哈希配置使用 bcrypt。OpenRust 同时公开具名内置与自定义驱动，旧版应用以未注册的默认名称仍能通过 HTTP 启动。现在应用在 `booted` 后确认 `hashing.driver` 是内置或已登记的名称，并沿用 bcrypt 轮数校验。自定义工厂在驱动首次使用时执行。旧版复现日志为 `target/tmp/artisan-db-sqlsrv/hashing-startup-driver-baseline.log`。 [固定哈希配置文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/hashing.md#configuration)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust -p openrust-framework --features pail --test hashing --test config_cache`。哈希 11 项与配置缓存 7 项通过。HTTP 和 `route:list` 拒绝未知名称与布尔值，实际路由验证在 `booted` 登记的驱动、首次使用及真实哈希生成与校验。骨架制品的 `config:cache` 核对无效的 `HASH_DRIVER` 退出 1 且无缓存文件，移除无效配置后生成缓存。应用与框架库、两个测试目标严格 Clippy、范围格式、三语正文、全仓品牌与差异检查通过。结果见 `target/tmp/artisan-db-sqlsrv/hashing-startup-driver-final.log` 和 `target/tmp/todo-development-docs/hashing-startup-driver-docs.log`。
+
 ## 会话配置段的输入形状 {#session-config-object}
 
 2026-12-27 从 `98b64ea9e` 接续。固定 Laravel Rust 将会话定义为具名配置段。OpenRust 的会话管理器原先把空数组读成配置默认值，HTTP 内核实际完成启动。现在已提供的配置须使用对象，缺省值和原有显式 `null` 可继续使用。实际 HTTP 内核和 `route:list` 都拒绝空数组及位置参数数组，并保留会话启动错误分类。 [固定会话配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/session.rs#L10-L26)

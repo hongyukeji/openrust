@@ -2008,12 +2008,6 @@ impl Application {
                 .map_err(|error| BootstrapError::Session(error.to_string()))?
                 .validate_driver()
                 .map_err(BootstrapError::Session)?;
-            self.shared
-                .container
-                .make::<crate::hashing::HashManager>()
-                .map_err(|error| BootstrapError::Hashing(error.to_string()))?
-                .validate_rounds()
-                .map_err(BootstrapError::Hashing)?;
             crate::testing::RefreshDatabase::prepare(self)
                 .await
                 .map_err(|source| BootstrapError::ProviderBootFailed {
@@ -2073,6 +2067,12 @@ impl Application {
         self.run_lifecycle(3).await?;
         // booted 可注册驱动并改写配置。以下校验读取最终设置。
         if !self.shared.console_only {
+            self.shared
+                .container
+                .make::<crate::hashing::HashManager>()
+                .map_err(|error| BootstrapError::Hashing(error.to_string()))?
+                .validate_configuration()
+                .map_err(BootstrapError::Hashing)?;
             self.shared
                 .container
                 .make::<crate::cache::CacheManager>()?

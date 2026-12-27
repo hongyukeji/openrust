@@ -12,7 +12,7 @@ Select `bcrypt`, `argon`, or `argon2id` with `HASH_DRIVER`. The default is bcryp
 
 ### Custom Drivers {#custom-hash-drivers}
 
-Register an application-specific driver with `Hash::extend` or `HashManager::extend` during provider boot. Select its name with `HASH_DRIVER`, or pass it explicitly to `driver`. The factory receives the manager and returns an `Arc<dyn Hasher>`. It can access application bindings through `get_container()`.
+Register an application-specific driver with `Hash::extend` or `HashManager::extend` during provider boot or in a `booted` callback. The application validates the configured default when startup completes. The factory initializes on first use. Select its name with `HASH_DRIVER`, or pass it explicitly to `driver`. The factory receives the manager and returns an `Arc<dyn Hasher>`. It can access application bindings through `get_container()`.
 
 ```rust
 use std::sync::Arc;

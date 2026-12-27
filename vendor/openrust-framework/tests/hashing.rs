@@ -11,6 +11,77 @@ use openrust::{
 use serde_json::json;
 
 #[tokio::test]
+async fn startup_rejects_an_unknown_or_malformed_default_hash_driver() {
+    use openrust::{
+        contracts::foundation::Application as _, foundation::BootstrapError, testing::TestApp,
+    };
+
+    for value in [json!("missing-driver"), json!(false)] {
+        let application = || {
+            let value = value.clone();
+            TestApp::create(move |builder| {
+                builder.booted_sync(move |app| {
+                    app.config()?.set("hashing.driver", value)?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let Err(error) = application().get("/up").await else {
+            panic!("HTTP 应用应拒绝无效的默认密码哈希驱动");
+        };
+        assert!(
+            matches!(error.downcast_ref::<BootstrapError>(), Some(BootstrapError::Hashing(message)) if message.contains("hashing.driver")),
+            "{error}"
+        );
+        let artisan = application().artisan(["route:list"]).await;
+        artisan.assert_exit_code(1);
+        assert!(artisan.stderr.contains("hashing.driver"), "{artisan:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_hash_driver_registered_during_booted_is_initialized_on_first_use() {
+    use openrust::{
+        contracts::foundation::Application as _, foundation::configuration::Routing, hashing::Hash,
+        support::facades::Route, testing::TestApp,
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let factory_calls = calls.clone();
+    let mut app = TestApp::create(move |builder| {
+        builder
+            .booted_sync(move |app| {
+                app.config()?.set("hashing.driver", json!("registered"))?;
+                Hash::extend("registered", move |manager| {
+                    factory_calls.fetch_add(1, Ordering::SeqCst);
+                    manager.driver(Some("argon2id"))
+                })?;
+                Ok(())
+            })
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/hash-driver", || async {
+                    let options = HashOptions::new();
+                    let stored = Hash::make(b"fixture-password", &options).await?;
+                    assert!(Hash::check(b"fixture-password", &stored, &options).await?);
+                    Ok::<_, openrust::Error>(Hash::info(&stored)?.algo_name)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    app.get("/hash-driver")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("argon2id");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn supported_drivers_hash_verify_inspect_and_rehash() {
     let config = ArgonConfig {
         memory: 1024,

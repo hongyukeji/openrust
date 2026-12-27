@@ -37,6 +37,7 @@ impl AppRoot {
             .env_remove("SESSION_TABLE")
             .env_remove("BROADCAST_QUEUE_CONNECTION")
             .env_remove("MAIL_MAILER")
+            .env_remove("HASH_DRIVER")
             .env_remove("BCRYPT_ROUNDS")
             .env_remove(CLOUD_ENV);
         if let Some(path) = override_path {
@@ -81,6 +82,7 @@ fn failed_driver_boot_reports_the_section_and_never_publishes_a_cache() {
             "广播",
         ),
         ("MAIL_MAILER", "missing-mailer", "邮件"),
+        ("HASH_DRIVER", "missing-driver", "密码哈希"),
         ("BCRYPT_ROUNDS", "2", "密码哈希"),
     ] {
         fs::write(root.0.join(".env"), format!("{key}={value}\n")).unwrap();

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 应用启动在 `booted` 后校验默认密码哈希驱动。HTTP 验证自定义驱动首次使用时初始化，真实 Artisan 拒绝未知驱动并保留配置缓存状态。 [哈希驱动启动](audits/00-02/lr-01-macos-skeleton.md#hashing-default-driver-startup)
+
 2026-12-27 Rust 验收夹具的父子进程采用中性标识。全仓品牌检查、三语正文及受影响的 10 个测试目标严格 Clippy 通过。 [夹具命名复核](audits/brand-review-2026-12-16.md#rust-fixture-branding)
 
 2026-12-27 会话管理器拒绝将数组解释为配置对象。HTTP 内核和 Artisan 验证启动拒绝，SQLite、MySQL 与 PostgreSQL 回归正常会话。 [会话配置形状](audits/00-02/lr-01-macos-skeleton.md#session-config-object)

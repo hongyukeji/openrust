@@ -12,7 +12,7 @@
 
 ### 自訂驅動 {#custom-hash-drivers}
 
-在服務提供者啟動時用 `Hash::extend` 或 `HashManager::extend` 註冊應用自己的驅動。透過 `HASH_DRIVER` 選為預設驅動，也可以把名稱傳給 `driver`。工廠收到管理器並傳回 `Arc<dyn Hasher>`，可透過 `get_container()` 讀取應用綁定。
+在服務提供者啟動時或 `booted` 回呼中用 `Hash::extend` 或 `HashManager::extend` 註冊應用自己的驅動。應用程式在啟動完成時驗證預設驅動名稱，首次使用時呼叫工廠。透過 `HASH_DRIVER` 選為預設驅動，也可以把名稱傳給 `driver`。工廠收到管理器並傳回 `Arc<dyn Hasher>`，可透過 `get_container()` 讀取應用綁定。
 
 ```rust
 use std::sync::Arc;

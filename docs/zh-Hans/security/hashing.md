@@ -12,7 +12,7 @@
 
 ### 自定义驱动 {#custom-hash-drivers}
 
-在服务提供者启动时用 `Hash::extend` 或 `HashManager::extend` 注册应用自己的驱动。通过 `HASH_DRIVER` 选为默认驱动，也可以把名称传给 `driver`。工厂收到管理器并返回 `Arc<dyn Hasher>`，可通过 `get_container()` 读取应用绑定。
+在服务提供者启动时或 `booted` 回调中用 `Hash::extend` 或 `HashManager::extend` 注册应用自己的驱动。应用在启动完成时校验默认驱动名，首次使用时调用工厂。通过 `HASH_DRIVER` 选为默认驱动，也可以把名称传给 `driver`。工厂收到管理器并返回 `Arc<dyn Hasher>`，可通过 `get_container()` 读取应用绑定。
 
 ```rust
 use std::sync::Arc;
