@@ -1,6 +1,8 @@
 # Docker 开发与部署
 
-## 5af36abe7 Linux x86_64 轻量镜像与 Compose {#rel-v01-5af36abe7-linux-default}
+<a id="rel-v01-5af36abe7-linux-default"></a>
+
+## 5af36abe7 Linux x86_64 轻量镜像与 Compose
 
 从 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 的隔离源码，经守卫 `rel-v01-linux` 使用原 Dockerfile 执行 `docker buildx build --load --platform linux/amd64`。Docker Desktop 的 Linux 引擎为 29.10.1，构建使用 Rust 1.99.0、锁定依赖及 `standalone`，559.70 秒退出 0。Rust Bookworm 与 Debian Bookworm Slim 的基础镜像摘要与此前轻量候选一致。
 

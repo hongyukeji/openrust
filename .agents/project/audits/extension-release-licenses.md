@@ -1,6 +1,8 @@
 # 扩展组合依赖与 SQLite 发行声明
 
-## 5af36abe7 Windows x64 轻量预设 ZIP {#rel-v01-5af36abe7-windows-default-zip}
+<a id="rel-v01-5af36abe7-windows-default-zip"></a>
+
+## 5af36abe7 Windows x64 轻量预设 ZIP
 
 从冻结提交 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 的隔离源码，经 `rel-v01-8e97c` 在原生 Windows x64 MSVC 与 Rust 1.99.0 下运行 `cargo build --locked --offline --release --features standalone --bin main`，723.23 秒退出 0。只启用 `standalone`。独立程序与打包后的 ZIP 分别通过 `scripts/release_app_smoke.py`。打包逐项核对 16 个条目的内容、CRC、许可、Cargo 清单、锁文件与四份应用迁移源文件。
 

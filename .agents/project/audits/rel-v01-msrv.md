@@ -1,6 +1,8 @@
 # REL-V01 最低工具链
 
-## 候选 5af36abe7 的 Windows 数据库 TLS 与快照 {#rel-v01-5af36abe7-database-tls}
+<a id="rel-v01-5af36abe7-database-tls"></a>
+
+## 候选 5af36abe7 的 Windows 数据库 TLS 与快照
 
 原生 Windows x64 MSVC 与 Rust 1.99.0，在冻结候选 `5af36abe7` 的隔离源码上经守卫 `artisan-db-sqlsrv` 执行 `cargo test --locked --offline --no-fail-fast --manifest-path tests/acceptance/Cargo.toml --test database_tls -- --test-threads=1 --nocapture`。两个 Rust 入口实际执行五项框架用例，全部通过。守卫 464.67 秒正常退出。项目临时目录中的 Oracle 8.4.13.1 ZIP 提供 MySQL 8.4.13，EnterpriseDB 18.7-4 ZIP 提供 PostgreSQL 18.7。Oracle ZIP 核对发布摘要与固定公钥指纹的签名，EDB ZIP 核对官方 SHA-256，且三个 PostgreSQL 可执行文件的 Authenticode 验证通过。 [MySQL 官方归档](https://dev.mysql.com/downloads/file/?id=561917) · [MySQL 签名](https://dev.mysql.com/doc/refman/8.4/en/checking-gpg-signature.html) · [PostgreSQL 官方摘要](https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64-binaries.zip.sha256)
 
@@ -9,7 +11,9 @@
 
 两个服务使用独立临时 Docker 夹具。日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/local-consumers-DatabaseTls.log`。Unix 套接字、MariaDB 和主备切换分别沿用已有验收记录，目标平台和生产拓扑继续按发布矩阵验证。 [复跑方式](../../../tests/README.md#数据库-tls-与快照)
 
-## 候选 5af36abe7 的 Windows x64 门禁 {#rel-v01-5af36abe7-windows}
+<a id="rel-v01-5af36abe7-windows"></a>
+
+## 候选 5af36abe7 的 Windows x64 门禁
 
 固定 `5af36abe76733f0b9448770d2e0fbc41e2f03be9`。三份隔离源码各核对 Git 归档的 8,128 个普通文件，全部逐字节一致。归档 SHA-256 为 `3320cb02e0baf9a95f965cf40c4ecd861dd2f6cc2bc7a97ad0272fc4f22c1343`。根锁文件与独立验收锁文件的 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 和 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。
 

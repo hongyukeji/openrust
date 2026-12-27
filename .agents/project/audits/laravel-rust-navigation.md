@@ -1,6 +1,8 @@
 # 固定 Laravel Rust 文档入口初步对照
 
-## 2026-12-27 冻结候选 5af36abe7 的文档 {#rel-v01-5af36abe7-docs}
+<a id="rel-v01-5af36abe7-docs"></a>
+
+## 2026-12-27 冻结候选 5af36abe7 的文档
 
 在原生 Windows x64 用 Rust 1.99.0 为 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 导出全特性 Rustdoc。导出过程关闭 Python UTF-8 模式，输出 39 个库和 4,378 个源码指纹。MySQL 使用框架配套 feature 单独导出。失效链接及私有链接检查通过，站点接受匹配导出并拒绝 14 项失效输入。 [冻结快照](rel-v01-msrv.md#rel-v01-5af36abe7-windows)
 

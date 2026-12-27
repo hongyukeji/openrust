@@ -1,6 +1,8 @@
 # REL-V01 分发前核查
 
-## 2026-12-27 冻结候选 5af36abe7 的许可与对应源码取件 {#rel-v01-5af36abe7-download}
+<a id="rel-v01-5af36abe7-download"></a>
+
+## 2026-12-27 冻结候选 5af36abe7 的许可与对应源码取件
 
 以 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 构建 Windows x64 轻量 ZIP、Linux x86_64 轻量 OCI、Rustdoc 和三语站点。八组锁定 Cargo 图与先前候选的包名、版本和声明一致。Windows 和 Linux 轻量预设分别含 450 和 440 项普通依赖。许可包逐项核对 CRC、文件原文和四份 MPL 对应源码，包含 Windows ZIP 里的三份声明，以及实际 Linux 镜像里的 106 份 Debian 版权和 14 个通用许可。 [Windows 制品](extension-release-licenses.md#rel-v01-5af36abe7-windows-default-zip) · [Linux 制品](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [文档制品](#rel-v01-5af36abe7-doc-licenses)
 
@@ -14,7 +16,9 @@
 
 日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/release-licenses.log`，下载摘要、索引和收件记录位于同目录的 `recipient-recheck/download-rehearsal/`。完整预设沿用原候选的分发演练。三项上游归属、正式下载和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
 
-## 2026-12-27 冻结候选 5af36abe7 的文档许可 {#rel-v01-5af36abe7-doc-licenses}
+<a id="rel-v01-5af36abe7-doc-licenses"></a>
+
+## 2026-12-27 冻结候选 5af36abe7 的文档许可
 
 匹配 `5af36abe7` 生成独立 Rustdoc 和三语站点各自的许可包。前者核对 86 个 ZIP 条目，后者核对 201 个条目的 CRC 和字节。核对 Rust 工具链原始声明、71 份导出源码声明、npm 锁定的 105 项实际安装包及 764 项前端资源。保留六份从固定上游取得的原始声明，按锁定版本比对。 [文档制品](laravel-rust-navigation.md#rel-v01-5af36abe7-docs)
 
