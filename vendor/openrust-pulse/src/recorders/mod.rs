@@ -14,7 +14,9 @@ use openrust::{
     events::{Delivery, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::{Application, configuration::ReportDecision},
     http::client::Factory,
-    support::{Str, facades::Facade, php_float_string, source_path::cargo_package},
+    support::{
+        Str, facades::Facade, php_float_string, php_value_truthy, source_path::cargo_package,
+    },
 };
 use serde_json::{Value, json};
 pub use servers::{Memory, Servers};
@@ -147,12 +149,11 @@ impl Recorders {
             let location = if self
                 .options("SlowQueries")
                 .get("location")
-                .and_then(Value::as_bool)
-                == Some(false)
+                .is_none_or(php_value_truthy)
             {
-                Value::Null
-            } else {
                 Value::String(self.resolve_location(&e.callers))
+            } else {
+                Value::Null
             };
             pulse
                 .lazy(move |pulse| {
@@ -409,12 +410,11 @@ impl Recorders {
             let location = if self
                 .options("Exceptions")
                 .get("location")
-                .and_then(Value::as_bool)
-                == Some(false)
+                .is_none_or(php_value_truthy)
             {
-                None
-            } else {
                 location
+            } else {
+                None
             };
             pulse
                 .record(

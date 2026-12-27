@@ -1,5 +1,13 @@
 # Pulse
 
+## 慢查询与异常位置开关 {#recorder-location-values}
+
+2026-12-27 从 `7b259fe8a` 接续。固定 Pulse 直接按 PHP 真值判断 `SlowQueries.location` 与 `Exceptions.location`。旧版 OpenRust 只有显式布尔 `false` 才关掉位置采集。SQLite 上的应用 HTTP 基线中，使用 `null`、`0` 或 `"0"` 后，慢查询和异常条目仍各写入三条位置。两个记录器改用框架已有的 PHP 真值判断。省略 `location` 时仍使用原生默认设置。 [固定慢查询记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L35-L60) · [固定异常记录器](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Exceptions.php#L43-L61)
+
+Windows x64、Rust 1.99.0 经构建守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust-pulse --test provider --test worker`，SQLite 的 Provider 40 项和 Worker 3 项通过。独立 MySQL 8.4.13 和 PostgreSQL 18.7 用同一 Provider 制品各通过 `slow_queries_use_the_query_event_source_and_respect_the_location_switch` 与 `exceptions_keep_concrete_types_and_the_captured_origin_through_reporting`。三库从 HTTP 响应和实际仓储核对显式关闭、当前配置与来源保留。普通依赖图验证默认关闭、显式 `pulse` 启用。日志为 `target/tmp/artisan-db-sqlsrv/pulse-recorder-location-values-{baseline,verified,mysql,pgsql,clippy}.log`。
+
+Pulse 库及 Provider、Worker 测试目标严格 Clippy 通过。改动文件格式、三语正文及差异检查通过。
+
 ## 入库时读取当前缓冲和清理配置 {#dynamic-ingest-config}
 
 2026-12-27 从 `4eff9d8b5` 接续。固定 Pulse 在缓冲检查和非空批次入库时分别读取当前配置。旧版 OpenRust 在真实 HTTP 请求中复现两项差异。修改缓冲上限后，四条记录仍等到显式入库。打开清理抽样或回落到旧键后，过期记录仍保留。现在 Provider 从当前配置读取上限和清理赔率，保留缓冲空值的默认上限、嵌套配置优先及空值回落。运行时的无效清理配置报告一次错误，已接收的指标仍然入库。 [固定 Pulse 入库与缓冲检查](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L274-L344)

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 慢查询和异常的位置开关按 PHP 真值处理运行时设置。SQLite、MySQL 和 PostgreSQL 经实际 HTTP 内核与仓储复验显式关闭、保留指标及启用时的源码位置。 [Pulse 位置开关](audits/pulse/README.md#recorder-location-values)
+
 2026-12-27 应用对 `booted` 后的 `cache` 配置段执行对象校验。真实 TCP 探活返回 503，Artisan Worker 退出 1，回调仍可修复无效的初始配置。 [缓存启动校验](audits/00-02/lr-01-macos-skeleton.md#cache-configuration-object)
 
 2026-12-27 Webhook 发送端收到重复 `Retry-After` 时采用配置退避。回环 HTTP、Artisan 和三库持久投递回归通过，复验单个等待秒数、HTTP 日期和重试截止。 [重复响应头](audits/webhooks/first-delivery.md#duplicate-retry-after)

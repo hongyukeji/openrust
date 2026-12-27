@@ -1495,12 +1495,13 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
         assert!(expected.starts_with(prefix), "{expected}");
         expected.clear();
     }
-    app.app()
-        .config()
-        .unwrap()
-        .set("pulse.recorders.SlowQueries.location", false.into())
-        .unwrap();
-    app.get("/api/query-source").await.unwrap().assert_ok();
+    let config = app.app().config().unwrap();
+    for disabled in [json!(false), serde_json::Value::Null, json!(0), json!("0")] {
+        config
+            .set("pulse.recorders.SlowQueries.location", disabled)
+            .unwrap();
+        app.get("/api/query-source").await.unwrap().assert_ok();
+    }
 
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
     let rows = storage
@@ -1520,9 +1521,9 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
             (key[0] == "select 42 as pulse_source_probe").then(|| key[1].clone())
         })
         .collect();
-    assert_eq!(locations.len(), 2);
+    assert_eq!(locations.len(), 5);
     assert!(locations.contains(&json!(expected)));
-    assert!(locations.contains(&serde_json::Value::Null));
+    assert_eq!(locations.iter().filter(|value| value.is_null()).count(), 4);
 }
 
 #[tokio::test]
@@ -2748,15 +2749,16 @@ async fn exceptions_keep_concrete_types_and_the_captured_origin_through_reportin
         .unwrap()
         .assert_ok();
     app.get("/api/pulse-report").await.unwrap().assert_ok();
-    app.app()
-        .config()
-        .unwrap()
-        .set("pulse.recorders.Exceptions.location", json!(false))
-        .unwrap();
-    app.get("/api/propagated")
-        .await
-        .unwrap()
-        .assert_server_error();
+    let config = app.app().config().unwrap();
+    for disabled in [json!(false), serde_json::Value::Null, json!(0), json!("0")] {
+        config
+            .set("pulse.recorders.Exceptions.location", disabled)
+            .unwrap();
+        app.get("/api/propagated")
+            .await
+            .unwrap()
+            .assert_server_error();
+    }
 
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
     let rows = storage
@@ -2773,9 +2775,9 @@ async fn exceptions_keep_concrete_types_and_the_captured_origin_through_reportin
             .filter(|row| row.get("key") == Some(&key))
             .count()
     };
-    assert_eq!(rows.len(), 6, "{rows:?}");
+    assert_eq!(rows.len(), 9, "{rows:?}");
     assert_eq!(count(Some(&location)), 4, "{rows:?}");
-    assert_eq!(count(None), 2, "{rows:?}");
+    assert_eq!(count(None), 5, "{rows:?}");
 }
 
 #[tokio::test]
