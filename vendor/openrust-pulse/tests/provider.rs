@@ -1120,6 +1120,52 @@ async fn numeric_text_sample_rates_control_request_recording_and_dashboard_value
     }
 }
 
+#[tokio::test]
+async fn numeric_text_thresholds_apply_to_scalar_rules_and_defaults() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(recorder_database_config)
+            .with_providers(vec![Box::new(PulseServiceProvider), Box::new(AuthProvider)])
+            .with_route_files(Routing::default().api(routes))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let configuration = app.app().config().unwrap();
+    let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    for (threshold, expected) in [
+        (json!("0"), 1.0),
+        (json!("1e6"), 1.0),
+        (json!([["#^/api/items#", "0"], ["default", "1000000"]]), 2.0),
+        (
+            json!([
+                ["#^/api/items#", null],
+                ["#.*#", "1000000"],
+                ["default", "0"]
+            ]),
+            3.0,
+        ),
+        (json!({"default":"1000000"}), 3.0),
+    ] {
+        configuration
+            .set("pulse.recorders.SlowRequests.threshold", threshold.clone())
+            .unwrap();
+        app.get("/api/items/threshold").await.unwrap().assert_ok();
+        let recorded = storage
+            .aggregate_total(&["slow_request".into()], "count", 3600)
+            .await
+            .unwrap();
+        assert_eq!(
+            recorded.get("slow_request").copied().flatten(),
+            Some(expected),
+            "threshold={threshold}",
+        );
+    }
+}
+
 fn ingest_configuration_app() -> TestApp {
     TestApp::create(|builder| {
         builder

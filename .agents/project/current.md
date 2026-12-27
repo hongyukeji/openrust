@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 的直接阈值、匹配规则和默认值使用同一数字文本转换。三库实测慢请求采集、首条空匹配回退和仓储计数。 [慢操作阈值](audits/pulse/README.md#numeric-thresholds)
+
 2026-12-27 Pulse 记录器和指标面板使用相同的采样率读取规则。三库实测数字文本、科学计数法及实际采集。 [采样率配置](audits/pulse/README.md#numeric-sampling-rates)
 
 2026-12-27 Pulse 用同一设置控制手动采集和默认 Recorder 登记。三库实测应用配置的禁用值、正常采集及已存指标读回。 [采集开关](audits/pulse/README.md#provider-recording-enabled)

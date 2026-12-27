@@ -1,5 +1,11 @@
 # Pulse
 
+## 慢操作阈值的数字文本配置 {#numeric-thresholds}
+
+2026-12-27 从 `bec5b8633` 接续。固定 Pulse 从直接阈值或首条匹配的规则取得毫秒值，空匹配回退到 `default`。原生 SQLite HTTP 对照把直接阈值 `"0"` 当作无效规则，漏掉一条慢请求。直接阈值、匹配规则和默认值现共用已验证的数值文本转换，保持有序匹配与既有空值回退。 [固定 Pulse Thresholds](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Thresholds.php#L18-L33)
+
+Windows x64、Rust 1.99.0，SQLite 的 Concerns 5 项、Provider 44 项及 Worker 3 项通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `numeric_text_thresholds_apply_to_scalar_rules_and_defaults`。三库核对实际 HTTP 响应、低值和高值阈值、科学计数法、首条空匹配的回退和仓储数量。Pulse 库与三个测试目标严格 Clippy、文件格式和三语正文通过。日志为 `target/tmp/artisan-db-sqlsrv/pulse-numeric-threshold-{baseline,final}.log`。
+
 ## 采样率的数字文本配置 {#numeric-sampling-rates}
 
 2026-12-27 从 `447e925f4` 接续。固定 Pulse 将采样率交给 Laravel Lottery 或确定性采样比较。原生 SQLite HTTP 基线以字符串 `"0"` 配置时仍写入一条慢请求。记录器和授权指标端点现共用框架的数值文本解析。普通数字、数字文本和科学计数法解析为相同的采样率，既有范围检查继续用于采集。 [固定 Pulse Sampling](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Sampling.php#L12-L26)

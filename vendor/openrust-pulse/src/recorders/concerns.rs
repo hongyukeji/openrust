@@ -214,8 +214,15 @@ pub(crate) fn group_bytes(groups: &Value, value: &str) -> Result<Vec<u8>> {
     }
     Ok(value.as_bytes().to_vec())
 }
+fn configured_number(value: &Value) -> Option<f64> {
+    match value {
+        Value::String(value) => php_numeric_json_string(value, false)?.parse().ok(),
+        value => value.as_f64(),
+    }
+}
+
 pub fn threshold(config: &Value, key: &str) -> Result<f64> {
-    if let Some(n) = config.as_f64() {
+    if let Some(n) = configured_number(config) {
         return Ok(n);
     }
     let rules = rules(config)?;
@@ -224,24 +231,18 @@ pub fn threshold(config: &Value, key: &str) -> Result<f64> {
             if value.is_null() {
                 break;
             }
-            return value
-                .as_f64()
+            return configured_number(value)
                 .ok_or_else(|| Error::InvalidConfiguration("threshold must be numeric".into()));
         }
     }
     Ok(rules
         .iter()
         .find(|(pattern, _)| *pattern == "default")
-        .and_then(|(_, v)| v.as_f64())
+        .and_then(|(_, value)| configured_number(value))
         .unwrap_or(1000.0))
 }
 pub(crate) fn configured_sample_rate(value: Option<&Value>) -> f64 {
-    value
-        .and_then(|value| match value {
-            Value::String(value) => php_numeric_json_string(value, false)?.parse().ok(),
-            value => value.as_f64(),
-        })
-        .unwrap_or(1.0)
+    value.and_then(configured_number).unwrap_or(1.0)
 }
 
 pub fn sample(rate: f64, seed: Option<&str>) -> Result<bool> {
