@@ -24,6 +24,15 @@
 - 现有 MySQL 和 PostgreSQL 夹具分别复跑 `artisan_overlap_leaves_the_next_minute_election_open_on_database_cache`。MySQL 8.4.13、PostgreSQL 18.7 各通过 1 项，均先经 Artisan 运行框架缓存迁移，再用各自的共享数据库完成同一组断言。初轮 SQLite 夹具缺少迁移注释需要的语言配置，为数据库 fixture 补上 `en` 后通过。完整日志保存在 `target/tmp/artisan-db-sqlsrv/scheduler-election-verified.log`。
 - 同一 feature 组合的框架库和三个测试目标通过严格 Clippy。改动范围格式、三语内容和 Git 差异检查通过。最终候选的全仓和平台矩阵按 REL-V01 集中复验。
 
+<a id="synchronous-skip-order"></a>
+
+## LR-04 同步跳过条件的执行顺序
+
+- 固定 Laravel Rust 依次检查时间窗口、准入条件和跳过条件。OpenRust 的扩展入口 `skip_app` 对任务与任务组使用已有跳过队列，使同步和异步条件遵循同一阶段顺序，组内继承也沿用该顺序。 [上游条件执行](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/task.rs#L569)
+- 在 `dbb4c5a1c` 的调度源码用实际 `schedule:run` 复现。同步跳过提早执行时，任务没有报告后续异步准入条件的错误，另一组已应被准入条件排除的任务却执行了跳过条件并报告 panic。反例为 `target/tmp/artisan-db-sqlsrv/scheduler-sync-filters-reproduced.log`。
+- Windows x64、Rust 1.99.0 使用 `cargo +1.99.0 test --locked --offline -p openrust-framework --features redis --test schedule_clock --test scheduling`。实际 Artisan 验证异步准入错误优先报告、被拒绝的任务组不调用同步跳过、准入后的同步跳过可排除任务，返回 `false` 时后续任务继续运行。首次联跑在既有 Redis 跨进程用例的客户端连接阶段超时。该用例按相同配置独立复跑通过，随后两套测试联跑通过 40 项，3 个子进程夹具由父测试调用。日志保存在 `target/tmp/artisan-db-sqlsrv/scheduler-sync-filters-{verified,retest}.log`。
+- 同一 feature 组合的框架库和两个测试目标通过严格 Clippy。改动范围格式、三语内容及 Git 差异检查通过。
+
 ## 既有实现与历史验收
 
 依赖 03-06 Redis 与共享缓存锁、06-03 Queue，均已提交。应用在控制台路由注册作用域配置 Schedule。Kernel 为每次 Artisan 应用装配独立调度表，支持回调、Artisan、外部程序和队列任务。命令和参数独立传入。队列任务重用 QueueManager，每次产生新的任务 ID。

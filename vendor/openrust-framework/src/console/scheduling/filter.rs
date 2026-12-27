@@ -31,6 +31,12 @@ mod sealed {
 pub(super) type Predicate =
     dyn Fn(&Application) -> ConsoleFuture<'static, Result<bool>> + Send + Sync;
 
+pub(super) fn boxed_app_filter(
+    filter: impl Fn(&Application) -> bool + Send + Sync + 'static,
+) -> Arc<Predicate> {
+    Arc::new(move |app| Box::pin(std::future::ready(Ok(filter(app)))))
+}
+
 pub(super) fn boxed_filter<H, Args>(filter: H) -> Arc<Predicate>
 where
     H: TypedCallback<Args>,

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 调度的 `skip_app` 和 `skip` 在全部 `when_app` 与 `when` 条件之后执行。实际 Artisan 验证任务与任务组的准入错误、短路和后续任务继续执行。 [同步跳过条件](audits/06-05/README.md#synchronous-skip-order)
+
 2026-12-27 调度同时启用重叠锁和分钟选举时，先检查旧任务持锁情况。同一分钟释放后，后续运行器可以接手。文件、Redis 和三库由独立 Artisan 进程实测。 [调度选举](audits/06-05/README.md#overlap-before-runner-election)
 
 2026-12-27 原生 HTTP 客户端可直接从 `&UploadedFile` 构造附件。附件在出站请求和重试完成前持有上传暂存文件。 [上传文件转发](audits/06-04/README.md#forward-received-upload)

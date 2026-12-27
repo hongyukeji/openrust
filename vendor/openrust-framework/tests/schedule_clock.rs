@@ -307,6 +307,11 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
                     .when(fail_filter);
                 schedule
                     .call(no_run)
+                    .name("condition error before synchronous skip")
+                    .skip_app(|_| true)
+                    .when(fail_filter);
+                schedule
+                    .call(no_run)
                     .name("predicate panic")
                     .skip(panic_filter);
                 schedule
@@ -315,8 +320,23 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
                     .when(|| async { false })
                     .skip(panic_filter);
                 schedule
+                    .skip_app(|_| panic!("synchronous skip ran for excluded group"))
+                    .when_app(|_| false)
+                    .group(|group| {
+                        group.call(no_run).name("group short circuit");
+                        Ok(())
+                    })?;
+                schedule
+                    .skip_app(|_| true)
+                    .when_app(|_| true)
+                    .group(|group| {
+                        group.call(no_run).name("group synchronous skip");
+                        Ok(())
+                    })?;
+                schedule
                     .call(run)
                     .name("continued")
+                    .skip_app(|_| false)
                     .skip(|| async { false });
                 Ok(())
             })
@@ -324,19 +344,31 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
     app.travel_to(date("2024-01-01T00:30:00Z"));
     let result = app.artisan(["schedule:run"]).await;
     result.assert_exit_code(1);
-    assert!(
-        result
-            .stderr
-            .contains("Scheduled task 'condition error' failed: filter rejected"),
-        "{}",
-        result.stderr
-    );
+    for name in ["condition error", "condition error before synchronous skip"] {
+        assert!(
+            result
+                .stderr
+                .contains(&format!("Scheduled task '{name}' failed: filter rejected")),
+            "{}",
+            result.stderr
+        );
+    }
     assert!(
         result
             .stderr
             .contains("Scheduled task 'predicate panic' failed:")
     );
     assert!(result.stderr.contains("filter panicked"));
+    assert!(
+        !result
+            .stderr
+            .contains("Scheduled task 'group short circuit' failed:")
+    );
+    assert!(
+        !result
+            .stderr
+            .contains("synchronous skip ran for excluded group")
+    );
     assert!(!result.stderr.contains("excluded task ran"));
     assert_eq!(*calls.0.lock().unwrap(), ["when", "skip", "ran"]);
 

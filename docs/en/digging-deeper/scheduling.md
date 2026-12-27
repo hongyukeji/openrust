@@ -88,7 +88,7 @@ schedule.command("reports:daily")
     .skip(|| async { false });
 ```
 
-Use `when_app` and `skip_app` for synchronous conditions taking `&Application`.
+Use `when_app` and `skip_app` for synchronous conditions taking `&Application`. The scheduler checks all `when` and `when_app` conditions before it checks `skip` or `skip_app`, including conditions inherited from a group.
 
 Use `between("23:00", "04:00")` to run within an inclusive UTC time window and `unless_between("23:00", "04:00")` to skip it. Windows may cross midnight and use the minute in which `schedule:run` started, including sub-minute repetitions. Conditions accumulate within schedule groups. Invalid window times cause Artisan schedule registration to fail.
 

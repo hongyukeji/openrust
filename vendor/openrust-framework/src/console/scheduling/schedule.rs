@@ -728,7 +728,11 @@ impl Schedule {
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.when_app(move |app| !condition(app))
+        let condition = Arc::new(condition);
+        self.with_pending(move |event| {
+            let condition = condition.clone();
+            event.skip_app(move |app| condition(app));
+        })
     }
 
     pub fn between(&mut self, start: impl AsRef<str>, end: impl AsRef<str>) -> &mut Self {

@@ -88,7 +88,7 @@ schedule.command("reports:daily")
     .skip(|| async { false });
 ```
 
-接收 `&Application` 的同步條件使用 `when_app` 或 `skip_app`。
+接收 `&Application` 的同步條件使用 `when_app` 或 `skip_app`。排程器先檢查所有 `when` 和 `when_app`，再檢查 `skip` 和 `skip_app`。從任務群組繼承的條件也遵循這個順序。
 
 用 `between("23:00", "04:00")` 限制任務在包含端點的 UTC 時間視窗內執行，用 `unless_between("23:00", "04:00")` 跳過視窗內的執行。視窗可以跨午夜，以 `schedule:run` 啟動時的分鐘為準，子分鐘重複執行也沿用該分鐘。排程群組內條件累積。無效的視窗時間會導致 Artisan 排程註冊失敗。
 

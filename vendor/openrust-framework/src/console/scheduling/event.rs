@@ -21,7 +21,7 @@ use crate::{
 
 use super::{
     FilterResult, TaskResult,
-    filter::{Predicate, boxed_filter},
+    filter::{Predicate, boxed_app_filter, boxed_filter},
     scheduled_job::ScheduledJob,
 };
 
@@ -994,10 +994,7 @@ impl Event {
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.filters.push(Arc::new(move |app| {
-            let met = condition(app);
-            Box::pin(std::future::ready(Ok(met)))
-        }));
+        self.filters.push(boxed_app_filter(condition));
         self
     }
 
@@ -1023,7 +1020,8 @@ impl Event {
         &mut self,
         condition: impl Fn(&Application) -> bool + Send + Sync + 'static,
     ) -> &mut Self {
-        self.when_app(move |app| !condition(app))
+        self.skips.push(boxed_app_filter(condition));
+        self
     }
 
     pub fn with_attributes(

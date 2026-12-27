@@ -88,7 +88,7 @@ schedule.command("reports:daily")
     .skip(|| async { false });
 ```
 
-接收 `&Application` 的同步条件用 `when_app` 或 `skip_app`。
+接收 `&Application` 的同步条件用 `when_app` 或 `skip_app`。调度器先检查所有 `when` 和 `when_app`，再检查 `skip` 和 `skip_app`。从任务组继承的条件也遵循这个顺序。
 
 用 `between("23:00", "04:00")` 限制任务在包含端点的 UTC 时间窗口内运行，用 `unless_between("23:00", "04:00")` 跳过窗口内的运行。窗口可以跨午夜，以 `schedule:run` 启动时的分钟为准，子分钟重复执行也沿用该分钟。调度组内条件累积。无效的窗口时间会导致 Artisan 调度注册失败。
 
