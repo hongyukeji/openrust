@@ -2098,8 +2098,7 @@ impl Application {
                 .make::<crate::mail::MailManager>()?
                 .validate_drivers(&queues)
                 .map_err(BootstrapError::Mail)?;
-            let workflow = config
-                .section::<crate::config::workflow::Workflow>()
+            let workflow = crate::config::workflow::Workflow::read(config.as_ref())
                 .map_err(|error| BootstrapError::Workflow(error.to_string()))?;
             self.shared
                 .container

@@ -1,5 +1,11 @@
 # LR-04 持久化工作流契约
 
+## 工作流配置段的输入形状 {#workflow-config-object}
+
+2026-12-27 从 `63cad8482` 接续。固定 Laravel Rust 将默认名称与具名存储组织在同一个 `Workflow` 配置段。OpenRust 基线在 `booted` 把整段配置改成空数组后仍成功启动，Serde 使用了缺省字段。应用启动和惰性解析具名存储现在共用类型化配置读取，只接受对象。错误描述包含 `workflow` 配置段名称。旧版复现日志为 `target/tmp/artisan-db-sqlsrv/workflow-config-shape-baseline.log`。 [固定配置定义](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/workflow.rs#L6-L36)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --no-default-features --test workflow_config --test workflow_store`。配置 8 项和存储 37 项通过，两项子进程入口由父测试运行。覆盖空数组、位置参数数组、Worker 启动失败及实际 HTTP 请求中惰性加载失败。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各复用同一制品通过定时唤醒确认丢失回归。框架库与两个测试目标严格 Clippy、范围格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/workflow-config-shape-{final,databases}.log`。
+
 ## 校验服务注册器提供的最终存储配置 {#registrar-final-workflow-config}
 
 2026-12-27 从 `e1d888c21` 接续。固定 Laravel Rust 由服务注册器登记工厂，存储在消费者首次使用时建立。OpenRust 原先在服务注册阶段直接校验程序提供的工作流配置。真实 HTTP 基线以 `LifecycleFailed` 拒绝临时默认存储，应用的 `booted` 回调无法修正它。现在服务注册器保存具名配置和进程内参数，由已有的启动校验读取 `booted` 完成后的配置及已注册工厂。单独调用 `Drivers::register` 仍可立即校验传入配置。 [固定工作流驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L1075-L1105) · [固定应用启动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/lifecycle.md#booting)

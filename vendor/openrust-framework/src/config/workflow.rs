@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{ConfigError, ConfigSection, Environment};
+use crate::contracts::config::Repository;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -27,6 +28,14 @@ impl Default for Workflow {
 }
 
 impl Workflow {
+    pub(crate) fn read(repository: &dyn Repository) -> Result<Self, ConfigError> {
+        let invalid = || super::typed::invalid(Self::KEY, "a workflow settings object");
+        let Some(value @ Value::Object(_)) = repository.get(Self::KEY) else {
+            return Err(invalid());
+        };
+        serde_json::from_value(value).map_err(|_| invalid())
+    }
+
     pub fn from_env(env: &Environment) -> Self {
         let mut workflow = Self::default();
         if let Some(name) = env.get("WORKFLOW_STORE") {

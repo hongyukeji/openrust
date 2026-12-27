@@ -223,7 +223,7 @@ impl StoreManager {
         let workflow = if let Some(config) = fixed {
             config
         } else {
-            current = container.config()?.section::<Workflow>()?;
+            current = Workflow::read(container.config()?.as_ref())?;
             &current
         };
         let name = name.unwrap_or(&workflow.default);

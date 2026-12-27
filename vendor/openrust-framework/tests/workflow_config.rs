@@ -220,6 +220,45 @@ async fn search_startup_rejects_non_object_configuration() {
     }
 }
 
+#[tokio::test]
+async fn workflow_consumers_reject_non_object_configuration() {
+    for value in [json!([]), json!(["memory"])] {
+        let application = || {
+            let value = value.clone();
+            TestApp::create(move |builder| {
+                builder.booted_sync(move |app| {
+                    app.config()?.set("workflow", value)?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let error = application().boot().await.unwrap_err();
+        assert!(
+            matches!(error, BootstrapError::Workflow(ref message) if message.contains("workflow")),
+            "{error}"
+        );
+        let worker = application()
+            .artisan(["queue:work", "--once", "--sleep=0"])
+            .await;
+        worker.assert_exit_code(1);
+        assert!(worker.stderr.contains("workflow"), "{worker:?}");
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().web(|| {
+            Route::get("/read-store", || async {
+                Config::set("workflow", json!(["memory"]))?;
+                openrust::workflow::store().await?;
+                Ok::<_, openrust::Error>("resolved")
+            })?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    app.get("/read-store").await.unwrap().assert_status(500);
+}
+
 #[test]
 fn workflow_named_stores_round_trip_through_the_configuration_repository() {
     let env = Environment::from_iter([("WORKFLOW_STORE", "reporting")]);

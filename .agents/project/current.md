@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 应用启动与工作流存储惰性解析共用配置段读取。HTTP 和 Artisan Worker 回归验证拒绝数组配置。 [工作流配置形状](audits/06-04/lr-04-workflows.md#workflow-config-object)
+
 2026-12-27 工作流在 `booted` 完成后校验服务注册器提供的存储配置。HTTP 和 Artisan 读取修正后的配置及进程内参数，Worker 拒绝无效最终配置。 [工作流启动](audits/06-04/lr-04-workflows.md#registrar-final-workflow-config)
 
 2026-12-27 Pulse 原生指标端点拒绝已选卡片的结构化查询选项。SQLite 完整 Provider 和 MySQL、PostgreSQL 定向 HTTP 回归通过。 [指标参数类型](audits/pulse/README.md#pulse-query-option-types)
