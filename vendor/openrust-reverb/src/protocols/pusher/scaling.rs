@@ -10,7 +10,7 @@ use std::{
 use futures_util::StreamExt as _;
 use redis::{
     Client,
-    aio::{ConnectionManager, PubSub},
+    aio::{ConnectionManager, ConnectionManagerConfig, PubSub},
 };
 use serde::{Deserialize, Serialize};
 use tokio::time;
@@ -83,10 +83,16 @@ impl Subscriber {
         }
         let client = Client::open(url).map_err(|_| redis_error())?;
         let connection = subscribe(&client, &channel, timeout).await?;
-        let publisher = time::timeout(timeout, ConnectionManager::new(client.clone()))
-            .await
-            .map_err(|_| redis_error())?
-            .map_err(|_| redis_error())?;
+        let config = ConnectionManagerConfig::new()
+            .set_connection_timeout(Some(timeout))
+            .set_response_timeout(Some(timeout));
+        let publisher = time::timeout(
+            timeout,
+            ConnectionManager::new_with_config(client.clone(), config),
+        )
+        .await
+        .map_err(|_| redis_error())?
+        .map_err(|_| redis_error())?;
         let subscribed = Arc::new(AtomicBool::new(true));
         Ok((
             Self {

@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     net::{SocketAddr, TcpListener},
-    path::Path,
+    path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
@@ -40,6 +40,19 @@ fn port() -> u16 {
         .unwrap()
         .port()
 }
+
+fn reverb_binary() -> PathBuf {
+    let source = source();
+    match std::env::var_os("REVERB_TEST_BINARY") {
+        Some(binary) => {
+            let binary = fs::canonicalize(binary).expect("无法定位待验收的 Reverb 制品");
+            assert!(binary.is_file(), "Reverb 制品应为可执行文件");
+            binary
+        }
+        None => acceptance::build(&source, &["reverb", "redis"]),
+    }
+}
+
 fn local(binary: &Path) {
     let mut node = Node::new(binary);
     for (vars, expected) in [
@@ -169,11 +182,12 @@ fn local(binary: &Path) {
         assert!(!err.contains(value), "广播日志泄露敏感字段");
     }
 }
-fn pair(binary: &Path, redis: SocketAddr) {
+fn pair(binary: &Path, redis: &service::Service) {
     let channel = uuid::Uuid::new_v4().to_string();
+    let address = redis.address(6379);
     let nodes = [
-        Node::scaled(binary, &channel, redis),
-        Node::scaled(binary, &channel, redis),
+        Node::scaled(binary, &channel, address),
+        Node::scaled(binary, &channel, address),
     ];
     let servers = nodes.each_ref().map(Node::standalone);
     let [a, b] = nodes.each_ref().map(|n| n.port);
@@ -249,17 +263,18 @@ fn pair(binary: &Path, redis: SocketAddr) {
     new.quiet();
     new.close();
     first.close();
+    topology::presence_redis_timeout(a, b, redis);
     for server in servers {
         server.stop(5);
     }
 }
 #[test]
 fn lifecycle() {
-    let binary = acceptance::build(&source(), &["reverb", "redis"]);
+    let binary = reverb_binary();
     local(&binary);
     let redis = cache::redis8(30);
     let address = redis.address(6379);
-    pair(&binary, address);
+    pair(&binary, &redis);
     topology::partition(&binary, address);
 }
 #[test]
@@ -267,7 +282,7 @@ fn cluster() {
     db::isolated("cluster", "mysql", || {
         let root = Scratch::new("reverb-mysql");
         let db = db::Database::new("mysql", root.path());
-        let binary = acceptance::build(&source(), &["reverb", "redis"]);
+        let binary = reverb_binary();
         for restart in [false, true] {
             topology::cluster(&binary, &db, restart)
         }

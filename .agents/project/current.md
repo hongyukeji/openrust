@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
+
 2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量 Release ZIP 通过三库、ConPTY、登录会话自动拉起、关停恢复和实际 Worker。归档的 16 个条目以及许可包的 881 个条目和四份 MPL 源码已核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip)
 
 2026-12-28 候选 `16b3311bd` 的 Linux 完整 Release 通过 Reverb 三进程、Redis 多节点、签名发布、统计超时与恢复、缓存重放和用户终止。三语文档补充了统计超时后事件可能已经送达，以及未订阅连接也会按登录身份终止的行为。更新后的正文随下一次文档站快照集成。独立与托管入口均提前拒绝非法启动配置，独立监听实测文件上限提升和 Artisan 重启退出。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis) · [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)

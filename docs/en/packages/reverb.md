@@ -81,6 +81,8 @@ The bundle replaces the default trust roots for that connection; the server cert
 
 A single instance can broadcast locally without a configured Redis address. For multiple instances, give each node the same `REDIS_URL` or set `REDIS_HOST` and its connection settings. Reverb enables cross-node forwarding automatically. An explicit `REVERB_SCALING_ENABLED` value overrides automatic selection. Nodes for one app share the same app credentials and scaling channel and should run the same OpenRust Reverb version. Give different apps distinct IDs on a shared scaling channel.
 
+`REDIS_TIMEOUT` sets the Redis connection and command timeout in seconds. Presence membership operations wait at most two seconds, and cluster statistics wait at most ten seconds for node replies. A shorter `REDIS_TIMEOUT` also applies to those operations.
+
 New presence subscriptions receive the cluster-wide member list and count. A user with multiple sockets counts once, and other subscribers see that user's first join and last leave. Graceful exits remove the sockets when Redis is reachable. After an abrupt exit, a surviving node with subscribers prunes expired sockets using a 10-second lease and a roughly 2-second check. A new subscription also removes expired entries before returning the roster.
 
 Redis Pub/Sub delivers signed HTTP publications and authorized client events across nodes. Client events go to other subscribers in the same app and channel, excluding the sending socket. When a node loses its Redis subscription, it closes its presence sockets so clients reconnect and subscribe again after recovery. Delivery is best effort, with no replay of events missed during an outage.

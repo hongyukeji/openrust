@@ -1644,9 +1644,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] LR-05：Windows 包内回归和候选 Linux Redis 多节点均验证缺失统计回复。带 `info` 发布在等待超时后返回 503，已发布事件仍送达，恢复后返回完整统计。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：验证本地和 Redis 双节点的用户连接终止，覆盖未订阅的登录连接、仅有在线频道成员身份的连接，以及用户和应用隔离。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
-- [ ] LR-05：验证 Redis 迟到退订不删除新订阅、断线清理及订阅失败后的成员计数。
+- [ ] LR-05：订阅超时后的成员清理和重试、最后退订后的跨节点计数已通过。继续实测迟到退订与新订阅的竞争。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 - [ ] LR-05：验证 Redis 续租期间同连接重新订阅、旧结果晚到和当前租约过期断开。
-- [ ] LR-05：`only_latest_presence_join_can_acknowledge_once` 和真实双节点顺序重订阅已通过。继续实测 Redis 回复乱序造成的迟到确认。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
+- [ ] LR-05：`only_latest_presence_join_can_acknowledge_once`、真实双节点顺序重订阅及延迟确认已通过。继续实测 Redis 回复乱序造成的迟到确认。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 - [x] LR-05：Windows 通过 `presence_resubscription_replaces_the_signed_member`。候选 Linux Redis 双节点核对成员身份切换，并以新身份转发客户端事件的 `user_id`。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：Reverb `transport`、`channels` 和候选 Linux Redis 双节点均保留客户端 JSON 类型与 REST 字符串，复验节点本地缓存缺失和缓存重放。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
@@ -1660,9 +1660,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
 - [x] LR-05 Pennant 数据库并发修复已通过三库实测，覆盖损坏 JSON、丰富值类型变化、先写入的有效值及旧门面解码错误。 [冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
 - [x] LR-05 Pennant 的外部特性名在共享页面批量读取时排序去重，通过自定义存储、HTTP 和 Blade 验证独立作用域的值。 [开发记录](audits/pennant/README.md#external-feature-batch)
-- [ ] LR-05：验证未订阅连接、多频道去重、最后退订、Redis 确认时机和成员查询错误体，见 [06-04](audits/06-04/README.md)。
-- [ ] LR-05：实测 Reverb 发布接口 400、422、批量错误索引和失败时零投递，见 [06-04](audits/06-04/README.md)。
-- [ ] LR-05：实测签名时效边界、成员多连接断开、跨应用隔离和 Redis 两节点清理，见 [06-04](audits/06-04/README.md)。
+- [x] LR-05：Redis 连接管理器应用配置的命令超时。实测未订阅连接、多频道去重、最后退订、在线订阅确认时机和成员查询错误体。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
+- [x] LR-05：真实签名发布实测 400、422、批量错误索引及整批零投递。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
+- [x] LR-05：实测签名时效正负 600 秒边界、成员多连接断开、跨应用隔离和 Redis 两节点清理。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 - [x] LR-05：候选 Linux 镜像实测文本与二进制混合限流、控制帧刷新心跳、握手重发、4301 及 4201 后关闭，以及心跳超时后从在线频道移除成员。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
 - [ ] LR-05：验收 Reverb 来源匹配、重复订阅与退订、Redis 在线频道、限流窗口和终止选项，见 [06-04](audits/06-04/README.md)。
 - [x] LR-05：候选 Linux x86_64 镜像的 Reverb 直接 TLS 通过两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布、WSS 订阅、SIGTERM、配置发布和默认关闭组合。正式环境随部署矩阵验收。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux)

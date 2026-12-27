@@ -111,6 +111,56 @@ fn removed(peer: &mut Peer, user: &str) {
         user
     );
 }
+
+pub(super) fn presence_redis_timeout(a: u16, b: u16, redis: &service::Service) {
+    const CHANNEL: &str = "presence-redis-timeout";
+    let mut member = Peer::open(a, "probe");
+    let users = || {
+        request(
+            b,
+            "",
+            &format!("/apps/42/channels/{CHANNEL}/users"),
+            None,
+            None,
+        )
+    };
+
+    assert_eq!(redis.cli("6379", &["CLIENT", "PAUSE", "1200", "ALL"]), "OK");
+    member.subscribe_request(CHANNEL, Some("member"));
+    member.quiet();
+    assert_eq!(
+        member.event("pusher_internal:subscription_succeeded")["presence"]["ids"],
+        json!(["member"])
+    );
+    assert_eq!(ok(users()), json!({"users":[{"id":"member"}]}));
+
+    member.send(json!({"event":"pusher:unsubscribe","data":{"channel":CHANNEL}}));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        let reply = users();
+        if reply.status() == 404 {
+            assert_eq!(reply.body, "{}");
+            break;
+        }
+        assert_eq!(reply.status(), 200, "{}", reply.body);
+        assert!(Instant::now() < deadline, "退订后成员仍存在");
+        thread::sleep(Duration::from_millis(30));
+    }
+
+    assert_eq!(redis.cli("6379", &["CLIENT", "PAUSE", "2600", "ALL"]), "OK");
+    member.subscribe_request(CHANNEL, Some("timed-out"));
+    assert_eq!(member.event("pusher:error")["code"], 4200);
+    assert_eq!(redis.cli("6379", &["PING"]), "PONG");
+    let absent = users();
+    assert_eq!(absent.status(), 404);
+    assert_eq!(absent.body, "{}");
+    assert_eq!(
+        member.subscribe(CHANNEL, Some("recovered"))["presence"]["ids"],
+        json!(["recovered"])
+    );
+    assert_eq!(ok(users()), json!({"users":[{"id":"recovered"}]}));
+    member.close();
+}
 pub(super) fn cluster(binary: &Path, db: &db::Database, restart: bool) {
     // Docker Desktop 可能在 restart 时重新分配动态映射。保持本次回环端口不变。
     let port = port();

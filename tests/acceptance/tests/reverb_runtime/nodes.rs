@@ -23,7 +23,7 @@ impl Node {
             http,
             port: ws,
             env: BTreeMap::from([
-                ("APP_URL", "http://127.0.0.1".into()),
+                ("APP_URL", "http://localhost".into()),
                 ("APP_HOST", "127.0.0.1".into()),
                 ("APP_PORT", http.to_string()),
                 ("CACHE_STORE", "file".into()),
@@ -72,20 +72,17 @@ impl Node {
     pub fn embedded(&self) -> Server {
         let mut s = self.start(&[]);
         s.ready(self.http);
-        assert_eq!(
-            http::request(
-                addr(self.http),
-                "GET",
-                "/up",
-                "*/*",
-                [],
-                "",
-                Duration::from_secs(3)
-            )
-            .unwrap()
-            .status(),
-            200
-        );
+        let health = http::request(
+            addr(self.http),
+            "GET",
+            "/up",
+            "*/*",
+            [("Host", "localhost")],
+            "",
+            Duration::from_secs(3),
+        )
+        .unwrap();
+        assert_eq!(health.status(), 200, "{}", health.body);
         s
     }
     pub fn standalone(&self) -> Server {

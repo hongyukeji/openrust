@@ -113,3 +113,18 @@ Chrome 使用 Echo 2.2.6 和 pusher-js 8.6.0，通过实际代理验证 `reverb`
 独立监听设置 `nofile=1024:4096` 后启动。HTTP `/up` 返回 200，实际监听进程的文件软上限提升至硬上限 4,096。容器内另一个进程执行 `artisan reverb:restart`，指令和监听进程均退出 0。Windows 已验包测试 `captured_start_refuses_to_launch_a_server` 在 Artisan 捕获输出时检查退出 1，`file_limit_respects_hard_limit_and_macos_ceiling` 覆盖平台计算。macOS 实机待按目标版本复验。
 
 经守卫 `rel-v01-linux` 运行 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/linux-probes/verify-reverb-start.py`，日志位于同候选的 `reverb-start-linux-retry.log`。
+
+## Redis 客户端超时与在线订阅确认 {#redis-configured-timeout}
+
+在 `16b3311bd` 的 Linux 完整制品中，实际 Redis 暂停约 1.2 秒后恢复。Reverb 配置为两秒，旧版却对在线订阅返回 4200。连接管理器沿用了 redis 1.8.0 的 500 毫秒响应默认值。修复将现有超时传给连接管理器，在线成员操作和统计收集继续执行各自两秒和十秒的上限。固定 Laravel Reverb 同样由 `REDIS_TIMEOUT` 读取服务器连接设置。 [固定 Reverb 配置](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/config/reverb.php#L37-L48)
+
+基于同一安装投影仅叠加修复构建 Linux x86_64 开发 Release 镜像 `sha256:fcd2e93616b4f7750d14f775f7f924644b336f58e3e2d33d53622d977f2980c0`。三进程与 Redis 8.12.0 通过以下实际消费者回归。
+
+- Redis 暂停 1.2 秒时在线订阅保持等待，恢复后才返回成功。最后一个订阅离开后，另一节点查询成员返回 HTTP 404 和 `{}`。
+- 暂停 2.6 秒时，订阅返回 4200，另一节点看不到失败的成员。同一连接随后重新订阅，两个节点均只看到新成员。
+- 签名发布验证 HTTP 400、422 及 `batch.1.data` 索引，整批无投递。在线成员查询区分缺失频道的 404 和公开频道的 400。连接计数略去未订阅连接，并对同一连接的多频道订阅去重。
+- 签名请求在时差正负 600 秒时通过，正负 601 秒时拒绝。复跑两节点身份切换、REST 统计失败与恢复、缓存重放和用户隔离。三个监听进程关停退出 0。
+
+守卫 `rel-v01-linux-abi` 执行 `target/tmp/artisan-db-sqlsrv/reverb-redis-timeout/verify-patched-reverb-redis.mjs`，原始输出为同目录的 `linux-patched-redis-live.log`。Redis 回复乱序和续租竞争继续按各自的待办实测。
+
+Rust 1.99.0 经守卫构建独立 `reverb_runtime` 目标，发现并执行 `lifecycle`、`cluster` 和两个数据库夹具测试。WSL2 使用 `REVERB_TEST_BINARY` 直接运行完整 Release 二进制。`lifecycle` 在原制品的同一延迟场景如预期收到 4200 并退出 101，在修复后的制品通过，包含原 Redis 单节点分区回归。`cluster` 使用临时 MySQL 8.4.13 和 Redis 8.12.0，通过应用隔离、节点退出、租约和 Redis 重启恢复。两个数据库夹具均按预期拒绝超出验收范围的 SQL。Linux 验收目标和 Windows `openrust-reverb` 全目标（启用 `redis`）的严格 Clippy 均通过。日志位于同目录的 `linux-acceptance-build-trusted-host.log`、`linux-rust-lifecycle-{baseline,patched}-trusted-host.log`、`linux-rust-cluster-patched.log`、`linux-rust-database-guards.log` 和 `windows-reverb-clippy.log`。
