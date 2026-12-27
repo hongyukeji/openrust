@@ -14,6 +14,8 @@ Telescope 将应用诊断信息写入独立数据库表，并提供需要授权�
 
 `TELESCOPE_ENABLED` 默认为 true；`TELESCOPE_PATH` 默认为 `telescope`；`TELESCOPE_DOMAIN` 可限制路由域名。`TELESCOPE_DRIVER` 默认为 `database`。存储使用 `storage.database.connection` 和 `storage.database.chunk`（默认 1000）。包迁移登记在默认连接；使用其他存储连接时，须先在该连接登记 `TelescopeServiceProvider::migrations()` 再迁移。配置缓存使用保存的快照；修改配置后重启常驻进程。
 
+`TELESCOPE_DOMAIN` 使用小写主机名。Telescope 排除该主机的请求，受信任代理提供的主机名也参与匹配。比较时忽略端口。
+
 每个 `watchers.<Name>Watcher.enabled` 开关对应 `TELESCOPE_<NAME>_WATCHER` 环境变量；复合名称用下划线，如 `TELESCOPE_CLIENT_REQUEST_WATCHER`。发布的配置包含各 Watcher 选项。`only_paths`、`ignore_paths`、`ignore_commands` 限制采集范围。路径匹配先移除应用路径两端的斜杠，再进行一次百分号解码。根路径用 `/` 匹配。非空的 `only_paths` 优先于 `ignore_paths`。暂停状态与监控标签使用应用配置的缓存。
 
 配置仓储中的 `false`、`0`、`"0"` 和空字符串可关闭全局采集或单个 Watcher 的 `enabled` 选项。全局值为 `null` 时关闭采集。Watcher 的 `enabled` 省略或为 `null` 时沿用默认开启行为。

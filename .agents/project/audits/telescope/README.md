@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 独立诊断域名的请求采集 {#request-domain-policy}
+
+2026-12-28 从 `ad7cd7d94` 接续。固定 Telescope 使用 Laravel 从请求解析的主机名。PHP 对照验证端口、字母大小写、结尾点、其他主机和代理信任。OpenRust 基线直接比较 `Host` 字段，带端口、含大写字母或由可信代理提供的诊断主机仍会写入请求和处理器事件。现在采集开始和结束共用有效主机判断，优先采用内核解析的 URI 主机，普通请求回退到 `Host` 的 authority。比较小写主机名，端口不参与，结尾点仍参与。 [固定 Telescope 域名准入](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Telescope.php#L221-L225)
+
+Windows x64、Rust 1.99.0。测试通过实际 HTTP 内核传入 origin-form 请求，保留真实 `Host` 与可信代理的处理。SQLite Provider 47 项通过，MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `domain_policy_matches_the_effective_host_before_recording`。三库经 Artisan 迁移，核对七类请求的原响应、诊断记录和处理器事件。Telescope 库和 Provider 目标严格 Clippy、范围格式、三语正文均通过。依赖图核对默认关闭、单开以及与 Pulse 组合启用，锁文件无变化。日志位于 `target/tmp/telescope-domain-filter/`。
+
 ## 请求路径的采集范围 {#request-path-policy}
 
 2026-12-28 从 `2378f89cf` 接续。固定 Telescope `39a8ea8ad79915df6c3ac9b4e72659ade808eba3` 在 PHP 8.6.1 中按 Laravel 的 `Request::is` 匹配解码后的应用路径。八项对照覆盖根路径、尾斜杠、百分号编码、加号与空格，以及允许清单的优先级。旧版 OpenRust 经实际 HTTP 复现五项差异。部分应忽略的请求连同处理器事件写入仓储，另有允许规则内的请求未记录。请求开始和结束现在共用相同规则，保留 `/` 根路径，先移除两端斜杠，再对路径进行一次百分号解码。 [固定 Telescope 路径准入](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Telescope.php#L231-L250)

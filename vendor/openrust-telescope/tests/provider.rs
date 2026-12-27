@@ -1416,6 +1416,99 @@ async fn path_policy_matches_decoded_application_paths_for_all_request_entries()
     );
 }
 
+#[tokio::test]
+async fn domain_policy_matches_the_effective_host_before_recording() {
+    use openrust::{
+        contracts::{foundation::Application as _, http::Kernel as _},
+        http::{Body, Request},
+    };
+
+    let mut app = application_with(|builder| {
+        builder.with_config(|base, env| {
+            let mut config = provider_config(base, env)?;
+            config.get_mut("app").unwrap()["url"] = json!("http://example.test");
+            Ok(config)
+        })
+    });
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .config()
+        .unwrap()
+        .set("telescope.domain", json!("telescope.example.test"))
+        .unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let cases = [
+        ("telescope.example.test", "192.0.2.1:1200", None, false),
+        ("telescope.example.test:8080", "192.0.2.1:1200", None, false),
+        ("TELESCOPE.example.test:8080", "192.0.2.1:1200", None, false),
+        ("telescope.example.test.", "192.0.2.1:1200", None, true),
+        ("app.example.test:8080", "192.0.2.1:1200", None, true),
+        (
+            "app.example.test",
+            "10.1.2.3:1200",
+            Some("telescope.example.test:8080"),
+            false,
+        ),
+        (
+            "app.example.test",
+            "192.0.2.1:1200",
+            Some("telescope.example.test:8080"),
+            true,
+        ),
+    ];
+    let mut previous_requests = 0;
+    let mut previous_events = 0;
+    let mut observed = Vec::new();
+    for (index, (host, peer, forwarded, _)) in cases.into_iter().enumerate() {
+        let mut request = http::Request::builder()
+            .uri(format!("/api/probe?attempt={index}"))
+            .header("host", host)
+            .extension(axum::extract::ConnectInfo(
+                peer.parse::<std::net::SocketAddr>().unwrap(),
+            ));
+        if let Some(forwarded) = forwarded {
+            request = request.header("x-forwarded-host", forwarded);
+        }
+        // 直接调用内核，保留真实 origin-form 请求的相对地址与 Host。
+        let mut request = Request::from_http(request.body(Body::empty()).unwrap());
+        let (response, body) = kernel.handle(&mut request).await.into_parts();
+        assert_eq!(response.status, http::StatusCode::OK);
+        assert_eq!(axum::body::to_bytes(body, 16).await.unwrap(), "ok");
+        kernel.terminate(request.parts(), &response).await;
+        let requests = repository
+            .get(Some(EntryType::Request), EntryQueryOptions::default())
+            .await
+            .unwrap()
+            .len();
+        let events = repository
+            .get(Some(EntryType::Event), EntryQueryOptions::default())
+            .await
+            .unwrap()
+            .iter()
+            .filter(|entry| entry.content["name"] == "probe")
+            .count();
+        observed.push((
+            host,
+            forwarded,
+            requests - previous_requests,
+            events - previous_events,
+        ));
+        previous_requests = requests;
+        previous_events = events;
+    }
+    assert_eq!(
+        observed,
+        cases.map(|(host, _, forwarded, allowed)| {
+            let expected = usize::from(allowed);
+            (host, forwarded, expected, expected)
+        })
+    );
+}
+
 fn recording_switch_config(
     base: &std::path::Path,
     env: &openrust::config::Environment,

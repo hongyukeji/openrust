@@ -1,5 +1,6 @@
 mod native;
 use crate::{IncomingEntry, Telescope, facades};
+use http::uri::Authority;
 use openrust::{
     contracts::{
         config::Repository,
@@ -7,6 +8,7 @@ use openrust::{
     },
     events::{EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::http::events::RequestHandled,
+    http::RequestParts,
     support::{facades::Facade, php_loose_string_value_equal},
 };
 use serde_json::{Map, Value, json};
@@ -194,13 +196,13 @@ impl NativeWatcher {
             }
         }
     }
-    fn approved_path(&self, path: &str, host: Option<&str>) -> bool {
+    fn approved_request(&self, request: &RequestParts) -> bool {
         if let Some(Value::String(domain)) = self.config.get("telescope.domain")
-            && host == Some(domain.as_str())
+            && request_host(request).as_deref() == Some(domain.as_str())
         {
             return false;
         }
-        let path = path.trim_matches('/');
+        let path = request.uri.path().trim_matches('/');
         let path = percent_encoding::percent_decode_str(if path.is_empty() { "/" } else { path })
             .decode_utf8_lossy();
         if let Some(only @ Value::Array(_)) = self.config.get("telescope.only_paths")
@@ -325,14 +327,7 @@ impl NativeWatcher {
         if let Some(event) =
             event.downcast_ref::<openrust::foundation::http::events::RequestReceived>()
         {
-            if !self.approved_path(
-                event.request.uri.path(),
-                event
-                    .request
-                    .headers
-                    .get("host")
-                    .and_then(|value| value.to_str().ok()),
-            ) {
+            if !self.approved_request(&event.request) {
                 telescope.flush_entries();
                 telescope.stop_recording();
             }
@@ -424,14 +419,7 @@ impl NativeWatcher {
             }
             telescope.record_command(IncomingEntry::make(json!({"command":event.command,"exit_code":event.exit_code,"arguments":arguments,"options":options}).as_object().unwrap().clone())?);
         } else if let Some(event) = event.downcast_ref::<RequestHandled>() {
-            if !self.approved_path(
-                event.request.uri.path(),
-                event
-                    .request
-                    .headers
-                    .get("host")
-                    .and_then(|value| value.to_str().ok()),
-            ) {
+            if !self.approved_request(&event.request) {
                 telescope.flush_entries();
                 telescope.stop_recording();
                 return Ok(());
@@ -742,6 +730,14 @@ impl Listener for NativeWatcher {
         })
     }
 }
+
+fn request_host(request: &RequestParts) -> Option<String> {
+    request.uri.host().map(str::to_ascii_lowercase).or_else(|| {
+        let authority: Authority = request.headers.get("host")?.to_str().ok()?.parse().ok()?;
+        Some(authority.host().to_ascii_lowercase())
+    })
+}
+
 fn matches(patterns: &Value, value: &str) -> bool {
     let patterns = match patterns {
         Value::String(pattern) => vec![pattern.as_str()],

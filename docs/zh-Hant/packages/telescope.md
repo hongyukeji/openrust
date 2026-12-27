@@ -14,6 +14,8 @@ Telescope 將應用診斷資訊寫入獨立資料庫表，並提供需要授權�
 
 `TELESCOPE_ENABLED` 預設為 true；`TELESCOPE_PATH` 預設為 `telescope`；`TELESCOPE_DOMAIN` 可限制路由網域。`TELESCOPE_DRIVER` 預設為 `database`。儲存使用 `storage.database.connection` 與 `storage.database.chunk`（預設 1000）。套件遷移登記在預設連線；使用其他儲存連線時，須先在該連線登記 `TelescopeServiceProvider::migrations()` 再遷移。設定快取使用已儲存的快照；修改設定後重新啟動常駐程序。
 
+`TELESCOPE_DOMAIN` 使用小寫主機名稱。Telescope 排除該主機的請求，受信任代理提供的主機名稱也會參與比對。比對時忽略連接埠。
+
 每個 `watchers.<Name>Watcher.enabled` 開關對應 `TELESCOPE_<NAME>_WATCHER` 環境變數；複合名稱使用底線，例如 `TELESCOPE_CLIENT_REQUEST_WATCHER`。發布的設定包含各 Watcher 選項。`only_paths`、`ignore_paths`、`ignore_commands` 限制蒐集範圍。路徑比對先移除應用程式路徑兩端的斜線，再進行一次百分號解碼。根路徑用 `/` 比對。非空的 `only_paths` 優先於 `ignore_paths`。暫停狀態與監控標籤使用應用設定的快取。
 
 設定儲存庫中的 `false`、`0`、`"0"` 和空字串可關閉全域蒐集或單一 Watcher 的 `enabled` 選項。全域值為 `null` 時關閉蒐集。Watcher 的 `enabled` 省略或為 `null` 時沿用預設開啟行為。
