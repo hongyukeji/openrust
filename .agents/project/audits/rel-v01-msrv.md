@@ -4,9 +4,11 @@
 
 冻结 `fa485da8519744adf507c3b5217795a43a602a3a`，归档 SHA-256 为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。核对 8,129 个普通文件和 69 项完整安装投影。两套锁文件与 `16b3311bd` 相同，Windows 与 Linux 的八组普通及构建依赖名称、版本和许可声明一致。
 
-Windows x64 Rust 1.99.0 经守卫分批检查工作区 879 个目标和独立验收清单 93 个目标的格式。Cargo 发现工作区 816 个测试目标及独立清单 86 个测试目标，冻结提交中的 `tests/` 和包测试目录无跟踪的 Python 测试。新 Reverb 扩展与独立 Rust 验收目标已分别通过严格 Clippy。工作区全目标严格 Clippy 按本次冻结源码接续。[Reverb 开发回归](08-02/README.md#redis-configured-timeout) · [Linux 制品实测](08-04/docker.md#rel-v01-fa485da85-linux)
+Windows x64 Rust 1.99.0 经守卫分批检查工作区 879 个目标和独立验收清单 93 个目标的格式。Cargo 发现工作区 816 个测试目标及独立清单 86 个测试目标，冻结提交中的 `tests/` 和包测试目录无跟踪的 Python 测试。同一冻结源码的 `--final-checks` 运行 `cargo clippy --workspace --all-targets --locked -- -D warnings`，在 865.50 秒退出 0。日志位于候选目录的 `windows-workspace-final.log`。 [Reverb 开发回归](08-02/README.md#redis-configured-timeout) · [Linux 制品实测](08-04/docker.md#rel-v01-fa485da85-linux)
 
 使用独立 Git 索引核对同一归档的正式品牌表述，83 行来源、许可及外部契约记录通过。四模块台账复算 520 项，42 个工作区包均通过命名与测试入口核对。实际编译器拒绝三种错误命名，正常命名的独立消费者通过。原始记录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/brand-and-module-current.log`。
+
+同一冻结源码的独立清单执行 `cargo clippy --locked --offline --manifest-path tests/acceptance/Cargo.toml --all-targets -- -D warnings`，在 Windows x64 的守卫中 40.20 秒退出 0。另定向运行 `openrust-reverb` 启用 `redis` 的诊断队列单元测试，1 项通过。原始记录为候选目录的 `windows-independent-final.log`。 [实际输出压力回归](08-02/README.md#rel-v01-fa485da85-backpressure)
 
 ## 2026-12-28 候选 16b3311bd 的工作区门禁 {#rel-v01-16b3311bd-workspace}
 

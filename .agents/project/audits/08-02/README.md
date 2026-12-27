@@ -16,6 +16,8 @@
 
 另让一个 WebSocket 暂停读取，向其投递 32 条各 512 KiB 的消息，低于服务端 64 帧的队列容量。签名 REST 先确认频道仍被占用，约 10,106 毫秒后观察到连接清理及频道空闲。另一个连接在此期间及超时后持续收到签名投递，并且心跳正常。探针的 WSL2 守卫在 14.28 秒退出 0。标准错误管道替换了 DrvFS 不支持的命名管道，用户专属频道按现有 Rust 消费者在签入后先完成显式订阅。复验脚本和输出为候选目录的 `linux-probes/verify-reverb-backpressure.{sh,mjs}` 和 `linux-reverb-backpressure.log`。
 
+原生 Windows x64 对同一冻结源码运行 `cargo test --locked --offline -p openrust-reverb --features redis --lib debug_log_skips_formatting_when_unavailable -- --nocapture`，通过 1 项，另有五项不匹配本次筛选。该用例检查禁用或写满日志队列时不调用诊断格式化闭包。日志见候选目录的 `windows-independent-final.log`。
+
 对照固定 [Laravel Reverb](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/reverb.md)、[Pusher Server](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Server.php)、[EventsController](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Protocols/Pusher/Http/Controllers/EventsController.php) 和 [RestartServer](https://github.com/laravel/reverb/blob/70e3d28ed31466da34de0c055f3681b75a5a538c/src/Servers/Reverb/Console/Commands/RestartServer.php)。旧版 `6d1a8192` 无可复用的 Reverb、Pusher 或 WebSocket 源码及测试。扩展包接入现有应用 Provider、频道守卫、广播连接、Artisan 与缓存。
 
 - Cargo 特性 `reverb` 启用可选扩展。内嵌 HTTP 和 Reverb 在 Tokio 中先绑定再就绪，共用关停信号。独立 `reverb:start` 支持监听主机、端口和路径覆盖，`reverb:restart` 通过共享缓存让独立进程退出，交由进程管理器重新拉起。
