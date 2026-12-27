@@ -1233,11 +1233,103 @@ fn ingest_configuration_app() -> TestApp {
                 Routing::default().api(|router: &mut openrust::routing::Router| {
                     router.get("/trim-lottery", trim_lottery_http);
                     router.get("/buffer-limit", buffer_limit_http);
+                    router.get("/storage-settings", storage_settings_http);
                     Ok(())
                 }),
             )
     })
     .unwrap()
+}
+
+#[tokio::test]
+async fn database_storage_reads_current_chunk_and_retention_in_one_request() {
+    let mut app = ingest_configuration_app();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/api/storage-settings")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!({
+            "before_change":2,"after_change":3,"after_rejected_write":6,
+            "after_trim":3,"after_default_trim":6
+        }));
+}
+
+fn storage_settings_http(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    use openrust::support::facades::{Config, Facade as _};
+    use openrust_pulse::{Item, Value};
+    use std::{
+        sync::atomic::{AtomicUsize, Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    Box::pin(async {
+        let config = Config::get_facade_root()?;
+        let storage = openrust::resolve::<DatabaseStorage>().await?;
+        let writes = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::clone(&writes);
+        storage.connection().listen(move |info| {
+            if info.sql.starts_with("insert ") && info.sql.contains("pulse_values") {
+                observed.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let now = i64::try_from(now.as_secs()).unwrap();
+        let metrics = |prefix, timestamp| {
+            [1, 2, 3].map(|index| {
+                Item::Value(Value::new(
+                    timestamp,
+                    "storage-settings",
+                    format!("{prefix}-{index}"),
+                    "recorded",
+                ))
+            })
+        };
+
+        storage
+            .store(&metrics("older", now - 4 * 3600))
+            .await
+            .unwrap();
+        let before_change = writes.swap(0, Ordering::Relaxed);
+        config.set("pulse.storage.database.chunk", json!(1))?;
+        storage.store(&metrics("fresh", now)).await.unwrap();
+        let after_change = writes.load(Ordering::Relaxed);
+        config.set("pulse.storage.database.chunk", json!(0))?;
+        assert!(matches!(
+            storage.store(&metrics("rejected", now)).await,
+            Err(openrust_pulse::Error::InvalidConfiguration(_))
+        ));
+        let count = || async {
+            storage
+                .values("storage-settings", None)
+                .await
+                .unwrap()
+                .len()
+        };
+        let after_rejected_write = count().await;
+
+        config.set("pulse.storage.trim.keep", json!("1 hour"))?;
+        storage.trim().await.unwrap();
+        let after_trim = count().await;
+        config.set("pulse.storage.database.chunk", json!(2))?;
+        config.set("pulse.storage.trim.keep", json!(null))?;
+        storage
+            .store(&metrics("default-retention", now - 4 * 3600))
+            .await
+            .unwrap();
+        storage.trim().await.unwrap();
+        let after_default_trim = count().await;
+        Response::json(
+            http::StatusCode::OK,
+            json!({
+                "before_change":before_change, "after_change":after_change,
+                "after_rejected_write":after_rejected_write, "after_trim":after_trim,
+                "after_default_trim":after_default_trim
+            }),
+        )
+    })
 }
 
 #[tokio::test]

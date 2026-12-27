@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 Pulse 数据库存储在下一次写入和清理时读取当前批大小与保留期。SQLite、MySQL 和 PostgreSQL 实测 HTTP、Artisan、批分割、零配置拒绝和清理回落。 [三库消费者](audits/pulse/README.md#pulse-database-runtime-settings)
+
 2026-12-27 Windows x64 代码页 936 下修复工作区版本探针读取 UTF-8 清单的问题。42 个成员的默认版本、框架升级与独立应用版本均通过，LF／CRLF 清单及锁文件逐字节恢复。 [版本工具验收](audits/workspace-versions/README.md#windows-tooling-manifest-encoding)
 
 2026-12-27 LR-06 核对固定 Laravel Rust v0.3.0 的数据库与模型八章，登记新通过的四库 Schema 会话诊断和真实 Meilisearch 模型搜索，以及已验证的模型、关系、工厂和迁移入口。其余章节示例继续按专项核对。 [三语导航账本](audits/laravel-rust-navigation.md)

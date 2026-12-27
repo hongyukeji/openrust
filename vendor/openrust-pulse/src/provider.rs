@@ -35,23 +35,6 @@ fn recording_enabled(config: &dyn Repository) -> bool {
         .as_ref()
         .is_none_or(php_value_truthy)
 }
-pub(crate) fn duration(value: &serde_json::Value) -> crate::Result<i64> {
-    let text = value.as_str().ok_or_else(|| {
-        crate::Error::InvalidConfiguration("retention must be a duration string".into())
-    })?;
-    let span: jiff::Span = text
-        .parse()
-        .map_err(|_| crate::Error::InvalidConfiguration("invalid retention duration".into()))?;
-    let seconds = span
-        .total(jiff::SpanTotal::from(jiff::Unit::Second).days_are_24_hours())
-        .map_err(|_| crate::Error::InvalidConfiguration("invalid retention duration".into()))?;
-    if seconds < 0.0 || !seconds.is_finite() || seconds > i64::MAX as f64 {
-        return Err(crate::Error::InvalidConfiguration(
-            "invalid retention duration".into(),
-        ));
-    }
-    Ok(seconds as i64)
-}
 impl ServiceProvider for PulseServiceProvider {
     fn config(
         &self,
@@ -93,25 +76,14 @@ impl ServiceProvider for PulseServiceProvider {
                 let name = config
                     .get("pulse.storage.database.connection")
                     .and_then(|v| v.as_str().map(str::to_owned));
-                let chunk = config
-                    .get("pulse.storage.database.chunk")
-                    .and_then(|v| v.as_u64())
-                    .ok_or_else(|| invalid("storage.database.chunk must be positive"))?;
                 let connection = c
                     .make::<openrust::database::DatabaseManager>()?
                     .connection(name.as_deref())
                     .map_err(binding)?;
-                let keep = duration(
-                    &config
-                        .get("pulse.storage.trim.keep")
-                        .unwrap_or("7 days".into()),
-                )
-                .map_err(binding)?;
                 Ok(Arc::new(
                     DatabaseStorage::new(connection)
-                        .with_chunk(usize::try_from(chunk).map_err(|_| invalid("chunk overflow"))?)
-                        .map_err(binding)?
-                        .with_keep(keep),
+                        .with_runtime_config(config)
+                        .map_err(binding)?,
                 ))
             })?;
             app.container().scoped_if::<dyn Storage, _>(|c| {

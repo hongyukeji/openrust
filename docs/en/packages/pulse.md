@@ -19,6 +19,8 @@ When multiple applications share a MySQL database and each installs Pulse and Te
 
 `PULSE_ENABLED` controls collection. Metrics go directly to the database by default. `PULSE_DB_CONNECTION` selects the metric connection; `PULSE_STORAGE_KEEP` defaults to `7 days`. `PULSE_INGEST_BUFFER` defaults to 5000; exceeding it attempts ingestion. HTTP, Artisan and Worker lifecycle boundaries also ingest buffered data. Forced process termination or cancellation does not guarantee ingestion.
 
+Database storage reads `pulse.storage.database.chunk` for each write and `pulse.storage.trim.keep` for each cleanup. When a long-running process updates its application configuration, the next operation uses the updated batch size or retention period. A `null` retention period uses the seven-day default.
+
 Application configuration can also set `pulse.enabled`. Values such as `false`, `null`, `0` and `"0"` disable recording. The authorized dashboard can still display previously stored metrics.
 
 To queue collected metrics, set `PULSE_INGEST_DRIVER=queue`. Run `./artisan migrate` and `./artisan queue:work --queue=pulse`. Set `PULSE_QUEUE_CONNECTION` to select a named Worker connection or leave it unset to use `QUEUE_CONNECTION`. For a named connection, pass that connection as the first argument to `queue:work`. Set `PULSE_QUEUE` to change the queue name. Pulse dashboard caching still uses `PULSE_CACHE_DRIVER` or the application default. Set `PULSE_INGEST_BUFFER` so a batch fits the configured queue payload limit.

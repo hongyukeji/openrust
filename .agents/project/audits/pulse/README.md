@@ -1,5 +1,11 @@
 # Pulse
 
+## 数据库存储读取当前批大小和保留期 {#pulse-database-runtime-settings}
+
+2026-12-28 从 `71006f3a9` 接续。固定 Pulse 每次入库读取批大小，每次清理读取保留期。固定代码在 PHP 8.6.1 和 SQLite 上验证，一批三条指标从批大小 2 调为 1 后，写入语句数从 2 变为 3。保留期从七天调为一小时后，六条指标只留下三条新指标。显式设 null 回退为七天，六条均保留。原生基线对同一请求的配置变更仍产生两次写入，并保留六条指标。修复后 Provider 装配的数据库仓储每次操作读取当前配置，在写入开始前拒绝无效批大小。单独构造仓储时仍可传入明确的批大小、保留期和测试时钟。 [固定存储实现](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Storage/DatabaseStorage.php)
+
+Windows x64、Rust 1.99.0，通过 `artisan-db-sqlsrv` 守卫载入相同测试制品。SQLite 的 Provider 46 项、Worker 3 项通过。MySQL 8.4.13、PostgreSQL 18.7 各通过 `database_storage_reads_current_chunk_and_retention_in_one_request`。三库经 Artisan 迁移后通过 HTTP 与实际 SQL 事件核对批分割、零批大小拒绝后没有写入、当前保留期和 null 回退。普通依赖图分别核对默认关闭、Pulse 单开和 Telescope 组合启用。库与两个目标通过 `cargo clippy --locked --offline -p openrust-pulse --test provider --test worker -- -D warnings`，所涉 Rust 格式、三语正文及差异检查通过。日志在 `target/tmp/pulse-storage-runtime/`。
+
 <a id="livewire-browser-request-oracle"></a>
 
 ## 当前浏览器的 Livewire 请求归因

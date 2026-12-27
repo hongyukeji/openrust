@@ -19,6 +19,8 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 `PULSE_ENABLED` 控制采集。默认直接写入数据库；`PULSE_DB_CONNECTION` 选择指标连接，`PULSE_STORAGE_KEEP` 默认 `7 days`。`PULSE_INGEST_BUFFER` 默认 5000，超过时尝试入库；普通 HTTP、Artisan 和 Worker 生命周期结束时也会入库。进程被强制结束或任务取消不保证入库。
 
+数据库存储在每次入库时重新读取 `pulse.storage.database.chunk`，在每次清理时重新读取 `pulse.storage.trim.keep`。常驻进程更新应用配置后，下一次操作使用新的批量大小或保留期。保留期设为 `null` 时使用七天默认值。
+
 应用也可通过配置设置 `pulse.enabled`。`false`、`null`、`0` 和 `"0"` 等值会关闭采集。经过授权的仪表盘仍可显示已存储的指标。
 
 需要异步写入指标时设置 `PULSE_INGEST_DRIVER=queue`，执行 `./artisan migrate` 和 `./artisan queue:work --queue=pulse`。`PULSE_QUEUE_CONNECTION` 选择具名 Worker 连接，留空时使用 `QUEUE_CONNECTION`。指定连接时，把连接名作为 `queue:work` 的第一个参数。`PULSE_QUEUE` 可以修改队列名称。面板缓存仍由 `PULSE_CACHE_DRIVER` 或应用默认缓存配置决定。按队列驱动的载荷大小限制设置 `PULSE_INGEST_BUFFER`。

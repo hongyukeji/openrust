@@ -1,6 +1,7 @@
-use crate::{Entry, Item, Result};
+use crate::{Entry, Error, Item, Result};
 use indexmap::IndexMap;
 use openrust::{
+    contracts::config::Repository,
     database::{
         Connection, Value as Sql,
         query::{Builder, Expression, Record, UpsertUpdate},
@@ -14,6 +15,8 @@ use std::{
 
 type AggregateKey = (String, i64, i64, Vec<u8>);
 type AggregateGroups = BTreeMap<String, IndexMap<AggregateKey, Record>>;
+const DEFAULT_CHUNK: usize = 1000;
+const DEFAULT_KEEP: i64 = 7 * 24 * 60 * 60;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum ValueKey<'a> {
@@ -41,16 +44,18 @@ impl<'a> ValueKey<'a> {
 
 pub struct DatabaseStorage {
     pub(super) connection: Connection,
-    chunk: usize,
-    keep: i64,
+    config: Option<Arc<dyn Repository>>,
+    chunk: Option<usize>,
+    keep: Option<i64>,
     pub(super) clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
 impl DatabaseStorage {
     pub fn new(connection: Connection) -> Self {
         Self {
             connection,
-            chunk: 1000,
-            keep: 604800,
+            config: None,
+            chunk: None,
+            keep: None,
             clock: Arc::new(|| {
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -65,17 +70,68 @@ impl DatabaseStorage {
     }
     pub fn with_chunk(mut self, chunk: usize) -> Result<Self> {
         if chunk == 0 {
-            return Err(crate::Error::InvalidConfiguration(
+            return Err(Error::InvalidConfiguration(
                 "storage.database.chunk must be positive".into(),
             ));
         }
-        self.chunk = chunk;
+        self.chunk = Some(chunk);
         Ok(self)
     }
     pub fn with_keep(mut self, seconds: i64) -> Self {
-        self.keep = seconds;
+        self.keep = Some(seconds);
         self
     }
+
+    pub(crate) fn with_runtime_config(mut self, config: Arc<dyn Repository>) -> Result<Self> {
+        self.config = Some(config);
+        self.chunk_size()?;
+        self.retention_seconds()?;
+        Ok(self)
+    }
+
+    fn chunk_size(&self) -> Result<usize> {
+        if let Some(chunk) = self.chunk {
+            return Ok(chunk);
+        }
+        let Some(config) = &self.config else {
+            return Ok(DEFAULT_CHUNK);
+        };
+        let chunk = config
+            .get("pulse.storage.database.chunk")
+            .and_then(|value| value.as_u64())
+            .filter(|size| *size > 0)
+            .ok_or_else(|| {
+                Error::InvalidConfiguration("storage.database.chunk must be positive".into())
+            })?;
+        usize::try_from(chunk).map_err(|_| Error::InvalidConfiguration("chunk overflow".into()))
+    }
+
+    fn retention_seconds(&self) -> Result<i64> {
+        if let Some(keep) = self.keep {
+            return Ok(keep);
+        }
+        let Some(keep) = self
+            .config
+            .as_ref()
+            .and_then(|config| config.get("pulse.storage.trim.keep"))
+            .filter(|value| !value.is_null())
+        else {
+            return Ok(DEFAULT_KEEP);
+        };
+        let text = keep.as_str().ok_or_else(|| {
+            Error::InvalidConfiguration("retention must be a duration string".into())
+        })?;
+        let invalid = || Error::InvalidConfiguration("invalid retention duration".into());
+        let span: jiff::Span = text.parse().map_err(|_| invalid())?;
+        let seconds = span
+            .total(jiff::SpanTotal::from(jiff::Unit::Second).days_are_24_hours())
+            .map_err(|_| invalid())?;
+        if seconds < 0.0 || !seconds.is_finite() || seconds > i64::MAX as f64 {
+            return Err(invalid());
+        }
+        Ok(seconds as i64)
+    }
+
     pub fn connection(&self) -> &Connection {
         &self.connection
     }
@@ -269,6 +325,7 @@ impl DatabaseStorage {
         if items.is_empty() {
             return Ok(());
         }
+        let chunk = self.chunk_size()?;
         let entries: Vec<_> = items
             .iter()
             .filter_map(|i| match i {
@@ -328,7 +385,6 @@ impl DatabaseStorage {
         let entries = Arc::new(entries);
         let values = Arc::new(values);
         let updates = Arc::new(updates);
-        let chunk = self.chunk;
         self.connection
             .transaction_boxed(
                 move |transaction| {
@@ -407,7 +463,7 @@ impl DatabaseStorage {
     }
     pub async fn trim(&self) -> Result<()> {
         let now = (self.clock)();
-        let before = (now - self.keep).max(now - 604800);
+        let before = (now - self.retention_seconds()?).max(now - DEFAULT_KEEP);
         for table in ["pulse_values", "pulse_entries"] {
             self.connection
                 .table(table)
