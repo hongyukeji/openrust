@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 候选 `16b3311bd` 的 Linux 完整 Release 通过 Reverb 三进程、Redis 多节点、签名发布、统计超时与恢复、缓存重放和用户终止。三语文档补充了统计超时后事件可能已经送达，以及未订阅连接也会按登录身份终止的行为。更新后的正文随下一次文档站快照集成。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
+
 2026-12-28 候选 `16b3311bd` 的 Linux x86_64 轻量与完整 Release 均通过 Docker Desktop 复验。轻量通过 SQLite 独立容器与 PostgreSQL、MySQL 的 Compose。完整通过 94 条迁移、Redis Worker、HTTP、Artisan、SIGTERM 和容器重建。两套重新导出的 OCI 证明均指向候选归档，运行层和设置与初次导出一致。 [本机 Linux 镜像与部署](audits/08-04/docker.md#rel-v01-16b3311bd-linux)
 
 同一 Linux 候选通过 Reverb 独立与嵌入模式的直接 HTTPS／WSS、慢握手、无效证书配置、关停、包发现和资源发布。轻量预设保持 Reverb 关闭。托管磁盘配置缓存也在两套候选镜像复验通过。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux) · [托管磁盘](audits/06-04/lr-04-storage.md#managed-disk-local-s3)

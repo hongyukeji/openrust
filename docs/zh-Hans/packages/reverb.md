@@ -93,11 +93,11 @@ Redis Pub/Sub 跨节点投递签名的 HTTP 发布和已授权的客户端事件
 
 请求体不是 JSON 对象时返回 HTTP 400。字段校验失败时返回 HTTP 422，JSON 对象以字段名为键、错误消息数组为值。例如 `batch.1.data` 表示第二条事件的 `data`。校验失败时整批都不会发布。
 
-使用签名 GET 请求查询 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。频道列表可用 `filter_by_prefix` 筛选，使用 `info` 选择 `subscription_count`、`user_count` 或 `cache` 等字段。启用 Redis 扩展后，监听器合并各响应节点的统计，并对在线频道用户 ID 去重。
+使用签名 GET 请求查询 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。频道列表可用 `filter_by_prefix` 筛选，使用 `info` 选择 `subscription_count`、`user_count` 或 `cache` 等字段。启用 Redis 扩展后，监听器等待所有收到统计请求的节点回复，并对在线频道用户 ID 去重。缺少回复时返回 HTTP 503。如果发布请求携带 `info`，统计超时时事件可能已经送达，重试发布可能重复投递。
 
 `/apps/{id}/connections` 只统计至少有一个有效订阅的连接，同一连接只计一次。未订阅的连接仍占用连接名额。查询频道成员时，频道不存在返回 HTTP 404，非在线频道返回 HTTP 400，响应体均为 `{}`。
 
-签名 REST 请求的 `auth_timestamp` 与服务器时间相差不得超过 600 秒。发送签名的 `POST /apps/{id}/users/{user}/terminate_connections`，关闭当前应用中以该成员身份订阅在线频道的连接。启用 Redis 扩展时，返回 `{}` 表示指令已发布，不代表所有节点已完成断开。
+签名 REST 请求的 `auth_timestamp` 与服务器时间相差不得超过 600 秒。发送签名的 `POST /apps/{id}/users/{user}/terminate_connections`，关闭当前应用中以该用户身份登录的连接，以及以该成员身份订阅在线频道的连接。已登录的连接即使没有订阅也会断开。启用 Redis 扩展时，返回 `{}` 表示终止指令已发布，各节点随后关闭符合条件的连接。
 
 带有 `cache-`、`private-cache-` 或 `presence-cache-` 前缀的频道，在订阅成功后重放最近一次事件。缓存为空时发送 `pusher:cache_miss`。频道授权仍然适用。遵循 Reverb 的缓存生命周期，各监听器在有本机订阅者时保留缓存，最后一位本机订阅者离开后清除。
 

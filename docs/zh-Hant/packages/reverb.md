@@ -93,11 +93,11 @@ Redis Pub/Sub 跨節點投遞已簽署的 HTTP 發佈和已授權的用戶端事
 
 請求本文不是 JSON 物件時傳回 HTTP 400。欄位驗證失敗時傳回 HTTP 422，JSON 物件以欄位名稱為鍵、錯誤訊息陣列為值。例如 `batch.1.data` 表示第二筆事件的 `data`。驗證失敗時整批都不會發佈。
 
-使用簽章 GET 請求查詢 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。頻道清單可用 `filter_by_prefix` 篩選，透過 `info` 選擇 `subscription_count`、`user_count` 或 `cache` 等欄位。啟用 Redis 擴充後，監聽器合併各回應節點的統計，並移除重複的在線頻道使用者 ID。
+使用簽章 GET 請求查詢 `/apps/{id}/connections`、`/apps/{id}/channels`、`/apps/{id}/channels/{channel}` 或 `/apps/{id}/channels/{channel}/users`。頻道清單可用 `filter_by_prefix` 篩選，透過 `info` 選擇 `subscription_count`、`user_count` 或 `cache` 等欄位。啟用 Redis 擴充後，監聽器等待所有收到統計請求的節點回覆，並移除重複的在線頻道使用者 ID。缺少回覆時傳回 HTTP 503。如果發佈請求含有 `info`，統計逾時時事件可能已經送達，重試發佈可能重複投遞。
 
 `/apps/{id}/connections` 只統計至少有一個有效訂閱的連線，同一連線只計一次。未訂閱的連線仍占用連線名額。查詢頻道成員時，頻道不存在傳回 HTTP 404，非在線頻道傳回 HTTP 400，回應本文均為 `{}`。
 
-簽章 REST 請求的 `auth_timestamp` 與伺服器時間相差不得超過 600 秒。傳送已簽章的 `POST /apps/{id}/users/{user}/terminate_connections`，關閉目前應用程式中以該成員身分訂閱在線頻道的連線。啟用 Redis 擴充時，傳回 `{}` 表示指令已發佈，不代表所有節點已完成中斷。
+簽章 REST 請求的 `auth_timestamp` 與伺服器時間相差不得超過 600 秒。傳送已簽章的 `POST /apps/{id}/users/{user}/terminate_connections`，關閉目前應用程式中以該使用者身分登入的連線，以及以該成員身分訂閱在線頻道的連線。已登入的連線即使沒有訂閱也會中斷。啟用 Redis 擴充時，傳回 `{}` 表示終止指令已發佈，各節點隨後關閉符合條件的連線。
 
 帶有 `cache-`、`private-cache-` 或 `presence-cache-` 前綴的頻道，在訂閱成功後重播最近一次事件。快取為空時傳送 `pusher:cache_miss`。頻道授權依然適用。遵循 Reverb 的快取生命週期，各監聽器在有本機訂閱者時保留快取，最後一位本機訂閱者離開後清除。
 

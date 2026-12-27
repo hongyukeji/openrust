@@ -1642,13 +1642,13 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 **验收标准**。逐包核对公开类型、配置和消费者，验证 feature 关闭、单独和相关组合启用，检查资源发布、配置缓存及迁移。从 HTTP、Artisan、Worker 或协议客户端运行适用路径，覆盖鉴权失败、状态隔离、错误传播和恢复；保留外部服务未验项。
 
-- [ ] LR-05：运行 incomplete_metrics_are_not_returned_as_cluster_totals，验证 Redis 多节点缺失回复、超时和带 info 发布后的状态。
-- [ ] LR-05：运行 termination_includes_signed_in_sockets_without_subscriptions，验证本地和 Redis 双节点多连接断开及应用隔离。
+- [x] LR-05：Windows 包内回归和候选 Linux Redis 多节点均验证缺失统计回复。带 `info` 发布在等待超时后返回 503，已发布事件仍送达，恢复后返回完整统计。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
+- [x] LR-05：验证本地和 Redis 双节点的用户连接终止，覆盖未订阅的登录连接、仅有在线频道成员身份的连接，以及用户和应用隔离。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [ ] LR-05：验证 Redis 迟到退订不删除新订阅、断线清理及订阅失败后的成员计数。
 - [ ] LR-05：验证 Redis 续租期间同连接重新订阅、旧结果晚到和当前租约过期断开。
-- [ ] LR-05：运行 only_latest_presence_join_can_acknowledge_once，验证 Redis 双节点重订阅乱序及重复确认。
-- [ ] LR-05：验证 presence_resubscription_replaces_the_signed_member、Redis 多节点身份切换及客户端事件 user_id。
-- [ ] LR-05：验证 Reverb transport、channels、缓存重放和 Redis 双节点转发中客户端 JSON 类型与 REST 字符串。
+- [ ] LR-05：`only_latest_presence_join_can_acknowledge_once` 和真实双节点顺序重订阅已通过。继续实测 Redis 回复乱序造成的迟到确认。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
+- [x] LR-05：Windows 通过 `presence_resubscription_replaces_the_signed_member`。候选 Linux Redis 双节点核对成员身份切换，并以新身份转发客户端事件的 `user_id`。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
+- [x] LR-05：Reverb `transport`、`channels` 和候选 Linux Redis 双节点均保留客户端 JSON 类型与 REST 字符串，复验节点本地缓存缺失和缓存重放。 [Redis 多节点](audits/08-02/README.md#rel-v01-16b3311bd-reverb-redis)
 - [x] LR-05：真实 WebSocket 通过 164 字符订阅边界、超长拒绝后同连接继续订阅，以及 4001、4009、4004 消息与关闭帧顺序。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [x] LR-05：候选停服后按序收到两批共 20 条消息和关闭帧。实际测试发现并通过 `cancelled_writer_releases_active_count` 与 `slow_writer_yields_its_turn`。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 - [x] LR-05：候选 Linux 镜像的两个并发 WebSocket 消费者均按序收到两批共 20 条签名发布消息。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)

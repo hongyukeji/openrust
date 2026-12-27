@@ -94,3 +94,14 @@ Chrome 使用 Echo 2.2.6 和 pusher-js 8.6.0，通过实际代理验证 `reverb`
 内部用例核对不完整的节点回复返回错误、同一订阅仅确认一次、取消写入释放计数、慢写入让出许可，以及诊断队列不可用时不格式化。配置入口验证缺少应用、空白凭据、应用 ID 和 Key 重复的诊断不泄露输入值。原始日志为候选目录的 `windows-reverb.log`。真实 Redis 多进程拓扑沿用本页 macOS 记录，候选 Windows 的此批验证在包内启用了 Redis feature。
 
 同一 Windows 候选的独立 `reverb_tls` 依次通过 Rust TLS 代理与固定 Nginx 镜像，每组 11 项。Chrome 159 使用固定 Echo 2.2.6 与 Pusher 8.6.0 实测 HTTPS／WSS 下的公开、私有、在线频道、用户签到、Artisan 投递和自动重连。Rust 客户端核对受信任 CA 投递，以及默认信任、错误 CA、主机名不符均拒绝。临时 CA 配置仅用于夹具进程，Nginx 在本轮专用 Docker 网络运行并完成回收。证据为 `windows-reverb-tls.log`。Reverb 自身监听器的直接 TLS 与目标生产证书在各自待办继续验收。
+
+## 候选 Linux Release 的 Redis 多节点协议 {#rel-v01-16b3311bd-reverb-redis}
+
+候选 `16b3311bd` 的 Linux x86_64 完整镜像 `sha256:c82481467fe9634058bfe4b131c2cc8fd45248bfd9fef823e6b01d39c02de6e4` 使用三个独立 `artisan reverb:start` 进程、隔离 Redis 8.12.0 和回环端口。两个进程使用同一应用，第三个作为独立应用。Windows 包测试中的 `incomplete_metrics_are_not_returned_as_cluster_totals`、`termination_includes_signed_in_sockets_without_subscriptions`、`only_latest_presence_join_can_acknowledge_once`、`presence_resubscription_replaces_the_signed_member` 和 `signed_rest_metrics_batch_and_cache_channels_follow_reverb` 提供单进程和内部路径证据。
+
+- 真实 WebSocket 核对顺序重订阅只确认一次，两个节点的成员快照含新身份，观察者收到原身份移除和新身份加入。客户端事件保留对象、嵌套值和新身份的 `user_id`，且排除发送方。签名 REST 发布保留 JSON 字符串，返回跨节点的两个在线用户和两个公开频道订阅。
+- 同一 Redis 频道上的监听器在首次订阅、本机未曾缓存时发出 `pusher:cache_miss`。该监听器在已有本地订阅者时接收远端发布，之后向新订阅者重放原事件。
+- 暂停第二个应用进程后，带 `info` 的签名发布约 2,008 毫秒返回 HTTP 503。两个节点的订阅者分别在暂停期间和恢复后收到该事件。恢复后签名频道查询返回完整的两个在线用户。
+- 同应用两个节点上已登录但未订阅的连接，以及只通过在线频道订阅匹配成员身份的连接，均由签名用户终止命令关闭，观察者收到成员移除。另一用户和另一应用的同名用户继续响应 `pusher:ping`。三个进程均经 `SIGTERM` 退出 0。
+
+经守卫 `rel-v01-linux` 使用 `node` 执行 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/linux-probes/verify-reverb-redis.mjs`，原始输出见同候选的 `reverb-redis-candidate-termination.log`。本轮使用 Docker Desktop 的同机节点。迟到确认、租约竞争和跨物理机部署按各自待办复验。
