@@ -1157,7 +1157,13 @@ fn validate_choices(env: &BTreeMap<String, String>, sms: bool) -> Result<(), Con
         if key == "SMS_DRIVER" && !sms {
             continue;
         }
-        if !allowed.contains(&value(env, key, default)) {
+        let driver = value(env, key, default);
+        let supported = if key == "SESSION_DRIVER" {
+            allowed.iter().any(|name| driver.eq_ignore_ascii_case(name))
+        } else {
+            allowed.contains(&driver)
+        };
+        if !supported {
             return Err(ConsoleError::new(format!(
                 "{key}: this initialization profile does not support the configured driver. Existing configuration was preserved; configure it separately or choose a supported initialization driver."
             )));
@@ -1269,9 +1275,13 @@ fn key_missing(env: &BTreeMap<String, String>) -> bool {
     key.is_empty() || matches!(key.to_ascii_lowercase().as_str(), "null" | "(null)")
 }
 fn uses_redis(env: &BTreeMap<String, String>) -> bool {
-    ["CACHE_STORE", "SESSION_DRIVER", "QUEUE_CONNECTION"]
-        .iter()
-        .any(|k| value(env, k, "") == "redis")
+    uses_redis_sessions(env)
+        || ["CACHE_STORE", "QUEUE_CONNECTION"]
+            .into_iter()
+            .any(|key| value(env, key, "") == "redis")
+}
+fn uses_redis_sessions(env: &BTreeMap<String, String>) -> bool {
+    value(env, "SESSION_DRIVER", "").eq_ignore_ascii_case("redis")
 }
 async fn verify_connections(
     app: &Application,
@@ -1502,7 +1512,7 @@ pub(super) async fn verify_redis(
     if value(env, "QUEUE_CONNECTION", "") == "redis" {
         names.push(value(env, "REDIS_QUEUE_CONNECTION", "default"));
     }
-    if value(env, "SESSION_DRIVER", "") == "redis" {
+    if uses_redis_sessions(env) {
         let name = value(env, "SESSION_CONNECTION", "default");
         names.push(
             if matches!(name.to_ascii_lowercase().as_str(), "null" | "(null)") {

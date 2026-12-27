@@ -6,7 +6,7 @@
 
 伺服器端記錄不存在時，工作階段使用新 ID。記錄存在但無法解密時，工作階段保留原 ID，捨棄所有屬性並產生新的 CSRF 權杖。儲存層的讀取錯誤仍會向上傳遞。
 
-`SESSION_DRIVER=memory` 與 `array` 使用相同的行程內工作階段儲存區，不能跨行程共用，重新啟動後資料會遺失。內建和自訂驅動程式名稱都忽略 ASCII 大小寫。應用程式快取設定前會將 `SESSION_DRIVER` 中的 ASCII 字母轉換為小寫。未註冊的驅動程式在啟動時回傳 `StartupError::Session`。
+`SESSION_DRIVER=memory` 與 `array` 使用相同的行程內工作階段儲存區，不能跨行程共用，重新啟動後資料會遺失。內建和自訂驅動程式名稱都忽略 ASCII 大小寫。應用程式快取設定前會將 `SESSION_DRIVER` 中的 ASCII 字母轉換為小寫。初始化安裝對其支援的工作階段驅動程式使用同一比對規則。未註冊的驅動程式在啟動時回傳 `StartupError::Session`。
 
 ## 設定
 

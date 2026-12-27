@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 安装器识别混合大小写的 Redis 会话并核对实际连接。停用命令拒绝移除程序化配置仍在使用的 Redis。Artisan 安装与配置缓存回归通过。 [安装与停用命令](audits/00-02/lr-01-macos-skeleton.md#session-driver-case-installation)
+
 2026-12-27 会话驱动名统一忽略 ASCII 大小写。实际 Artisan、SQLite／MySQL／PostgreSQL HTTP、Redis 及后台设备列表和注销已回归。 [驱动名解析](audits/00-02/lr-01-macos-skeleton.md#session-driver-name-case)
 
 2026-12-27 内置 Redis 会话在缺少 `redis` feature 时报告启动错误，应用注册的自定义会话和缓存驱动仍可用。已通过两种构建的 Artisan 测试及真实 Redis HTTP。 [Redis 会话启动](audits/00-02/lr-01-macos-skeleton.md#redis-session-driver-startup)

@@ -251,7 +251,13 @@ pub(super) fn check_selected_driver(app: &Application, feature: &str) -> Result<
                 "sesv2" => "ses-v2",
                 _ => feature,
             };
-            if driver == Some(active) {
+            if driver.is_some_and(|driver| {
+                if key == "session.driver" {
+                    driver.eq_ignore_ascii_case(active)
+                } else {
+                    driver == active
+                }
+            }) {
                 return Err(error(format!("配置 {key} 仍使用 {feature}，请先切换驱动")));
             }
             if matches!(driver, Some("failover" | "roundrobin"))

@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 安装与停用命令识别会话驱动名 {#session-driver-case-installation}
+
+2026-12-27 从 `de0b8bcbd` 接续。旧版 `install:init --dry-run` 在进入连接预检前拒绝 `SESSION_DRIVER=ReDiS`。已有配置缓存含 `session.driver=ReDiS` 时，旧版 `uninstall:redis --dry-run` 却返回 0。新增的两个 Artisan 回归均在同期生产基线上重现，见 `target/tmp/artisan-db-sqlsrv/session-driver-case-installer-baseline.log`。
+
+初始化安装对其支持的会话驱动采用与运行时相同的 ASCII 名称比较，Redis 会话参与扩展选择和指定连接的预检。停用官方扩展时，仍在使用的会话驱动按同一规则检查。实际 Artisan 验证 `install:init` 可以生成计划，指定不存在的会话 Redis 连接时拒绝应用变更。`uninstall:redis` 对默认数据库会话生成停用计划，对程序化混合大小写配置返回驱动仍在使用。失败路径均核对项目文件与缓存的实际状态。
+
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline -p openrust --features redis --test init --test config_cache`，32 项安装及扩展管理和 7 项配置缓存回归均通过。应用和框架库及两个定向目标通过严格 Clippy。改动范围格式、三语内容与 Git 差异检查通过。日志见 `target/tmp/artisan-db-sqlsrv/session-driver-case-installer-final.log`。
+
 ## 会话驱动名的大小写 {#session-driver-name-case}
 
 2026-12-27 从 `623fda018` 接续。基线的实际 Artisan 对 `SESSION_DRIVER=database` 能生成配置缓存，使用 `DATABASE` 和 `FiLe` 时退出 1。记录见 `target/tmp/artisan-db-sqlsrv/session-driver-name-probe-3e7afd55/`。固定 Laravel Rust 在选择内置及已注册驱动前将 ASCII 字母转成小写。OpenRust 将应用环境值以同样规则写入配置缓存，框架解析程序化配置时也应用该规则。`SessionManager::get_session_config()` 保留交给框架的原始配置值。后台设备列表与注销按同一规则识别数据库会话。 [固定版驱动名解析](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/session.rs#L119-L132)

@@ -179,6 +179,40 @@ fn extension_uninstall_reports_a_transitive_depender_without_writing() {
 }
 
 #[test]
+#[cfg(feature = "redis")]
+fn redis_cannot_be_disabled_while_a_case_insensitive_session_driver_uses_it() {
+    let root = project();
+    let manifest = root.path().join("Cargo.toml");
+    let mut source = fs::read_to_string(&manifest).unwrap();
+    source.push_str("default=[\"redis\"]\n");
+    fs::write(&manifest, &source).unwrap();
+
+    let uninstall = || {
+        run(
+            root.path(),
+            &["uninstall:redis", "--dry-run", "--no-interaction"],
+        )
+    };
+    assert!(uninstall().status.success());
+    assert!(run(root.path(), &["config:cache"]).status.success());
+    let cache = root.path().join("storage/framework/config.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
+    settings["session"]["driver"] = serde_json::json!("ReDiS");
+    let snapshot = serde_json::to_vec(&settings).unwrap();
+    fs::write(&cache, &snapshot).unwrap();
+
+    let result = uninstall();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("配置 session.driver 仍使用 redis"),
+        "{result:?}"
+    );
+    assert_eq!(fs::read_to_string(manifest).unwrap(), source);
+    assert_eq!(fs::read(cache).unwrap(), snapshot);
+}
+
+#[test]
 fn official_features_have_management_commands_even_when_not_compiled() {
     let root = project();
     fs::write(
@@ -534,6 +568,40 @@ fn init_sqlite_probe_preserves_source_when_database_is_a_directory() {
         fs::read_to_string(root.path().join(".env")).unwrap(),
         original
     );
+    assert!(!root.path().join("routes/api.rs").exists());
+}
+
+#[test]
+#[cfg(feature = "redis")]
+fn init_validates_the_redis_connection_for_a_mixed_case_session_driver() {
+    let root = project();
+    let environment = root.path().join(".env");
+    let manifest = root.path().join("Cargo.toml");
+    let original = fs::read(&manifest).unwrap();
+    let dotenv = "APP_ENV=local\nAPP_KEY=01234567890123456789012345678901\nDB_CONNECTION=sqlite\nDB_DATABASE=database/init.sqlite\nSESSION_DRIVER=ReDiS\nSESSION_CONNECTION=missing-session-redis\n";
+    fs::write(&environment, dotenv).unwrap();
+
+    let result = run(
+        root.path(),
+        &[
+            "install:init",
+            "--dry-run",
+            "--no-interaction",
+            "--without-migration",
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    let result = run(
+        root.path(),
+        &["install:init", "--no-interaction", "--without-migration"],
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("Redis 连接配置无效"),
+        "{result:?}"
+    );
+    assert_eq!(fs::read_to_string(environment).unwrap(), dotenv);
+    assert_eq!(fs::read(manifest).unwrap(), original);
     assert!(!root.path().join("routes/api.rs").exists());
 }
 
