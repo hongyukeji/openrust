@@ -1,5 +1,18 @@
 # 06-04 Worker、失败任务与队列中间件
 
+<a id="native-http-error-consumer-evidence"></a>
+
+## 2026-12-27 原生 HTTP 错误消费者证据
+
+复核 Windows x64、Rust 1.99.0 的 [流式拒绝批次](#native-stream-rejection-diagnostic)和[上传转发批次](#forward-received-upload)实测日志。以下四项均出现在成功的 `http_client` 测试报告中。前一批通过 49 项，后一批通过 52 项；两批入站上传各通过两项，追踪子进程由父用例执行。
+
+- `native_invalid_requests_preserve_first_cause_and_classify_stray_requests` 核对首个构造错误和未匹配的 Fake 请求分类。传输构造与旧请求入口的回环证据见[构造错误账本](#native-http-builder-causes)。
+- `native_connection_errors_keep_only_the_safe_address_and_timeout_flag` 核对连接错误的可显示地址和超时状态。已有回环流式拒绝用例核对状态、正文累计限制和录制副本。
+- `native_status_error_limits_the_preview_and_preserves_the_response` 核对状态错误的正文预览和 URL 脱敏，调用方继续取得响应及完整正文。
+- `native_decode_errors_keep_status_and_source_without_exposing_secrets` 核对原状态、底层解码错误及敏感载荷脱敏。
+
+原始结果为 `target/tmp/artisan-db-sqlsrv/http-stream-rejection-recording-final.log` 和 `http-forwarded-upload-regression.log`。Webhook、搜索、翻译及观测扩展的状态和重试组合按各专项的实际消费者继续核对。
+
 ## LR-04 转发已接收的上传文件 {#forward-received-upload}
 
 2026-12-27 从 `5809b5cc4` 接续。固定 Laravel Rust 支持将 `&UploadedFile` 转为出站 `Attachment`，并优先采用实际内容检测结果。OpenRust 的应用消费者在相同转换处无法编译。现在附件持有接收上传的副本，待出站请求和重试完成后才释放受管暂存文件。出站原生路径沿用文件流，测试模拟读取同一文件，已有内存上传共享字节。转发保留原文件名，未知内容类型按文件名推断。 [固定上传转发入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/upload.rs#L473-L498)

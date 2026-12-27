@@ -1454,10 +1454,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 #### HTTP 客户端与执行边界
 
 - [ ] LR-04：验证 HTTP 客户端缓冲、流、文件、Fake 快照和原始头值，回归邮件、AI、网关、Scout、Telescope、OIDC 和 Socialite。
-- [ ] LR-04：验证 native_invalid_requests_preserve_first_cause_and_classify_stray_requests 及旧构造器错误分支。
-- [ ] LR-04：运行 native_connection_errors_keep_only_the_safe_address_and_timeout_flag，核对流式中断、Webhook 与搜索重试。
-- [ ] LR-04：运行 native_status_error_limits_the_preview_and_preserves_the_response，验证状态错误迁移及受影响扩展。
-- [ ] LR-04：运行 native_decode_errors_keep_status_and_source_without_exposing_secrets，核对翻译扩展和观测错误分类。
+- [x] LR-04 原生 HTTP 构造、连接、状态和解码错误。四项指定回归已在实际应用作用域中通过，核对首错、超时、响应保留和脱敏。真实回环流式拒绝同步通过。 [实际消费者证据](audits/06-04/README.md#native-http-error-consumer-evidence)
+- [ ] LR-04 核对 Webhook、搜索、翻译和观测扩展消费状态、解码与连接错误时的分类、脱敏与重试。 [框架已验范围](audits/06-04/README.md#native-http-error-consumer-evidence)
 - [x] LR-04 验证模拟回调接收完整请求、录制副本脱敏及放行的真实流可独立消费。[记录](audits/06-04/README.md)
 - [x] LR-04：验证 native_fake_restores_outer_sequence_and_records_uploads、显式放行和跨应用隔离。[记录](audits/06-04/README.md)
 - [ ] LR-04：验收 HTTP 扩展消费者的中间件类型迁移。
