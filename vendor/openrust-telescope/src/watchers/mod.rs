@@ -159,20 +159,13 @@ impl NativeWatcher {
     }
     fn enabled(&self, watcher: &str) -> bool {
         if let Some((name, options)) = &self.only {
-            return *name == watcher
-                && options
-                    .get("enabled")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true);
+            return *name == watcher && watcher_options_enabled(options);
         }
-        match self.config.get(&format!("telescope.watchers.{watcher}")) {
-            Some(Value::Bool(enabled)) => enabled,
-            Some(Value::Object(options)) => options
-                .get("enabled")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
-            _ => false,
-        }
+        configured_watcher_enabled(
+            self.config
+                .get(&format!("telescope.watchers.{watcher}"))
+                .as_ref(),
+        )
     }
     fn patterns(&self, watcher: &str, key: &str, value: &str) -> bool {
         matches(&self.option(watcher, key).unwrap_or(json!([])), value)

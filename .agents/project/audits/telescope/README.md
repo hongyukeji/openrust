@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 采集开关与面板状态 {#recording-switch-values}
+
+2026-12-27 从 `8ea706bf5` 接续。固定 Telescope 用 PHP 真值读取全局开关，Watcher 选项缺失或为 `null` 时默认开启。SQLite 实际 HTTP 基线把 `RequestWatcher.enabled="0"` 报告为 `enabled`。修改后 Provider、独立 Watcher 注册与面板使用统一判定。全局空值关闭采集，Watcher 选项空值保留默认开启，合法开启项仍正常写入。 [固定启动开关](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Telescope.php#L126-L145) · [固定 Watcher 注册](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/RegistersWatchers.php#L29-L45)
+
+Windows x64、Rust 1.99.0。SQLite 的 Provider 44 项、Watchers 34 项及敏感请求 1 项通过。隔离 MySQL 8.4.13、PostgreSQL 18.7 通过 `recording_switches_agree_with_the_authorized_dashboard` 的九组配置，核对实际 HTTP、面板状态和仓储计数。多应用夹具首次在共享数据库读到前一应用的记录，复跑为每个应用增加独立表和索引前缀，同时隔离 MySQL 外键名称。库和三个测试目标通过严格 Clippy。日志为 `target/tmp/artisan-db-sqlsrv/telescope-recording-switch-{baseline,shared-database,unprefixed-mysql-fk,final}.log`。
+
 ## 诊断 URL 中的查询参数脱敏 {#request-uri-query-redaction}
 
 2026-12-27 从 `4104cd7b0` 接续。固定 Telescope 的 RequestWatcher 单独记录完整 URI 和脱敏输入。OpenRust 的 SQLite 实际 HTTP 对照显示，已配置隐藏的字段会在 URI 中以原值入库。诊断 URI、重定向目标及记录的 `Location`、`Referer` 头现在使用请求参数脱敏名单。按字段名遮盖每次出现的值，保留其他查询参数的顺序和编码。省略数组下标时，带下标规则保守遮盖匹配路径的追加项。该规则应用于新诊断记录。 [固定 RequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php#L34-L53)

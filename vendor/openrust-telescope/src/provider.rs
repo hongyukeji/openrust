@@ -9,7 +9,7 @@ use openrust::{
     },
     foundation::Application,
     http::HttpFuture,
-    support::{ProviderResult, ServiceProvider},
+    support::{ProviderResult, ServiceProvider, php_value_truthy},
 };
 use std::sync::Arc;
 
@@ -31,6 +31,14 @@ fn binding() -> BindingResolutionError {
         source: Box::new(crate::Error::InvalidConfiguration),
     }
 }
+
+pub(crate) fn recording_enabled(config: &dyn openrust::contracts::config::Repository) -> bool {
+    config
+        .get("telescope.enabled")
+        .as_ref()
+        .is_some_and(php_value_truthy)
+}
+
 impl ServiceProvider for TelescopeServiceProvider {
     fn config(
         &self,
@@ -96,13 +104,9 @@ impl ServiceProvider for TelescopeServiceProvider {
             app.container().scoped::<crate::Telescope, _>(|container| {
                 let config =
                     container.get::<dyn openrust::contracts::config::Repository>("config")?;
-                let enabled = config
-                    .get("telescope.enabled")
-                    .and_then(|value| value.as_bool())
-                    .ok_or_else(binding)?;
                 let telescope = Arc::new(crate::Telescope::with_options(
                     container.make::<dyn EntriesRepository>()?,
-                    enabled,
+                    recording_enabled(config.as_ref()),
                     container.make::<crate::telescope::Options>()?,
                     match container.make::<openrust::log::context::Repository>() {
                         Ok(context) => Some(context),

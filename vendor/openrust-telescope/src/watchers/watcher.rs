@@ -4,7 +4,7 @@ use openrust::{
     events::Delivery,
     foundation::Application,
     http::HttpFuture,
-    support::ProviderResult,
+    support::{ProviderResult, php_value_truthy},
 };
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -12,6 +12,21 @@ use std::sync::Arc;
 /// A watcher owns its options and registers only its own native observers.
 pub trait Watcher: Send + Sync {
     fn register<'a>(&'a self, app: &'a Application) -> HttpFuture<'a, ProviderResult>;
+}
+
+pub(crate) fn watcher_options_enabled(options: &Map<String, Value>) -> bool {
+    options
+        .get("enabled")
+        .filter(|value| !value.is_null())
+        .is_none_or(php_value_truthy)
+}
+
+pub(crate) fn configured_watcher_enabled(value: Option<&Value>) -> bool {
+    match value {
+        Some(Value::Bool(enabled)) => *enabled,
+        Some(Value::Object(options)) => watcher_options_enabled(options),
+        _ => false,
+    }
 }
 
 macro_rules! watchers {
@@ -40,7 +55,7 @@ macro_rules! watchers {
             $(
                 let options = match config.get(concat!("telescope.watchers.", stringify!($name))) {
                     Some(Value::Bool(true)) => Some(Map::new()),
-                    Some(Value::Object(options)) if options.get("enabled").and_then(Value::as_bool).unwrap_or(true) => Some(options),
+                    Some(Value::Object(options)) => Some(options),
                     _ => None,
                 };
                 if let Some(options) = options { $name::new(options).register(app).await?; }
@@ -75,7 +90,7 @@ async fn register_watcher(
     options: Map<String, Value>,
     events: &[&str],
 ) -> ProviderResult {
-    if options.get("enabled").and_then(Value::as_bool) == Some(false) {
+    if !watcher_options_enabled(&options) {
         return Ok(());
     }
     let watcher = NativeWatcher {

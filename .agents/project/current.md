@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Telescope 的 Provider、Watcher 与面板统一采集开关判定。三库实测九组设置，核对实际采集、停用状态与独立注册。 [采集开关](audits/telescope/README.md#recording-switch-values)
+
 2026-12-27 Telescope 的新诊断记录按请求脱敏名单遮盖 URL、重定向及相关头中的查询值。三库实测请求、重定向和存储。 [诊断 URL 脱敏](audits/telescope/README.md#request-uri-query-redaction)
 
 2026-12-27 Pulse 慢查询的长度上限接受数字文本。三库实测完整 SQL 的忽略匹配、截断及零值保留原文。 [慢查询长度上限](audits/pulse/README.md#numeric-query-length)

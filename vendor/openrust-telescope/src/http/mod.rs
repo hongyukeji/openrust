@@ -1,7 +1,9 @@
 use crate::{
     EntryType, EntryUpdate, Error, Telescope, facades,
+    provider::recording_enabled,
     storage::{EntryQueryOptions, has_string_filter},
     telescope::{recording_paused, set_recording_paused},
+    watchers::configured_watcher_enabled,
 };
 use openrust::{
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
@@ -325,20 +327,17 @@ async fn status(watcher: &str) -> Result<&'static str, HttpError> {
         }
     }
     let config = Config::get_facade_root()?;
-    if config.get("telescope.enabled") != Some(json!(true)) {
+    if !recording_enabled(config.as_ref()) {
         return Ok("disabled");
     }
     if recording_paused().await? {
         return Ok("paused");
     }
-    let enabled = match config.get(&format!("telescope.watchers.{watcher}")) {
-        Some(Value::Bool(value)) => value,
-        Some(Value::Object(value)) => value
-            .get("enabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(true),
-        _ => false,
-    };
+    let enabled = configured_watcher_enabled(
+        config
+            .get(&format!("telescope.watchers.{watcher}"))
+            .as_ref(),
+    );
     Ok(if enabled { "enabled" } else { "off" })
 }
 impl EntryQueryOptions {

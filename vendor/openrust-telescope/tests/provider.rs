@@ -1325,6 +1325,79 @@ async fn provider_boot_is_lazy_and_native_lifecycles_flush_isolated_collectors()
     );
 }
 
+fn recording_switch_config(
+    base: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> FixtureConfig {
+    let mut config = provider_config(base, env)?;
+    let connection = &mut config.get_mut("database").unwrap()["connections"]["testing"];
+    if connection.get("url").is_some() {
+        let suffix = base
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("test-app-"))
+            .expect("TestApp 临时目录应带有独立后缀")
+            .to_ascii_lowercase();
+        connection["prefix"] = json!(format!("t_{suffix}_"));
+        connection["prefix_indexes"] = json!(true);
+    }
+    let telescope = config.get_mut("telescope").unwrap();
+    telescope["enabled"] =
+        serde_json::from_str(env.get("TEST_TELESCOPE_GLOBAL_SWITCH").unwrap()).unwrap();
+    telescope["watchers"]["RequestWatcher"]["enabled"] =
+        serde_json::from_str(env.get("TEST_TELESCOPE_REQUEST_SWITCH").unwrap()).unwrap();
+    Ok(config)
+}
+
+#[tokio::test]
+async fn recording_switches_agree_with_the_authorized_dashboard() {
+    for (global, watcher, status, expected) in [
+        ("true", r#""0""#, "off", 0),
+        ("true", "0", "off", 0),
+        ("true", r#""""#, "off", 0),
+        ("true", "false", "off", 0),
+        ("true", "null", "enabled", 1),
+        (r#""1""#, "true", "enabled", 1),
+        ("null", "true", "disabled", 0),
+        (r#""0""#, "true", "disabled", 0),
+        ("false", "true", "disabled", 0),
+    ] {
+        let mut app = application_with(|builder| {
+            builder
+                .with_config(recording_switch_config)
+                .with_env("TEST_TELESCOPE_GLOBAL_SWITCH", global)
+                .with_env("TEST_TELESCOPE_REQUEST_SWITCH", watcher)
+        });
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let telescope = app.app().make::<Telescope>().await.unwrap();
+        telescope.auth(|_| Box::pin(async { Ok(true) }));
+        app.get("/api/probe").await.unwrap().assert_ok();
+        let listed = api_call(
+            &mut app,
+            "POST",
+            "/telescope/telescope-api/requests",
+            json!({"take": 10}),
+        )
+        .await;
+        listed.assert_ok();
+        let listed: serde_json::Value = listed.try_json().unwrap();
+        assert_eq!(listed["status"], status, "{global}/{watcher}");
+        assert_eq!(listed["entries"].as_array().unwrap().len(), expected);
+        let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+        assert_eq!(
+            repository
+                .get(Some(EntryType::Request), EntryQueryOptions::default())
+                .await
+                .unwrap()
+                .len(),
+            expected,
+            "{global}/{watcher}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn list_filters_preserve_fixed_zero_values_cursor_text_and_tag_whitespace() {
     use std::collections::BTreeMap;

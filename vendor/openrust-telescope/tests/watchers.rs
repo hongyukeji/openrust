@@ -3299,8 +3299,17 @@ async fn independent_watchers_use_own_options_and_framework_event_switch_is_appl
     .register(app.app())
     .await
     .unwrap();
-    let disabled = QueryWatcher::new(json!({"enabled":false}).as_object().unwrap().clone());
-    disabled.register(app.app()).await.unwrap();
+    for enabled in [json!(false), json!(0), json!("0"), json!("")] {
+        QueryWatcher::new(
+            json!({"enabled":enabled,"ignore_packages":false})
+                .as_object()
+                .unwrap()
+                .clone(),
+        )
+        .register(app.app())
+        .await
+        .unwrap();
+    }
     app.get("/api/watchers").await.unwrap().assert_ok();
     let entries = repository
         .get(Some(EntryType::Event), EntryQueryOptions::default())
