@@ -1,5 +1,17 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## 16b3311bd Windows x64 轻量预设 ZIP {#rel-v01-16b3311bd-windows-default-zip}
+
+冻结候选 `16b3311bd211037020c4fd1ffbbf6c87b1531d33` 的隔离源码在原生 Windows x64 MSVC 上使用 Rust 1.99.0。守卫 `rel-v01-8e97c` 执行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`，781.66 秒退出 0。归档核对 16 个条目的 CRC 与内容、唯一 `standalone` feature、锁文件和四份应用迁移源码摘要。
+
+- `main.exe` SHA-256 为 `8c0fcc89d69b6ec0c1d0d008f7cc16927808a346303e2c6acf4fe6f0e6a92f34`。
+- `openrust-windows-x64-default-16b3311bd.zip` SHA-256 为 `f9ca677481b59ca763eadc4de96b7a7f6e136974073573172e5abf54298a1e97`。
+- `windows-default-licenses.zip` SHA-256 为 `ea29a99456044654c62045cbe446d83005d9a1d8c61c55b974a0dc978a32c278`。逐项核对 881 个条目、450 项锁定普通依赖及四份匹配的 MPL 源码。
+
+守卫 `rel-v01-windows-full-check` 从独立程序和 ZIP 分别运行部署冒烟。SQLite、隔离 MySQL 8.4.13 与 PostgreSQL 18.7 实测迁移重跑、配置和路由缓存、实际 HTTP 及独立数据库 Worker。SQLite 另验目录搬迁、缓存恢复和维护模式。ConPTY 通过密码隐藏、失败后取消和原配置保留。临时计划任务在受限交互令牌下自动替换异常退出进程，Ctrl+C 后正常退出，随后手动恢复 HTTP 和 Worker，迁移账本仍为同样的三条记录。
+
+制品、校验和及日志位于 `target/tmp/artisan-db-sqlsrv/rc-16b3311bd/`，对应 `SHA256SUMS.windows`、`windows-release-current.log`、`windows-default-delivery-current.log` 和 `windows-default-probes/`。独立无工具链主机、系统级 SCM、ARM64 和正式渠道按目标环境记录。 [Windows 外部条件](rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
+
 <a id="rel-v01-5af36abe7-windows-full-zip"></a>
 
 ## 5af36abe7 Windows x64 完整预设 ZIP
