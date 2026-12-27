@@ -21,7 +21,7 @@
 
 Rust 1.94.0 全工作区格式检查与 macOS ARM64 的验收应用严格 Clippy 通过。Python 语法、三语站点构建、根路径及 `/docs/` 下的浏览器检查和 S3 文档链接锚点通过。Linux Clippy 运行期间 Docker 控制接口一度超时，编译进程以 SIGKILL 结束。同一源码由宿主机复核。Docker 恢复后，用旧 Webhook 本机存储入口验证了签名写入、读取、匿名 403 与删除。隔离容器、网络、证书和临时源码均已清理。
 
-复跑 `tests/moderation_aliyun_image_acceptance.py` 和 `tests/moderation_aliyun_video_acceptance.py` 时，用 `OPENRUST_TEST_MODERATION_MEDIA_CA` 传入私有 CA 文件，并传入隔离 S3 的 `AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。代理的证书和 DNS 名须匹配夹具的 `moderation-media.fixture.invalid`。点播夹具默认用 FFmpeg 生成素材，也可通过 `OPENRUST_TEST_MODERATION_VIDEO_DIR` 提供已生成并核验音轨的两个样本。
+复跑时使用 Rust 的 `moderation_protocol` 目标，分别筛选 `media::aliyun::` 和 `media::video::aliyun::`。用 `TEST_MODERATION_MEDIA_CA` 传入私有 CA 文件，并传入隔离 S3 的 `AWS_ENDPOINT`、`AWS_BUCKET`、`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`。每组使用独立空桶。代理的证书和 DNS 名须匹配 `moderation-media.fixture.invalid`。如果代理监听独占的回环端口，用 `TEST_MODERATION_MEDIA_HTTPS_PORT` 传入实际端口。点播夹具默认用 FFmpeg 和 ffprobe 生成并核验音轨，也可通过 `TEST_MODERATION_VIDEO_DIR` 提供 `video-with-audio.mp4` 和 `video-visual-only.mp4`。[Cargo 入口和夹具参数](../../../../tests/README.md#内容审核协议)
 
 本次覆盖阿里云图片与点播使用 HTTPS 读取私有对象的隔离路径。其他三家的协议测试范围见上表。正式 DNS、公开 CA、厂商出站网络和托管 S3 权限随目标环境验证。
 

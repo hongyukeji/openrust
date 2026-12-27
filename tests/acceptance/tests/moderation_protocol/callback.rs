@@ -60,13 +60,12 @@ fn exercise(driver: &'static str) {
         .unwrap();
     let mount = root.join("credentials");
     secret_directory(&mount);
-    for (file, key) in [
+    let [retired_permissions, _, _] = [
         ("sight-callback.r1.json", OLD),
         ("sight-callback.r2.json", CURRENT),
         ("other-callback.r1.json", OTHER),
-    ] {
-        secret_file(&mount.join(file), json!({"signing_secret":key}));
-    }
+    ]
+    .map(|(file, key)| secret_file(&mount.join(file), json!({"signing_secret":key})));
     let configure = |retired: bool| {
         let mut cmd = base_command(root, addr);
         db.configure(&mut cmd);
@@ -155,7 +154,7 @@ fn exercise(driver: &'static str) {
     safe(&fs::read_to_string(root.join("http.log")).unwrap());
     cli(&mut configure(true), &["config:clear"]);
     let retired = mount.join("sight-callback.r1.json");
-    remove_secret(&retired);
+    remove_secret(&retired, retired_permissions);
     cli(&mut configure(true), &["config:cache"]);
     let app = serve(&mut configure(true), "rotated.log");
     post(&app, &rotated, &[&sign(&rotated, OLD, 0)], 500, false);

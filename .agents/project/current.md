@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Windows 驱动扩展的验收宿主采用 MSVC 夹具入口栈设置。内容审核凭据撤回的 HTTP、Artisan 和 Worker 三库复验通过，审核和驱动测试目标通过严格 Clippy。 [测试夹具](audits/testing-rust.md#windows-driver-fixtures)
+
 2026-12-27 Webhook 逐类型账本的 54 条旧测试引用已对应至现行 Rust 消费者，核对了 Cargo 发现结果及原有契约状态。 [原生证据索引](audits/webhooks/README.md#rust-contract-evidence)
 
 2026-12-27 Webhook 出站新增签名消息 ID 和端点维度的投递查询。三库实测租户隔离、精确匹配、重放关联及快照清理后定位。 [出站查询](audits/webhooks/outbound-diagnostics.md#delivery-lookup)

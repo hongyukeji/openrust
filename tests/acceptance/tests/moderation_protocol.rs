@@ -321,15 +321,15 @@ mod callback;
 pub mod db;
 
 fn secret_directory(mount: &std::path::Path) {
-    let mut create = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        create.mode(0o700);
+        fs::DirBuilder::new().mode(0o700).create(mount).unwrap();
     }
-    create.create(mount).unwrap();
+    #[cfg(not(unix))]
+    fs::create_dir(mount).unwrap();
 }
-fn secret_file(path: &std::path::Path, credentials: Value) {
+fn secret_file(path: &std::path::Path, credentials: Value) -> fs::Permissions {
     let mut opts = fs::OpenOptions::new();
     opts.create_new(true).write(true);
     #[cfg(unix)]
@@ -339,20 +339,17 @@ fn secret_file(path: &std::path::Path, credentials: Value) {
     }
     let mut out = opts.open(path).unwrap();
     serde_json::to_writer(&mut out, &credentials).unwrap();
+    let permissions = out.metadata().unwrap().permissions();
     #[cfg(windows)]
     {
-        let mut perms = out.metadata().unwrap().permissions();
-        perms.set_readonly(true);
-        out.set_permissions(perms).unwrap();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        out.set_permissions(readonly).unwrap();
     }
+    permissions
 }
-fn remove_secret(retired: &std::path::Path) {
-    #[cfg(windows)]
-    {
-        let mut permissions = fs::metadata(retired).unwrap().permissions();
-        permissions.set_readonly(false);
-        fs::set_permissions(retired, permissions).unwrap();
-    }
+fn remove_secret(retired: &std::path::Path, original_permissions: fs::Permissions) {
+    fs::set_permissions(retired, original_permissions).unwrap();
     fs::remove_file(retired).unwrap();
 }
 

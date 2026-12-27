@@ -2,6 +2,14 @@
 
 2026-12-20，macOS arm64。按[固定框架与骨架](../plans/laravel-rebuild-baseline.md)的 Rust 测试组织方式，普通行为回归由 Cargo 发现。涉及重编应用和生成消费者的专项用独立测试清单，避免每次普通测试都重编多个特性组合。复跑见[测试入口](../../../tests/README.md)和[工程脚本](../../../scripts/README.md)。
 
+## Windows 驱动验收宿主与凭据目录 {#windows-driver-fixtures}
+
+2026-12-27 从 `1aeeeeaa5` 接续。Windows x64 上的 `driver_extensions_app` 在三库首次启动 Artisan 时均以 `0xc00000fd` 退出。验收宿主复用 Webhook 夹具的 MSVC 入口，在 16 MiB 线程中运行相同的当前线程 Tokio 应用。内容审核和 SMTP 按平台创建夹具目录，Unix 保留 0700；审核撤回凭据时恢复文件创建时的权限，再移除对应文件。
+
+Rust 1.99.0 经 `artisan-db-sqlsrv` 跑通 `moderation_protocol` 的 `callback::sqlite`、`callback::mysql` 与 `callback::postgres`，覆盖真实 HTTP、Artisan、独立 Worker、文件挂载和密钥撤回。独立验收的 `moderation_protocol` 和 `driver_runtime` 通过严格 Clippy。阿里云图片和点播的现行 Rust 入口已通过 Cargo 发现。[私有素材入口](content-moderation/four-provider-recheck.md#private-media-https)
+
+现场日志使用 `target/tmp/artisan-db-sqlsrv/moderation-credential-directory-{matrix,windows,final}.log`。本批 SMTP 夹具只做严格编译检查，完整 SMTP 路径和最终制品随集中验收执行。
+
 ## 已迁移的十个 Python 入口
 
 以下旧路径相对原仓库的 `tests/`。实测候选为 `b4355ad2e` 叠加本批修改，用独占的 `testrs20` 工作流和干净源码，Rust 1.100.0。三语消费者从 Markdown 提取实际示例，测试代码在隔离源码中创建独立目标，退出时移除。框架及扩展的生产代码未改。

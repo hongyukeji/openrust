@@ -246,13 +246,13 @@ fn smtp_delivery() {
         .join(format!("smtp-{}", uuid::Uuid::new_v4().simple()));
     fs::create_dir_all(evidence.parent().unwrap()).unwrap();
     for folder in [&dir, &evidence] {
-        let mut create = fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
-            create.mode(0o700);
+            fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
         }
-        create.create(folder).unwrap();
+        #[cfg(not(unix))]
+        fs::create_dir(folder).unwrap();
     }
     println!("SMTP 证据目录 {}", evidence.display());
     fs::create_dir(dir.join("empty-roots")).unwrap();

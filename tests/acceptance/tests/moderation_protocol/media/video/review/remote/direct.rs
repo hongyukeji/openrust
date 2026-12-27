@@ -170,8 +170,8 @@ struct Client<'a> {
     addr: std::net::SocketAddr,
     mounted: bool,
 }
-fn write(path: &Path, key: &str) {
-    secret_file(path, json!({"api_user":USER,"api_secret":key}));
+fn write(path: &Path, key: &str) -> fs::Permissions {
+    secret_file(path, json!({"api_user":USER,"api_secret":key}))
 }
 impl Client<'_> {
     fn cmd(&self, cached: bool) -> Command {
@@ -278,11 +278,12 @@ impl Client<'_> {
     }
     fn exercise(&self) {
         let mount = self.root.join("credentials");
-        if self.mounted {
+        let original_permissions = self.mounted.then(|| {
             secret_directory(&mount);
-            write(&mount.join("sightengine.r1.json"), SECRET);
+            let permissions = write(&mount.join("sightengine.r1.json"), SECRET);
             write(&mount.join("sightengine.r2.json"), ROTATED);
-        }
+            permissions
+        });
         let args = [COMMAND, "submit", &self.remote.media.versions[0]];
         let result = self
             .remote
@@ -327,14 +328,20 @@ impl Client<'_> {
         self.queue(&mut self.cmd(true), "queue", TASK);
         self.worker(&mut self.cmd(true), &expected);
         self.records(12);
-        if self.mounted {
-            self.rotate(&mount, &http, &expected);
+        if let Some(permissions) = original_permissions {
+            self.rotate(&mount, &http, &expected, permissions);
         }
     }
 }
 
 impl Client<'_> {
-    fn rotate(&self, mount: &Path, http: &Value, expected: &Value) {
+    fn rotate(
+        &self,
+        mount: &Path,
+        http: &Value,
+        expected: &Value,
+        original_permissions: fs::Permissions,
+    ) {
         let original = mount.join("sightengine.r1.json");
         let retired = mount.join("retired");
         let args = [COMMAND, "query", TASK];
@@ -468,7 +475,7 @@ impl Client<'_> {
                 self.cli(&mut recache(Some(change)), &query, false);
             }
             recache(None);
-            remove_secret(&original);
+            remove_secret(&original, original_permissions);
             self.cli(&mut pinned(true), &query, false);
         });
     }
