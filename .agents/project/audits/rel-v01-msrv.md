@@ -6,6 +6,8 @@
 
 Windows x64 Rust 1.99.0 经守卫分批检查工作区 879 个目标和独立验收清单 93 个目标的格式。Cargo 发现工作区 816 个测试目标及独立清单 86 个测试目标，冻结提交中的 `tests/` 和包测试目录无跟踪的 Python 测试。新 Reverb 扩展与独立 Rust 验收目标已分别通过严格 Clippy。工作区全目标严格 Clippy 按本次冻结源码接续。[Reverb 开发回归](08-02/README.md#redis-configured-timeout) · [Linux 制品实测](08-04/docker.md#rel-v01-fa485da85-linux)
 
+使用独立 Git 索引核对同一归档的正式品牌表述，83 行来源、许可及外部契约记录通过。四模块台账复算 520 项，42 个工作区包均通过命名与测试入口核对。实际编译器拒绝三种错误命名，正常命名的独立消费者通过。原始记录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/brand-and-module-current.log`。
+
 ## 2026-12-28 候选 16b3311bd 的工作区门禁 {#rel-v01-16b3311bd-workspace}
 
 固定 `16b3311bd211037020c4fd1ffbbf6c87b1531d33`。Git 归档 SHA-256 为 `18818ddda0ab444f24aacf4d1288be020aaa3b3c102385527f331c89e1af5104`，构建与文档隔离源码各有 8,128 个普通文件逐字节匹配。根和独立验收锁文件的 SHA-256 分别为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e` 与 `d356a0e742077b58e8e4eec1801a8d2ecbd9697fde647989e316f67925557270`。

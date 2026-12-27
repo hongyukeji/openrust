@@ -1,5 +1,13 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## fa485da85 在 Docker Desktop WSL2 的自动恢复 {#rel-v01-fa485da85-wsl2-hosting}
+
+使用候选轻量 OCI 镜像、同一快照的 Compose 配置和隔离 PostgreSQL 18.7、Redis 8.12.0。五个服务健康，三条迁移重跑保持不变，实际首页、健康端点、静态资源和 API 404 均通过。隔离应用被强制终止后，`unless-stopped` 只重启原容器一次，HTTP 与在途队列作业恢复。
+
+发出 SIGTERM 后，持锁的 PostgreSQL 作业完成再退出。显式停止后代理返回 502，应用保持停止。重启服务后返回 200 并处理停机期间入队的作业，保留原迁移、数据和挂载标记。首次误用了关闭自动重启的轻量部署探针配置，校验在检查策略时退出。复验换用原托管夹具，让应用继承同候选 Compose 的 `unless-stopped`。守卫在 107.27 秒退出 0，回收了隔离服务。Buildx 另执行同一 Dockerfile 的 `linux/amd64,linux/arm64` 静态检查，无警告。
+
+原始记录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/` 的 `docker-default-hosting-retry.log` 和 `docker-buildx-check-current.log`。 [两套 Linux 制品](08-04/docker.md#rel-v01-fa485da85-linux) · [其他 Docker 后端条件](#rel-v01-p0-10-windows-external)
+
 ## fa485da85 Windows x64 轻量 ZIP 的登录会话托管 {#rel-v01-fa485da85-windows-default-hosting}
 
 原生 Windows x64 从含空格路径解包该冻结候选的轻量 ZIP，使用仅含 System32 的应用 PATH 启动。SQLite、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 通过三条迁移及空重跑、Artisan、HTTP 和独立数据库 Worker。SQLite 另验配置、缓存恢复和维护模式。ConPTY 的安装向导验证密码隐藏、连接失败后取消和已有配置保留。 [归档、许可及 PE 摘要](extension-release-licenses.md#rel-v01-fa485da85-windows-default-zip)
