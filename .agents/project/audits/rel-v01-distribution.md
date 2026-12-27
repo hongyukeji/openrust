@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+<a id="rel-v01-5af36abe7-linux-full-license"></a>
+
+## 2026-12-27 冻结候选完整 Linux 镜像的许可
+
+`linux-full-licenses.zip` 绑定冻结候选 `5af36abe7` 的完整 Linux x86_64 OCI 索引 `sha256:2c2a7bf39b6479e0c46643fe6c615825ea9fb919c5f00f4de9ddaff41e06d53a`。随附包 SHA-256 为 `6cb665cc6088dd5773f50ff872fcbb0e5f05393915c676c6489b09a86ccc3c21`。核对 831 项锁定普通依赖、1,681 个 ZIP 条目的 CRC 和原文、实际镜像的项目、Webhook、Passkeys 和工具链声明，以及八份不同的 MPL 对应源码。镜像中的 106 份 Debian 版权和 14 个通用许可与已取件的 75 个源版本一致。原始结果为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/linux-full-licenses.log`。 [完整 Linux 运行证据](08-04/docker.md#rel-v01-5af36abe7-linux-full) · [对应源码收件演练](#rel-v01-5af36abe7-download)
+
 <a id="rel-v01-5af36abe7-download"></a>
 
 ## 2026-12-27 冻结候选 5af36abe7 的许可与对应源码取件

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的 Linux x86_64 完整 Release 复用 69 项已验安装产出，从 44 个默认 feature 构建并通过实际 Compose。MySQL 的 94 条迁移含三条新增 Webhook 迁移，Redis Worker、HTTP、关停和重建恢复通过，匹配许可附八份 MPL 源码。 [完整镜像](audits/08-04/docker.md#rel-v01-5af36abe7-linux-full) · [许可证明](audits/rel-v01-distribution.md#rel-v01-5af36abe7-linux-full-license)
+
 2026-12-27 冻结候选 `5af36abe7` 的 Windows 轻量 ZIP 与 Docker Desktop WSL2 后端均复验了自动拉起、实际 Worker 接续和正常关停。 [两类托管证据](audits/rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting)
 
 2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 通过 3 项同步启动用例和 4 项认证邮件用例。实测捕获 `Rc` 的回调、跨线程启动、Artisan，以及 SQLite、MySQL、SMTP 的密码重置和邮箱验证。 [启动与认证邮件记录](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth)

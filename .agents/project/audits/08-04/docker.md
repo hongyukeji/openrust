@@ -1,5 +1,17 @@
 # Docker 开发与部署
 
+<a id="rel-v01-5af36abe7-linux-full"></a>
+
+## 5af36abe7 Linux x86_64 完整镜像与 Compose
+
+在冻结提交 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 的 Git 归档中复用 `8e97ccf10` 已经实际安装并验收的 69 项产出。核对两提交之间与产出的交集只有 `Cargo.toml`，只合入已验安装器生成的默认 feature 行，保留冻结源码的其余清单和锁文件。生成清单包含 44 个默认 feature，SHA-256 为 `79889182489e3293f411a479dd7d3f543aa4ac80aeef254de01538941c067e5d`。 [完整安装](../00-03/init-full.md#rel-v01-8e97c-windows-install)
+
+经守卫 `rel-v01-linux` 使用 Docker Desktop 与项目 Dockerfile 构建 `linux/amd64`，Rust 1.99.0 使用锁定依赖及 `standalone`。构建守卫计时 1867.45 秒，正常退出。OCI 索引为 `sha256:2c2a7bf39b6479e0c46643fe6c615825ea9fb919c5f00f4de9ddaff41e06d53a`，`/app/main` SHA-256 为 `0c71bad58fff3534db2027f038507c57eb8382e96fbaa5ea1df5c990fdaa725a`。实际运行层通过 `x86_64`、UID 10001、SIGTERM、无 Rust 工具链和 11 份许可与声明的逐字节核对。
+
+五服务 Compose 使用隔离 MySQL 8.4.13 和 Redis 8.12.0。实际 Artisan 验证包发现、Passport 密钥、生效配置和 94 条迁移，包含 Webhook 终态重放来源、发布副本审计及投递查询键三条新增迁移。重复迁移后账本及批次一致。独立与常驻 Redis Worker 消费实际作业，HTTP 通过首页、健康、静态文件、JSON 404 与 Fortify 注册页。SIGTERM、代理 502 后恢复 200、停机期间作业接续，以及保留存储和迁移账本的容器重建均通过。部署探针 80.55 秒正常退出，容器及网络按本轮项目名回收。
+
+源码投影、OCI 元数据和执行日志位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `full-projection.json`、`linux-full.metadata.json` 和 `linux-full.log`。 [完整镜像的匹配许可](../rel-v01-distribution.md#rel-v01-5af36abe7-linux-full-license)
+
 <a id="rel-v01-5af36abe7-linux-default"></a>
 
 ## 5af36abe7 Linux x86_64 轻量镜像与 Compose
