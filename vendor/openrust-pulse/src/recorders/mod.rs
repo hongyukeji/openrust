@@ -106,9 +106,7 @@ impl Recorders {
 
     fn sampled_options(&self, name: &str, seed: Option<&str>) -> Result<Option<Value>> {
         let options = self.options(name);
-        if options == Value::Bool(false)
-            || options.get("enabled").and_then(Value::as_bool) == Some(false)
-        {
+        if !concerns::recorder_enabled(&options) {
             return Ok(None);
         }
         let rate = concerns::configured_sample_rate(options.get("sample_rate"));
@@ -918,9 +916,7 @@ pub(crate) async fn register_defaults(app: &Application) -> Result<()> {
         let settings = config
             .get(&format!("pulse.recorders.{}", recorder.name()))
             .unwrap_or(Value::Bool(false));
-        if settings != Value::Bool(false)
-            && settings.get("enabled").and_then(Value::as_bool) != Some(false)
-        {
+        if concerns::recorder_enabled(&settings) {
             register_recorder(app, &dispatcher, recorder, &options)?;
         }
     }

@@ -1,7 +1,15 @@
 use crate::{Error, Result};
-use openrust::support::php_numeric_json_string;
+use openrust::support::{php_numeric_json_string, php_value_truthy};
 use pcre2::bytes::Regex;
 use serde_json::Value;
+
+pub(super) fn recorder_enabled(options: &Value) -> bool {
+    options != &Value::Bool(false)
+        && options
+            .get("enabled")
+            .filter(|value| !value.is_null())
+            .is_none_or(php_value_truthy)
+}
 
 fn expression(pattern: &str) -> Result<(Regex, bool)> {
     let pattern = pattern.trim_start_matches(|c| matches!(c, '\t'..='\r' | ' '));

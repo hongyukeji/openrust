@@ -64,7 +64,7 @@ The Servers card shows average CPU and memory history for the selected period al
 
 ## Recorders {#recorders}
 
-Configure `pulse.recorders` using the type names `CacheInteractions`, `Exceptions`, `Queues`, `SlowJobs`, `SlowOutgoingRequests`, `SlowQueries`, `SlowRequests`, `UserJobs`, `UserRequests` and `Servers`. Set a recorder to `false` or `enabled=false` to disable registration at startup. `sample_rate` accepts numbers and numeric strings from 0 to 1. Slow recorder `threshold` values accept numbers and numeric strings in milliseconds. `ignore` accepts PCRE patterns with PHP-style delimiters.
+Configure `pulse.recorders` using the type names `CacheInteractions`, `Exceptions`, `Queues`, `SlowJobs`, `SlowOutgoingRequests`, `SlowQueries`, `SlowRequests`, `UserJobs`, `UserRequests` and `Servers`. Set a recorder to `false`, or set its `enabled` option to `false`, `0`, `"0"` or an empty string to disable it. An omitted or null `enabled` option uses the enabled default. `sample_rate` accepts numbers and numeric strings from 0 to 1. Slow recorder `threshold` values accept numbers and numeric strings in milliseconds. `ignore` accepts PCRE patterns with PHP-style delimiters.
 
 `Queues`, `UserJobs`, and `SlowJobs` match `ignore` patterns against the job display name. A command dispatched with `Artisan::queue`, for example, matches by command name. `SlowJobs` also uses the display name for threshold rules and aggregation. It measures each attempt from `JobProcessing` to the first success, failure, or release after an exception. It skips the `sync` connection.
 

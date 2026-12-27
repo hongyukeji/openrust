@@ -966,7 +966,7 @@ fn recorder_database_config(
     Ok(values)
 }
 
-struct PulseRecordingConfig(serde_json::Value);
+struct PulseRecordingConfig(&'static str, serde_json::Value);
 
 impl openrust::support::ServiceProvider for PulseRecordingConfig {
     fn config(
@@ -974,7 +974,7 @@ impl openrust::support::ServiceProvider for PulseRecordingConfig {
         repository: &dyn openrust::contracts::config::Repository,
         _: &openrust::config::Environment,
     ) -> openrust::support::ProviderResult {
-        repository.set("pulse.enabled", self.0.clone())?;
+        repository.set(self.0, self.1.clone())?;
         Ok(())
     }
 }
@@ -1018,7 +1018,7 @@ async fn provider_applies_the_recording_switch_to_manual_and_automatic_recorders
                 .with_config(recorder_database_config)
                 .with_providers(vec![
                     Box::new(PulseServiceProvider),
-                    Box::new(PulseRecordingConfig(configured.clone())),
+                    Box::new(PulseRecordingConfig("pulse.enabled", configured.clone())),
                     Box::new(AuthProvider),
                 ])
                 .with_route_files(Routing::default().api(|| {
@@ -1076,6 +1076,64 @@ async fn provider_applies_the_recording_switch_to_manual_and_automatic_recorders
                 .to_string()
                 .contains("/historical-request")
         );
+    }
+}
+
+#[tokio::test]
+async fn recorder_options_control_startup_registration_and_current_request_recording() {
+    use openrust::contracts::foundation::Application as _;
+
+    let key = "pulse.recorders.SlowRequests.enabled";
+    for (configured, enabled) in [
+        (json!(false), false),
+        (json!(0), false),
+        (json!("0"), false),
+        (json!(""), false),
+        (json!(null), true),
+        (json!("1"), true),
+    ] {
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_config(recorder_database_config)
+                .with_providers(vec![
+                    Box::new(PulseServiceProvider),
+                    Box::new(PulseRecordingConfig(key, configured.clone())),
+                    Box::new(AuthProvider),
+                ])
+                .with_route_files(Routing::default().api(|| {
+                    Route::get("/recorder-options", recording_config_probe)?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        let response = app.get("/api/recorder-options").await.unwrap();
+        response.assert_ok();
+        assert_eq!(
+            response.try_json::<serde_json::Value>().unwrap(),
+            json!({"recording": true,"request_recorder": enabled}),
+            "{key}={configured}"
+        );
+        let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+        let kinds = ["slow_request".into()];
+        let totals = || storage.aggregate_total(&kinds, "count", 3600);
+        assert_eq!(
+            totals()
+                .await
+                .unwrap()
+                .get("slow_request")
+                .copied()
+                .flatten(),
+            enabled.then_some(1.0),
+            "{key}={configured}"
+        );
+        if enabled {
+            app.app().config().unwrap().set(key, json!(0)).unwrap();
+            app.get("/api/recorder-options").await.unwrap().assert_ok();
+            assert_eq!(totals().await.unwrap()["slow_request"], Some(1.0));
+        }
     }
 }
 
@@ -2640,6 +2698,7 @@ async fn native_dashboard_gate_published_view_and_metrics_reject_invalid_periods
 }
 #[tokio::test]
 async fn native_server_beats_throttle_and_commands_use_configured_cache() {
+    use openrust::contracts::foundation::Application as _;
     use openrust_pulse::recorders::{Memory, Servers};
     let mut app = app();
     app.artisan(["migrate", "--force"])
@@ -2652,11 +2711,19 @@ async fn native_server_beats_throttle_and_commands_use_configured_cache() {
         total: 8192,
         used: 2048,
     })));
-    // Application scope is installed by Artisan; its SharedBeat invokes the same sampler.
+    let config = application.config().unwrap();
+    let enabled = "pulse.recorders.Servers.enabled";
+    config.set(enabled, json!("0")).unwrap();
     app.artisan(["pulse:check", "--once"])
         .await
         .assert_successful();
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    assert!(storage.values("system", None).await.unwrap().is_empty());
+    config.set(enabled, json!(null)).unwrap();
+    // Application scope is installed by Artisan; its SharedBeat invokes the same sampler.
+    app.artisan(["pulse:check", "--once"])
+        .await
+        .assert_successful();
     let values = storage.values("system", None).await.unwrap();
     assert_eq!(values.len(), 1);
     let Some(openrust::database::Value::Text(value)) = values[0].get("value") else {

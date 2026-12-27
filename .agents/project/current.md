@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Pulse 在启动注册、请求和服务器心跳采样时共用记录器开关规则。三库实测实际 HTTP、动态停用和仓储，SQLite 另验 Artisan 心跳恢复。 [记录器开关](audits/pulse/README.md#individual-recorder-switch-values)
+
 2026-12-27 LR-03 声明式多态预加载在链式调用中保留目标枚举。三库验证关系合并和子关系，独立编译实测枚举外目标拒绝。 [多态预加载目标类型](audits/02-04/README.md#chained-morph-target-types)
 
 2026-12-27 Pulse 的缓冲上限接受数字文本。三库实测同一 HTTP 请求重新配置、触发实际写入以及无效输入的恢复。 [缓冲上限](audits/pulse/README.md#numeric-ingest-buffer)

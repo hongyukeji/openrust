@@ -53,9 +53,7 @@ impl Servers {
             .config
             .get("pulse.recorders.Servers")
             .unwrap_or(false.into());
-        if options == false
-            || options.get("enabled").and_then(serde_json::Value::as_bool) == Some(false)
-        {
+        if !super::concerns::recorder_enabled(&options) {
             return Ok(());
         }
         let cache_name = self

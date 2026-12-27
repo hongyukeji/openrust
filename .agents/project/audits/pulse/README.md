@@ -1,5 +1,11 @@
 # Pulse
 
+## 单个记录器的采集开关 {#individual-recorder-switch-values}
+
+2026-12-27 从 `7c8351d6c` 接续。固定 Pulse 依 PHP 真值检查记录器 `enabled`，空配置项回退到开启。SQLite 实际 HTTP 对照中，`SlowRequests.enabled=0` 时仍注册记录器，`Servers.enabled="0"` 时实测 `pulse:check --once` 仍入库。默认注册、请求期间的采样判定和服务器采样现在复用同一判定。 [固定 Pulse 记录器注册](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L99-L118)
+
+Windows x64、Rust 1.99.0。SQLite 的 Concerns 5 项、Provider 45 项及 Worker 3 项通过，Artisan 心跳实测停用与恢复。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `recorder_options_control_startup_registration_and_current_request_recording`。三库核对应用启动注册、运行时停用、实际 HTTP 与仓储记录。库及三个测试目标通过严格 Clippy，改动范围通过格式、三语正文与品牌检查。日志为 `target/tmp/artisan-db-sqlsrv/pulse-recorder-switch-{baseline,final}.log`。
+
 ## 缓冲上限的数字文本配置 {#numeric-ingest-buffer}
 
 2026-12-27 从 `a10bf5242` 接续。固定 Pulse 在每次检查时把当前配置同已缓冲数量比较。SQLite 实际 HTTP 基线在上限从默认值换成 `"1e0"` 或 `"0"` 后仍保留记录，最终只能显式刷入。配置仓储现在接受可表示的非负整数及数字文本。严格超过上限才自动写入，负值和溢出按配置错误处理，已接收的内容仍可显式入库。 [固定 Pulse 缓冲检查](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Pulse.php#L324-L346)

@@ -64,7 +64,7 @@ gate.define_guest("viewPulse", |user, _| Box::pin(async move {
 
 ## 记录器 {#recorders}
 
-`pulse.recorders` 按类型名称配置 `CacheInteractions`、`Exceptions`、`Queues`、`SlowJobs`、`SlowOutgoingRequests`、`SlowQueries`、`SlowRequests`、`UserJobs`、`UserRequests` 和 `Servers`。`false` 或 `enabled=false` 在启动时关闭该记录器。`sample_rate` 接受 0 至 1 的数值或数字字符串。慢记录的 `threshold` 以毫秒为单位，可用数值或数字字符串。`ignore` 接受 PHP 分隔符形式的 PCRE 模式。
+`pulse.recorders` 按类型名称配置 `CacheInteractions`、`Exceptions`、`Queues`、`SlowJobs`、`SlowOutgoingRequests`、`SlowQueries`、`SlowRequests`、`UserJobs`、`UserRequests` 和 `Servers`。将记录器设为 `false`，或将其 `enabled` 选项设为 `false`、`0`、`"0"` 或空字符串即可关闭。省略 `enabled` 或将其设为 `null` 时默认开启。`sample_rate` 接受 0 至 1 的数值或数字字符串。慢记录的 `threshold` 以毫秒为单位，可用数值或数字字符串。`ignore` 接受 PHP 分隔符形式的 PCRE 模式。
 
 `Queues`、`UserJobs` 和 `SlowJobs` 按任务显示名匹配 `ignore`。例如，通过 `Artisan::queue` 派发的任务以命令名匹配。`SlowJobs` 也用任务显示名匹配阈值规则和汇总慢任务。每次尝试从 `JobProcessing` 开始计时，到首个成功、失败或异常后释放事件为止。`sync` 连接不计入。
 
