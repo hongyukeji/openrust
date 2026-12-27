@@ -62,7 +62,13 @@ async fn send(address: SocketAddr, request: &str) -> String {
 
 fn routes() -> Result<(), RoutingError> {
     Route::get("/data", data)?;
+    Route::get("/normalized-origin", normalized_origin)?;
     Ok(())
+}
+
+fn normalized_origin(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    request.headers_mut().remove(::http::header::ORIGIN);
+    data(request)
 }
 
 fn data(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -219,9 +225,14 @@ async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
     kernel.bootstrap().await.unwrap();
     let (address, server) = listen(Arc::new(kernel)).await;
 
-    for (method, expected_status, extra) in [
-        ("GET", "200", ""),
-        ("OPTIONS", "200", "Access-Control-Request-Method: GET\r\n"),
+    for (method, path, extra) in [
+        ("GET", "/api/data", ""),
+        ("GET", "/api/normalized-origin", ""),
+        (
+            "OPTIONS",
+            "/api/data",
+            "Access-Control-Request-Method: GET\r\n",
+        ),
     ] {
         for (origin, allowed) in [
             ("Origin: https://client.test\r\n", true),
@@ -229,13 +240,10 @@ async fn cors_checks_a_single_origin_on_preflight_and_routed_responses() {
             ("", false),
         ] {
             let request = format!(
-                "{method} /api/data HTTP/1.1\r\nHost: app.test\r\n{origin}{extra}Connection: close\r\n\r\n"
+                "{method} {path} HTTP/1.1\r\nHost: app.test\r\n{origin}{extra}Connection: close\r\n\r\n"
             );
             let response = send(address, &request).await;
-            assert!(
-                response.starts_with(&format!("HTTP/1.1 {expected_status} ")),
-                "{response}"
-            );
+            assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
             assert_eq!(
                 response.contains("access-control-allow-origin: https://client.test"),
                 allowed,

@@ -209,7 +209,12 @@ impl HandleCors {
         }))
     }
 
-    fn apply(&self, request: &Request, response: &mut Response, preflight: bool) {
+    fn apply(
+        &self,
+        response: &mut Response,
+        origin: Option<HeaderValue>,
+        preflight_headers: Option<&HeaderMap>,
+    ) {
         let headers = &mut response.parts_mut().headers;
         if matches!(self.methods, Allowed::Reflect) {
             vary(headers, ACCESS_CONTROL_REQUEST_METHOD);
@@ -217,7 +222,10 @@ impl HandleCors {
         if matches!(self.headers, Allowed::Reflect) {
             vary(headers, ACCESS_CONTROL_REQUEST_HEADERS);
         }
-        if let Some(origin) = self.origins.allowed(request, headers) {
+        if matches!(self.origins, Origins::Reflect { .. }) {
+            vary(headers, ORIGIN);
+        }
+        if let Some(origin) = origin {
             headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
         }
         if self.credentials {
@@ -226,16 +234,16 @@ impl HandleCors {
                 HeaderValue::from_static("true"),
             );
         }
-        if preflight {
+        if let Some(request_headers) = preflight_headers {
             self.methods.apply(
                 headers,
-                request.headers(),
+                request_headers,
                 ACCESS_CONTROL_ALLOW_METHODS,
                 ACCESS_CONTROL_REQUEST_METHOD,
             );
             self.headers.apply(
                 headers,
-                request.headers(),
+                request_headers,
                 ACCESS_CONTROL_ALLOW_HEADERS,
                 ACCESS_CONTROL_REQUEST_HEADERS,
             );
@@ -263,12 +271,13 @@ impl Middleware for HandleCors {
                 && request
                     .headers()
                     .contains_key(ACCESS_CONTROL_REQUEST_METHOD);
+            let origin = self.origins.allowed(request.headers().get(ORIGIN));
             let mut response = if preflight {
                 Response::empty(StatusCode::OK)
             } else {
                 next.run(request).await
             };
-            self.apply(request, &mut response, preflight);
+            self.apply(&mut response, origin, preflight.then(|| request.headers()));
             Ok(response)
         })
     }
@@ -338,7 +347,7 @@ impl Origins {
         })
     }
 
-    fn allowed(&self, request: &Request, headers: &mut HeaderMap) -> Option<HeaderValue> {
+    fn allowed(&self, origin: Option<&HeaderValue>) -> Option<HeaderValue> {
         match self {
             Self::Fixed(origin) => Some(origin.clone()),
             Self::Reflect {
@@ -346,8 +355,7 @@ impl Origins {
                 exact,
                 patterns,
             } => {
-                vary(headers, ORIGIN);
-                let origin = request.headers().get(ORIGIN)?;
+                let origin = origin?;
                 let value = origin.to_str().ok()?;
                 (valid_origin(value)
                     && (*any || exact.contains(origin) || patterns.is_match(value)))

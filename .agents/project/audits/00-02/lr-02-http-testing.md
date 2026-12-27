@@ -1,5 +1,11 @@
 # LR-02 HTTP 测试应用与响应
 
+## CORS 在转交请求前判断来源 {#cors-incoming-origin}
+
+2026-12-28 从 `46a21378a` 接续。固定 Laravel Rust 在转交普通请求前判断 `Origin`，在返回时将结果应用于响应。OpenRust 基线在处理器规范化请求头后才判断，实际 TCP 返回 HTTP 200 却缺少允许来源。现在全局中间件在调用后续处理前取得允许来源，返回时继续按现有顺序合并 `Vary`、凭据及公开响应头。预检仍由中间件直接应答。 [固定 HTTP 热路径与 CORS](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo test --locked --offline -p openrust-framework --test middleware_lifecycle`，5 项通过。实际 TCP 核对三种来源在普通路由、规范化标头的路由及预检中的结果，同套件覆盖 404、跳过策略及现有 `Vary`。定向严格 Clippy、所涉格式和三语正文通过。日志见 `target/tmp/fixed-delta-close/cors-baseline.log`、`framework-fixed-literals.log` 和 `cors-docs.log`。
+
 ## Windows 异常诊断的源码路径 {#windows-error-source-paths}
 
 2026-12-26 从 `94ff1a331` 接续。原生 Windows 在 `native_error` 和 `http_panic_boundary` 各复现三项失败。实际 Rust 调用位置和 HTTP 诊断使用反斜线，测试只匹配正斜线。结构化文件名现在按路径组件比对，HTML 和消息中的文件位置在比对时统一分隔符。仍逐项核对目标文件、行号、错误类型及敏感字段脱敏。

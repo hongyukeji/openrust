@@ -1280,6 +1280,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 动态可信代理名单和非可信转发头清理已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#动态可信代理)
 - [ ] 可信主机字面名单与全局栈编辑已接入，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#可信主机名单)
 - [ ] 全局 SecurityHeaders 及提前响应处理已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#默认安全响应头)
+- [x] CORS 在转交请求前检查来源。真实 TCP 核对处理器规范化请求头、预检、404 和 `Vary`。 [开发回归](audits/00-02/lr-02-http-testing.md#cors-incoming-origin)
 - [ ] 逐次恢复限流与多周期 Throttle 已接入缓存 CAS，待集中验收并发重试、有效期和额度归还。 [开发记录](audits/00-02/lr-02-http-testing.md#逐次恢复限流)
 - [ ] 请求身份已接入表单授权、当前密码、数字限流和数据库唯一性排除，待集中验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 - [ ] Rust 视图资源函数和开发重启通知已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#开发服务重启通知)
