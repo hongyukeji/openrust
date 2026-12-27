@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 2026-12-27 Linux 轻量镜像许可 {#rel-v01-c0f3ffe41-linux-licenses}
+
+为 `c0f3ffe41` 的 Linux x86_64 轻量镜像生成本机许可随附包，绑定 OCI 索引 `sha256:8e8e2cab877e3468e07aebc1ef3f10402bde56936eaf3908788b2f0fd2ba84ef`。逐条核对 987 个 ZIP 条目的 CRC 和字节。采用已复验的 440 项普通 Cargo 依赖及四份 MPL 对应源码，逐项从实际镜像核对当前项目声明、106 份 Debian 版权文件和 14 个通用许可文件名。Debian 二进制包版本与对应源码索引均与之前的 75 个源码包和 241 份已校验文件匹配。 [镜像和 Compose 验收](08-04/docker.md#rel-v01-c0f3ffe41-linux-default) · [历史对应源码下载](#rel-v01-p0-12-download)
+
+许可随附包 SHA-256 为 `ff2ba3702b4aa4945a64dc7e70068317afcb6006fc21e8e138cebae6fa5aedea`，日志及绑定清单位于 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/` 下的 `linux-licenses.log` 和 `linux-license-companion/manifest.json`。实际镜像下载渠道及正式分发仍按原条件验收。
+
 ## 2026-12-27 Windows 轻量候选许可与下载 {#rel-v01-c0f3ffe41-windows-licenses}
 
 Rust 1.99.0 按根锁文件重算 Windows x86_64 和 Linux x86_64 的轻量与完整依赖集合。普通依赖及加入构建依赖后，Windows 两套分别为 450／471、850／871，Linux 两套为 440／461、831／852。与原始账本逐项比较，包名、版本及许可集合一致。锁文件仅新增 Telescope 对已锁定 `percent-encoding` 的引用。记录位于 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/dependency-licenses.log`。

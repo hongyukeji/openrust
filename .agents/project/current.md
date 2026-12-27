@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 固定候选 `c0f3ffe41` 的 Linux x86_64 轻量 Release 镜像已通过 SQLite 独立容器、MySQL 和 PostgreSQL 的 Compose 部署，核对迁移、HTTP、Artisan、Worker、SIGTERM 与代理恢复。匹配的许可包复核四份 MPL 对应源码和当前镜像 106 份 Debian 版权。 [部署验收](audits/08-04/docker.md#rel-v01-c0f3ffe41-linux-default) · [镜像许可](audits/rel-v01-distribution.md#rel-v01-c0f3ffe41-linux-licenses)
+
 2026-12-27 固定候选 `c0f3ffe41` 的 Windows x64 轻量 Release 已从独立 ZIP 通过 SQLite、MySQL、PostgreSQL、Artisan、Worker、HTTP 和 ConPTY 验收。轻量 ZIP 和两份文档 ZIP 连同许可包均通过本机收件验收，复核四份 MPL 对应源码与八组锁定依赖集合。 [制品验收](audits/extension-release-licenses.md#rel-v01-c0f3ffe41-windows-default-zip) · [收件验收](audits/rel-v01-distribution.md#rel-v01-c0f3ffe41-windows-licenses)
 
 2026-12-27 集中验收固定 `c0f3ffe41`。Windows x64 全仓格式与严格 Clippy、真实 HTTP、Artisan、SQLite 迁移和 Worker 重启已通过。39 库 Rustdoc 与三语站点双前缀通过浏览器验收，两份文档制品及匹配的许可包通过本机收件测试。 [应用候选](audits/rel-v01-msrv.md#rel-v01-c0f3ffe41-windows) · [文档候选](audits/laravel-rust-navigation.md#rel-v01-c0f3ffe41-docs) · [许可下载](audits/rel-v01-distribution.md#rel-v01-c0f3ffe41-doc-licenses)

@@ -1,5 +1,13 @@
 # Docker 开发与部署
 
+## c0f3ffe41 Linux x86_64 轻量镜像与 Compose {#rel-v01-c0f3ffe41-linux-default}
+
+从 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的冻结源码，经 Windows Docker Desktop Linux 引擎 29.10.1、Compose 5.8.1、Buildx 0.39.0 使用项目 Dockerfile 构建 `linux/amd64` 轻量镜像。Rust 1.99.0 按根锁文件构建 `standalone` Release。Rust Bookworm 与 Debian Bookworm Slim 基础镜像摘要沿用已验版本。首次运行在 32 GB 停线后由守卫停止，持锁回收完成后复用 Docker 缓存重跑，构建 649.89 秒退出 0。
+
+本机 OCI 索引为 `sha256:8e8e2cab877e3468e07aebc1ef3f10402bde56936eaf3908788b2f0fd2ba84ef`，`/app/main` 的 SHA-256 为 `34a6e8766a35138af8005e8c125405767c4caaa58bc962f8b36e74e469a84d8e`。核对实际 x86_64、UID 10001、SIGTERM 配置、运行层工具链状态及三份发行许可原件。
+
+SQLite 独立容器、PostgreSQL 18.7 和 MySQL 8.4.13 的 Compose 均通过三条迁移、幂等重跑及无待执行项、Artisan、真实 HTTP、独立与常驻 Worker、SIGTERM 和启动恢复。Compose 使用隔离 Redis 8.12.0 核对代理暂时返回 502、后续恢复 200。PostgreSQL 的在途任务完成后应用才退出。测试容器已回收。运行日志为 `target/tmp/artisan-db-sqlsrv/rc-c0f3ffe41/linux-default-{build,retry}.log`。完整镜像和生产部署按原证据与外部条件跟踪。 [当前镜像许可](../rel-v01-distribution.md#rel-v01-c0f3ffe41-linux-licenses)
+
 <a id="rel-v01-p0-09-linux-default"></a>
 
 ## REL-V01 Linux x86_64 默认镜像与 Compose
