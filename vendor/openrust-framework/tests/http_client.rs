@@ -1240,6 +1240,132 @@ async fn native_upload_replays_files_and_reuses_the_configured_transport() {
 }
 
 #[tokio::test]
+async fn received_uploads_can_be_forwarded_after_the_original_request_ends() {
+    use std::{io, path::PathBuf, sync::Mutex};
+
+    use openrust::{
+        contracts::{container::Container as _, foundation::Application as _},
+        foundation::configuration::Routing,
+        http::{HttpError, HttpFuture, Request, Response, UploadedFile, client},
+        support::facades::App,
+        testing::{MakesHttpRequests, TestApp},
+    };
+
+    #[derive(Default)]
+    struct CapturedUpload(Mutex<Option<(client::Attachment, PathBuf)>>);
+
+    fn capture(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let file = request
+                .file("original")
+                .await?
+                .ok_or(HttpError::InvalidRequest)?;
+            assert_eq!(file.get_client_mime_type(), Some("text/plain"));
+            let path = file.path().await.unwrap().to_owned();
+            let capture = App::make::<CapturedUpload>().await.unwrap();
+            *capture.0.lock().unwrap() = Some((client::Attachment::from(&file), path));
+            Ok(Response::empty(StatusCode::NO_CONTENT))
+        })
+    }
+
+    let fixture = TestApp::create(|builder| {
+        builder.with_route_files(Routing::default().api(
+            |router: &mut openrust::routing::Router| {
+                router.post("/receive", capture);
+                Ok(())
+            },
+        ))
+    })
+    .unwrap();
+    let capture = Arc::new(CapturedUpload::default());
+    fixture.app().container().instance(capture.clone()).unwrap();
+    fixture
+        .app()
+        .post("/api/receive")
+        .attach(
+            "original",
+            client::Attachment::fake_image("photo.png", 2, 3)
+                .named("received.dat")
+                .mime("text/plain"),
+        )
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    let (staged, path) = capture.0.lock().unwrap().take().unwrap();
+    let original = tokio::fs::read(&path).await.unwrap();
+    assert!(original.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    let fallback = UploadedFile::from_bytes(
+        "folder/note.txt".to_owned(),
+        Some("image/png".to_owned()),
+        axum::body::Bytes::from_static(b"\0unknown"),
+    );
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let counted = attempts.clone();
+    let expected = original.clone();
+    let (origin, task) = serve(Router::new().route(
+        "/upload",
+        any(move |headers: HeaderMap, body: axum::body::Bytes| {
+            let attempt = counted.fetch_add(1, Ordering::Relaxed);
+            let expected = expected.clone();
+            async move {
+                let boundary =
+                    multer::parse_boundary(headers[header::CONTENT_TYPE].to_str().unwrap())
+                        .unwrap();
+                let mut form = multer::Multipart::new(
+                    futures_util::stream::once(async move { Ok::<_, io::Error>(body) }),
+                    boundary,
+                );
+                for (name, filename, mime, bytes) in [
+                    ("photo", "received.dat", "image/png", expected.as_slice()),
+                    ("note", "note.txt", "text/plain", b"\0unknown".as_slice()),
+                ] {
+                    let field = form.next_field().await.unwrap().unwrap();
+                    assert_eq!(field.name(), Some(name));
+                    assert_eq!(field.file_name(), Some(filename));
+                    assert_eq!(
+                        field.content_type().map(|mime| mime.essence_str()),
+                        Some(mime)
+                    );
+                    assert_eq!(field.bytes().await.unwrap().as_ref(), bytes);
+                }
+                assert!(form.next_field().await.unwrap().is_none());
+                if attempt == 0 {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::OK
+                }
+            }
+        }),
+    ))
+    .await;
+
+    fixture
+        .app()
+        .scope(async {
+            let request = client::post(format!("{origin}/upload"))
+                .attach("photo", staged)
+                .attach("note", &fallback)
+                .configure_transport(|builder| builder.no_proxy())
+                .retry(2, Duration::ZERO);
+            drop(fallback);
+            {
+                let fake = client::fake();
+                request.clone().await.unwrap();
+                let sent = fake.sent();
+                assert_eq!(sent.len(), 1);
+                assert_eq!(sent[0].files()[0].contents(), original);
+                assert_eq!(sent[0].files()[0].content_type(), "image/png");
+                assert_eq!(sent[0].files()[1].contents(), b"\0unknown");
+            }
+            request.await.unwrap().ensure_successful().unwrap();
+        })
+        .await;
+    assert_eq!(attempts.load(Ordering::Relaxed), 2);
+    assert!(!path.exists(), "转发完成后应释放原上传暂存文件");
+    task.abort();
+}
+
+#[tokio::test]
 async fn native_recorded_raw_upload_replays_the_recorded_bytes() {
     assert_native_recorded_upload_replays_the_recorded_bytes(false).await;
 }

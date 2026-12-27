@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 原生 HTTP 客户端可直接从 `&UploadedFile` 构造附件。附件在出站请求和重试完成前持有上传暂存文件。 [上传文件转发](audits/06-04/README.md#forward-received-upload)
+
 2026-12-27 Pulse 在请求终止时读取同一请求实例的备用身份，延后工作可通过 `remember_user` 归因。已有认证身份保持优先。 [请求终止用户归因](audits/pulse/README.md#termination-remembered-user)
 
 2026-12-27 Telescope 可记录集合批次下一层普通与多态关联查询的应用位置。三库 HTTP 核对调用行、批次缓存及未知别名拒绝。 [集合批次嵌套查询](audits/telescope/README.md#nested-related-batch-callers)

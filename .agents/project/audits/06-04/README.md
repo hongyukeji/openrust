@@ -1,5 +1,13 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## LR-04 转发已接收的上传文件 {#forward-received-upload}
+
+2026-12-27 从 `5809b5cc4` 接续。固定 Laravel Rust 支持将 `&UploadedFile` 转为出站 `Attachment`，并优先采用实际内容检测结果。OpenRust 的应用消费者在相同转换处无法编译。现在附件持有接收上传的副本，待出站请求和重试完成后才释放受管暂存文件。出站原生路径沿用文件流，测试模拟读取同一文件，已有内存上传共享字节。转发保留原文件名，未知内容类型按文件名推断。 [固定上传转发入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/http/upload.rs#L473-L498)
+
+新增测试通过应用 HTTP 内核接收 multipart，结束入站请求后用 Fake 核对录制，再以真实 TCP 核对两次出站 multipart，首次为 503、第二次成功。接收方核对检测出的 PNG 类型、原文件字节、未知内容的文件名回退，以及请求完成后暂存文件已释放。文件名回退用例也直接消费 `attach("note", &upload)`。日志 `target/tmp/artisan-db-sqlsrv/http-forwarded-upload-{baseline,targeted,regression}.log`。
+
+Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 test --locked --offline -p openrust-framework --test http_client --test testing_request_attachments`，HTTP 客户端 52 项和入站上传 2 项通过，标为忽略的追踪夹具由父测试实际运行。框架库和两个测试目标的严格 Clippy、范围格式、三语正文及差异检查通过。
+
 ## LR-04 原生 HTTP 构造错误来源 {#native-http-builder-causes}
 
 2026-12-27 从 `9311b0720` 接续。固定 Laravel Rust 在传输构建和 multipart 附件媒体类型无效时，用 `InvalidRequest` 保存 `reqwest` 构造错误。基线通过两项回环消费者复现传输错误只剩 `Configuration`、媒体类型错误只剩 `InvalidRequest` 的通用来源。OpenRust 在传输缓存和附件构造时保留底层错误；错误显示继续使用现有诊断边界。 [固定传输构建](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/service.rs#L315-L336) · [固定附件媒体类型](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/client/src/http/client/body.rs#L127-L145)

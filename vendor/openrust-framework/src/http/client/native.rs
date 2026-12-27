@@ -427,7 +427,8 @@ impl PendingRequest {
                 builder = builder.attach(name, super::Part::text(value));
             }
             let mut files = Vec::new();
-            for (name, attachment) in self.attachments {
+            // 保留上传对象，直到网络发送和重试完成后才释放暂存文件。
+            for (name, attachment) in &self.attachments {
                 let record_as = recording.then(|| name.clone());
                 let (part, recorded) = attachment.outgoing_part(&base, record_as).await?;
                 builder = builder.attach(name, part);

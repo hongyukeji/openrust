@@ -26,6 +26,8 @@ HTTP 状态错误从 `Error::RequestFailed(response)` 迁为 `Error::Status(resp
 
 `body_file(path, mime)` 流式发送文件，默认用文件大小设置 `Content-Length`，空文件为 `0`。使用 `form(fields).attach("report", Attachment::from_path(path))` 上传多部分表单。相对路径按应用根目录解析。请在流式请求及其重试结束前保持文件内容不变。启用测试模拟时，客户端只缓冲一次每个文件，录制和所有获准访问网络的尝试共用这些字节。附件不能与 JSON 或原始正文混用。`configure_transport` 配置当前请求的 reqwest 客户端，仅访问网络时构建，重试时复用。
 
+用 `attach("report", &upload)` 转发收到的 `UploadedFile`。附件保留客户端文件名，优先采用检测到的内容类型，否则按文件名推断。暂存文件会保留到所有持有它的附件释放，原生客户端从该文件流式发送。
+
 原生客户端的传输配置或多部分附件的媒体类型无效时，返回 `Error::Invalid`。可通过 `InvalidRequest` 的 `std::error::Error::source` 读取底层构造错误。
 
 空 `POST`、`PUT` 或 `PATCH` 默认发送 `Content-Length: 0`，包括未设置正文、空原始正文和空表单。

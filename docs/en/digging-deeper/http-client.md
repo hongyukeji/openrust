@@ -26,6 +26,8 @@ Fake callbacks receive the full request for matching. `redact_url()` and `redact
 
 `body_file(path, mime)` streams a file and sets `Content-Length` from its size by default, including `0` for an empty file. Use `form(fields).attach("report", Attachment::from_path(path))` for multipart uploads. Relative paths resolve from the application root. Keep streamed files unchanged until the request and its retries finish. With a test fake active, the client buffers each file once and uses those bytes for the recording and all allowed network attempts. Do not combine attachments with JSON or a raw body. `configure_transport` configures a request-local reqwest client, built only for network access and reused for retries.
 
+Forward a received `UploadedFile` with `attach("report", &upload)`. The attachment keeps the upload's client filename and uses the detected content type when available. Otherwise the client infers the type from the filename. A staged upload stays available until its attachments are dropped, and the native client streams it from that file.
+
 Invalid native transport settings and invalid multipart attachment media types return `Error::Invalid`. Use `std::error::Error::source` on the `InvalidRequest` to inspect the underlying builder error.
 
 An empty `POST`, `PUT`, or `PATCH` sends `Content-Length: 0` by default. This covers requests created without a body, empty raw bodies, and empty forms.

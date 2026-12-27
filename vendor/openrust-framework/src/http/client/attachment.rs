@@ -5,6 +5,7 @@ use std::{
 
 use axum::body::Bytes;
 
+use super::super::UploadedFile;
 use super::{Error, InvalidRequest, Part};
 
 /// 可由请求加载的文件附件。
@@ -20,6 +21,7 @@ pub struct Attachment {
 enum Source {
     Data(Bytes),
     Path(PathBuf),
+    Upload(UploadedFile),
 }
 
 impl Attachment {
@@ -88,25 +90,26 @@ impl Attachment {
     }
 
     pub(super) async fn outgoing_part(
-        self,
+        &self,
         base: &Path,
         record_as: Option<String>,
     ) -> Result<(Part, Option<super::SentFile>), Error> {
         if self.file_name.chars().any(char::is_control) {
             return Err(Error::InvalidRequest);
         }
-        let mime = self.mime.unwrap_or_else(|| {
-            mime_guess::from_path(&self.file_name)
-                .first_or_octet_stream()
-                .to_string()
-        });
-        let (body, length, recorded) = match (self.source, record_as) {
-            (Source::Path(path), None) => {
-                let (body, length) = file_body(&base.join(path)).await?;
+        let mime = self.content_type();
+        let path = match &self.source {
+            Source::Path(path) => Some(base.join(path)),
+            Source::Upload(file) => file.staged_path().map(Path::to_path_buf),
+            Source::Data(_) => None,
+        };
+        let (body, length, recorded) = match (path, record_as) {
+            (Some(path), None) => {
+                let (body, length) = file_body(&path).await?;
                 (body, length, None)
             }
-            (source, record_as) => {
-                let contents = source.read(base).await?;
+            (_, record_as) => {
+                let contents = self.source.read(base).await?;
                 let length = contents.len() as u64;
                 let recorded = record_as.map(|name| super::SentFile {
                     name,
@@ -118,7 +121,7 @@ impl Attachment {
             }
         };
         let part = Part::stream_with_length(body, length)
-            .file_name(self.file_name)
+            .file_name(self.file_name.clone())
             .mime_str(&mime)
             .map_err(|error| {
                 Error::Invalid(InvalidRequest::new("HTTP 附件的媒体类型无效").with_source(error))
@@ -131,28 +134,43 @@ impl Attachment {
             return Err(Error::InvalidRequest);
         }
         let contents = self.source.read(base_path).await?;
-        let mime = self.mime.as_deref().map_or_else(
-            || {
-                mime_guess::from_path(&self.file_name)
-                    .first_or_octet_stream()
-                    .essence_str()
-                    .to_owned()
-            },
-            str::to_owned,
-        );
+        let mime = self.content_type();
         let length = contents.len() as u64;
         Part::stream_with_length(contents, length)
             .file_name(self.file_name)
             .mime_str(&mime)
             .map_err(|_| Error::InvalidRequest)
     }
+
+    fn content_type(&self) -> String {
+        self.mime.clone().unwrap_or_else(|| {
+            mime_guess::from_path(&self.file_name)
+                .first_or_octet_stream()
+                .essence_str()
+                .to_owned()
+        })
+    }
+}
+
+impl From<&UploadedFile> for Attachment {
+    fn from(file: &UploadedFile) -> Self {
+        Self {
+            file_name: file.client_name().to_owned(),
+            mime: file.content_type().map(str::to_owned),
+            source: Source::Upload(file.clone()),
+        }
+    }
 }
 
 impl Source {
-    async fn read(self, base: &Path) -> Result<Bytes, Error> {
+    async fn read(&self, base: &Path) -> Result<Bytes, Error> {
         match self {
-            Self::Data(bytes) => Ok(bytes),
+            Self::Data(bytes) => Ok(bytes.clone()),
             Self::Path(path) => read_file(&base.join(path)).await,
+            Self::Upload(file) => match file.staged_path() {
+                Some(path) => read_file(path).await,
+                None => Ok(file.get()),
+            },
         }
     }
 }
