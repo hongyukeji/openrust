@@ -1,5 +1,18 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+<a id="rel-v01-5af36abe7-windows-full-zip"></a>
+
+## 5af36abe7 Windows x64 完整预设 ZIP
+
+原生 Windows x64 MSVC、Rust 1.99.0 使用冻结候选 `5af36abe7` 和通过验收的 69 项安装结果投影，以 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main` 构建。守卫构建耗时 2,216.44 秒，退出 0。清单有 44 个显式默认 feature，实际启用集合共 47 个，含 `standalone` 和由 `admin` 间接启用的 `admin-api`、`admin-excel`。组包逐项确认 46 个条目的 CRC 和内容，以及 20 份应用迁移源码的摘要。 [完整预设来源](08-04/docker.md#rel-v01-5af36abe7-linux-full)
+
+- `main.exe` SHA-256 为 `dfe0e6569f5be75d0bdb7bd18b6f2bce3f71310aab1a0f2fe69c3d38db7f3fbf`。
+- `openrust-windows-x64-full-5af36abe7.zip` SHA-256 为 `53f5a74816259963269d929549c76505a9248e0b52390e3ca0882d6a5a2c1059`。
+
+归档包含项目、Rust 工具链、Webhook 和 Passkeys 等许可与声明。守卫在独立目录解包后，通过 MySQL 8.4.13、Redis 8.12.0、94 条迁移和空重跑、Artisan 缓存、真实 HTTP 与 Worker。终止与重新启动按同一 ZIP 的 Windows 计划任务复验。 [完整托管证据](rel-v01-windows-hosting.md#rel-v01-5af36abe7-full-hosting) · [许可及收件验证](rel-v01-distribution.md#rel-v01-5af36abe7-full-platform-download)
+
+构建、组包及实际消费者日志位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `windows-full-retry.log` 和 `windows-full-delivery.log`。首次构建遇到 32 GB 停线。把闲置的 Tinker 夹具移出带锁测试输出目录并保留原 Cargo 锁，守卫持锁回收 44,817,829,888 字节，然后用同一工具链与缓存路径复跑。重建完成后按清单计算间接 feature 并复用已保存的程序组包。
+
 <a id="rel-v01-5af36abe7-windows-default-zip"></a>
 
 ## 5af36abe7 Windows x64 轻量预设 ZIP
@@ -11,7 +24,7 @@
 
 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均从同一 ZIP 在空工作目录和仅含 System32 的应用 PATH 下验收。三库通过迁移和空重跑、独立 Worker 退出及重启、配置和路由缓存、HTTP 200／JSON 404 与 Ctrl+C 关停。MySQL 和 PostgreSQL 分别查询实际迁移账本，重跑前后保留相同的三条记录与批次。SQLite 另验含空格的部署目录、维护模式恢复、无效配置和命令拒绝、损坏缓存恢复以及文件缓存配数据库队列。真实 ConPTY 验证安装向导隐藏输入、连接失败后可取消及原配置保留。
 
-制品和原始结果位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/`，对应 `windows-release.log`、`windows-databases.log` 和 `default-terminal/`。MySQL 与 PostgreSQL 使用专属临时 Docker 夹具。完整预设、Windows 登录会话托管与 Docker Desktop 后端沿用各自历史快照，独立无工具链主机、SCM 和 ARM64 仍按目标平台验收。
+制品和原始结果位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/`，对应 `windows-release.log`、`windows-databases.log` 和 `default-terminal/`。MySQL 与 PostgreSQL 使用专属临时 Docker 夹具。独立无工具链主机、SCM 和 ARM64 仍按目标平台验收。 [同候选完整预设](#rel-v01-5af36abe7-windows-full-zip) · [Windows 登录会话托管与 Docker Desktop 后端](rel-v01-windows-hosting.md#rel-v01-5af36abe7-default-hosting)
 
 ## c0f3ffe41 Windows x64 轻量预设 ZIP {#rel-v01-c0f3ffe41-windows-default-zip}
 

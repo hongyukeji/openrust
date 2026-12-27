@@ -1,5 +1,15 @@
 # REL-V01 分发前核查
 
+<a id="rel-v01-5af36abe7-full-platform-download"></a>
+
+## 2026-12-27 冻结候选的六组制品收件验收
+
+冻结候选 `5af36abe7` 的完整 Windows x64 ZIP 许可包 SHA-256 为 `7267f6ef7ade2af278c065dd03e153f3ab040b93cbb3e61cc10976b1eee2508d`。核对 850 项锁定普通依赖、1,593 个许可 ZIP 条目的 CRC 与原文，以及八份不同的 MPL 对应源码。随附包绑定完整制品 `53f5a74816259963269d929549c76505a9248e0b52390e3ca0882d6a5a2c1059`。 [完整 Windows ZIP 与运行证据](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip)
+
+本机收件人经回环 HTTP 验证两套 Windows ZIP、两套 Linux OCI、Rustdoc 和三语站点及各自匹配许可。复算 14 个外层摘要、24 个 MPL 源码引用及八份不同源码。重新下载 75 个 Debian 源版本的 241 个组成文件，在 WSL2 展开五项；匹配错误的许可包被拒绝，缺失文件返回 404。
+
+守卫 `rel-v01-windows-full-check` 的 Windows 许可阶段耗时 4.64 秒，收件阶段耗时 93.81 秒，均退出 0。证据位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/` 的 `windows-full-delivery.log` 和 `recipient-full-platforms/download-rehearsal/`。三项上游归属、正式渠道和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
+
 <a id="rel-v01-5af36abe7-linux-full-license"></a>
 
 ## 2026-12-27 冻结候选完整 Linux 镜像的许可
@@ -28,7 +38,7 @@
 
 独立 `curl.exe` 客户端通过回环 HTTP 下载四份制品与匹配许可包，复算 10 个外层摘要并遍历 OCI 索引及其描述符。Windows 和 Linux 许可包内共核对八份 MPL 源码引用，对应四份不同归档，逐一读取源包中的 Cargo 名称和版本。对调许可包被拒绝，缺失文件返回 404。收件人重新下载并校验 75 个 Debian 源版本的 241 个组成文件及 `.dsc`，在 WSL2 实际展开 `apt`、`coreutils`、`curl`、`libcap2` 和 `pcre2`，核对完整源版本。
 
-日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/release-licenses.log`，下载摘要、索引和收件记录位于同目录的 `recipient-recheck/download-rehearsal/`。完整 Linux 预设见[同候选追加验收](#rel-v01-5af36abe7-linux-full-download)，Windows 完整预设沿用原候选的分发演练。三项上游归属、正式下载和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
+日志为 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/release-licenses.log`，下载摘要、索引和收件记录位于同目录的 `recipient-recheck/download-rehearsal/`。两套完整预设见[同候选六组收件验收](#rel-v01-5af36abe7-full-platform-download)。三项上游归属、正式下载和分发批准继续按[正式条件](#rel-v01-p0-12-approval)跟踪。
 
 <a id="rel-v01-5af36abe7-doc-licenses"></a>
 

@@ -1,5 +1,15 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+<a id="rel-v01-5af36abe7-full-hosting"></a>
+
+## 冻结候选 5af36abe7 的 Windows x64 完整托管
+
+从完整 ZIP 解包后以空工作目录和仅含 System32 的应用 PATH 启动。隔离 MySQL 8.4.13 和 Redis 8.12.0 通过包发现、Passport 密钥、94 条迁移及重复迁移账本一致性、配置和路由缓存。实际 HTTP 验证首页、健康、API 404 和启用的认证入口。 [完整 Windows ZIP](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip)
+
+原生任务计划使用交互式 Limited 令牌定时启动。原进程退出 42 后只被替换一次。实际 Redis Worker 恢复并完成待处理作业。两次 `CTRL_C_EVENT` 都正常退出 0，第一次关停后保持停止。手动启动后处理停机期间入队的作业，再次关停后移除任务和专属服务。守卫 `rel-v01-windows-full-check` 托管阶段耗时 74.58 秒，退出 0。
+
+实际进程记录见 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/windows-full-probes/native-full-history.jsonl`。系统级 SCM、开机启动、独立无工具链环境、ARM64 和其他目标 Docker 后端继续按[外部条件](#rel-v01-p0-10-windows-external)验收。
+
 <a id="rel-v01-5af36abe7-default-hosting"></a>
 
 ## 冻结候选 5af36abe7 的 Windows x64 轻量托管
