@@ -1382,6 +1382,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：实测数据库管理器关闭、取消等待、旧连接归还及驱动组合，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：运行时连接配置替换、移除和 shutdown 已实现。复验按需连接隔离、旧句柄和其他驱动组合，见 [查询账本](audits/02-04/README.md)。
+- [x] PostgreSQL 预备语句命中复用原键。实际 PostgreSQL 核对 16／17 个参数、参数类型、LRU 和失效恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
 - [ ] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证 UUID 版本、文件名、应用时间及种子重放，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证模型工厂显式设种、缓存命中时默认种子与去重历史，见 [查询账本](audits/02-04/README.md)。

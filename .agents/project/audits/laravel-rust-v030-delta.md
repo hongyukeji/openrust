@@ -59,7 +59,7 @@
 | [`7e396036`](https://github.com/laravel/rust-framework/commit/7e396036dee0c5fb7b1fb8052b2e196407152ed4) | Set TCP_NODELAY on accepted connections (#391) | 真实套接字已验收 | [HTTP 接收连接的 TCP_NODELAY](#http-接收连接的-tcp_nodelay)。 |
 | [`a1b542bf`](https://github.com/laravel/rust-framework/commit/a1b542bf6e3f31064646c273703040922f805aca) | Keep model values intact when an update fails (#395) | 三库 HTTP 定向已验收 | [声明式模型更新失败后的实例状态](#声明式模型更新失败后的实例状态)。 |
 | [`3693a2dc`](https://github.com/laravel/rust-framework/commit/3693a2dc291f2c0508ca3209cac50f0087fa7f05) | Accept journal_mode, synchronous, and busy_timeout in SQLite URLs (#401) | WSL2 定向已验收 | [SQLite 连接配置](#sqlite-连接配置)。 |
-| [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 待核对 |  |
+| [`a748eb4f`](https://github.com/laravel/rust-framework/commit/a748eb4faf53635607e94fae70a7c8ba3c5cc66a) | Optimise builds by compiling drivers once (#549) | 已核对本项目驱动边界 | 数据库查询经共享连接和物理会话分发，队列经 `QueueFuture` 与驱动 trait 分发。见[原生驱动复核](#postgres-statement-lookup)。 |
 | [`b012bad0`](https://github.com/laravel/rust-framework/commit/b012bad0dbd780eea28bb48a3fa18e1d6ab40b9f) | Rebuild SQLite tables whose definitions have comments (#603) | SQLite Schema Builder 已验收 | [SQLite 重建含 SQL 注释的表](#sqlite-重建含-sql-注释的表)。 |
 | [`337a0881`](https://github.com/laravel/rust-framework/commit/337a0881bfc79e8b6c2588027274e5dd66e92d15) | Round elapsed times before choosing their unit (#600) | HTTP 与 Artisan 定向已验收 | [耗时单位舍入](#耗时单位舍入)覆盖毫秒、秒、分钟进位及日志消息。 |
 | [`c495292f`](https://github.com/laravel/rust-framework/commit/c495292f1e114af7e9fffb2c38c64c99befdb42b) | Percent-encode redirect fragments so non-ASCII anchors don't fail (#599) | HTTP 已验收 | [路径和片段的百分号编码](#路径和片段的百分号编码)。 |
@@ -124,8 +124,8 @@
 | [`e4fc068e`](https://github.com/laravel/rust-framework/commit/e4fc068eb7d8ba1f5e0b851acd5fad854f0b7927) | Inline correlated subqueries for with_exists, with_max, and with_min | WSL2 三库定向已验收 | [直接子关系的聚合投影](#直接子关系的聚合投影)与[连接表存在投影和独立加载](#连接表存在投影和独立加载)。 |
 | [`d609a97c`](https://github.com/laravel/rust-framework/commit/d609a97cc6bb2977479cc0298a2c53b45630e61e) | Cleanliness and readability pass across the framework (#944) | CORS 来源与预检、流式通道已定向验收 | [CORS 预检响应](#cors-预检响应)与[流式通道及追踪上下文](#流式通道及追踪上下文)。其余模块继续核对。 |
 | [`2c76f273`](https://github.com/laravel/rust-framework/commit/2c76f27360ce704e4f8b3064e70b8c52d8a9038e) | Replace sqlx with direct tokio-postgres, mysql_async, and rusqlite drivers (#956) | 部分实现 | PostgreSQL 默认走[原生驱动](#postgresql-默认原生驱动)，已验证具名、无名语句、[固定测试事务](#postgresql-原生固定测试事务)、[测试库管理](#postgresql-原生测试库管理)及 [Artisan 建库和快照](#postgresql-原生迁移建库和快照)。原生 SQLite、MySQL 及旧公开类型继续按[数据库接口迁移范围](#数据库接口迁移影响)处理。 |
-| [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 待核对 |  |
-| [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | 待核对 |  |
+| [`73866f46`](https://github.com/laravel/rust-framework/commit/73866f4691b22aa61cc416da8e9a5d6c9fc8a580) | Polish internal database driver layer (#960) | 原生执行边界已核对，PostgreSQL 查找已回归 | [原生驱动复核](#postgres-statement-lookup)记录借用 SQL、参数类型、缓存复用及失效。 |
+| [`a8838a5a`](https://github.com/laravel/rust-framework/commit/a8838a5af5d54e794fc43c78376b9485e1f856b9) | Compile the PostgreSQL driver on Windows (#967) | Windows 原生消费者已实测 | Unix 套接字调用只在 Unix 编译。Windows 拒绝非空套接字配置，普通 TCP 已通过实测。见[最低工具链账本](rel-v01-msrv.md)的 `2c7259b4e` 与[当前 Windows 数据库 TLS](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls)。 |
 | [`3cfdf445`](https://github.com/laravel/rust-framework/commit/3cfdf445d309813c0ad27412a21fbec8bec2b908) | Read queued models again from the connection they were read from (#941) | WSL2 三库定向已验收 | [队列模型的来源连接](#队列模型的来源连接)。 |
 | [`5abd67db`](https://github.com/laravel/rust-framework/commit/5abd67db023d37f96e52bf5189cee572e17be3e3) | Ignore cross-origin referrers in Redirect::back() (#617) | WSL2 定向已验收 | [同源回跳](#redirect-和-inertia-同源回跳)。 |
 | [`312d4b4b`](https://github.com/laravel/rust-framework/commit/312d4b4bc873fc76f9d5646eec289dda15b98f9e) | Keep acronyms together in str plural and singular | WSL2 定向已验收 | [原生字符串的缩写与换行](#原生字符串的缩写与换行)。 |
@@ -1151,6 +1151,14 @@ WSL2 Linux x86_64、Rust 1.95.0。构建守卫执行 `cargo test --locked --offl
 WSL2 Linux x86_64、Rust 1.95.0、Docker PostgreSQL 18。构建守卫执行 `cargo test --locked --offline -p openrust-framework --test testing_postgres_slots --test database_query_template --no-run`。固定测试库 6 项、含 SQLite 和 Docker MySQL 8.4 的数据库模板 9 项通过。固定连接通过 `refresh_database()` 实际测试，覆盖类型化普通查询、普通查询游标和类型化游标在 `ALTER TABLE` 后保留 `0A000`，下一次查询读取新增列。三语站点构建、内容检查和两个部署路径的 6 项浏览器检查通过。日志前缀为 `target/tmp/rel-v01-wsl/lr02-route-stack/postgres-stale-test-v030`。
 
 实现提交 `da93dc6fa7abafb3985ac919e3c92d14ed94ca0a` 已推送到 `origin/master`，并用 `git ls-remote origin refs/heads/master` 核实。
+
+### 原生驱动与 PostgreSQL 预备语句查找 {#postgres-statement-lookup}
+
+2026-12-28 核对固定 #549 的驱动编译边界和 #960 的缓存查找。OpenRust 把池、物理连接和事务的驱动选择放在框架共享层，公开队列通过 `Queue` 和 `QueueFuture` 进入已注册的驱动。Windows 的原生默认依赖及三库查询、游标、事务已有实际消费者记录。上游构建耗时和制品大小使用各自的测试环境。 [Windows 原生连接账本](rel-v01-msrv.md) · [本项目队列证据](06-04/lr-04-queue-dispatch.md)
+
+本项目 PostgreSQL 参数值已通过 `Parameter<'_>` 借用传给驱动。旧缓存每次查找都会重建 SQL 和类型键。当前查找借用原始 SQL，最多 16 个 OID 使用栈空间，命中后沿用缓存原键。参数更多时使用已有的动态类型列表。容量、LRU 提升、失效重准备及事务内错误传播由既有执行路径处理。
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 在隔离 PostgreSQL 18.7 实际通过 `database_query_template` 的 9 项适用消费者。`pg_prepared_statements` 确认 16 和 17 个参数各自复用同名语句，其他用例核对参数类型区分、LRU 淘汰、外部 DDL、服务端解除分配、事务、数组及 SQL 类型。框架库、`database_query_template` 与 `middleware_lifecycle` 的严格 Clippy、范围格式及差异检查通过。日志为 `target/tmp/fixed-delta-close/framework-fixed-literals.log`。
 
 ### PostgreSQL 迁移后的缓存查询
 

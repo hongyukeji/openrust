@@ -1131,6 +1131,38 @@ async fn postgres_native_caches_by_parameter_type_and_evicts_the_oldest_statemen
         db.query(inspect).scalar::<String>().await?.as_deref(),
         Some("bigint")
     );
+
+    for (parameter_count, sql) in [
+        (
+            16,
+            "SELECT pg_typeof($1)::text AS cache_probe WHERE 0 IN \
+             ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+        ),
+        (
+            17,
+            "SELECT pg_typeof($1)::text AS cache_probe WHERE 0 IN \
+             ($2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
+        ),
+    ] {
+        let execute = || async {
+            let mut query = db.query(sql).bind(7_i32);
+            for _ in 2..=parameter_count {
+                query = query.bind(0_i32);
+            }
+            query.scalar::<String>().await
+        };
+        let prepared_names = || async {
+            db.query("SELECT string_agg(name, ',' ORDER BY name) FROM pg_prepared_statements WHERE statement = $1")
+                .bind(sql)
+                .scalar::<String>()
+                .await
+        };
+        assert_eq!(execute().await?.as_deref(), Some("integer"));
+        let prepared = prepared_names().await?.expect("应有已准备的语句");
+        assert!(!prepared.contains(','), "{prepared}");
+        assert_eq!(execute().await?.as_deref(), Some("integer"));
+        assert_eq!(prepared_names().await?.as_deref(), Some(prepared.as_str()));
+    }
     Ok(())
 }
 

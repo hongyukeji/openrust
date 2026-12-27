@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 PostgreSQL 预备语句缓存借用 SQL 并复用命中的类型键。实际 PostgreSQL 18.7 通过 9 个消费者，包含 16／17 个参数、缓存淘汰和失效后的查询恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
+
 2026-12-28 CORS 在后续中间件和处理器运行前检查来源。Windows x64 的真实 TCP 覆盖规范化请求头后的允许来源、预检、错误及响应头合并。 [开发回归](audits/00-02/lr-02-http-testing.md#cors-incoming-origin)
 
 2026-12-28 对照固定版上游差异核对历史发行、升级说明、CI 客户端和骨架框架依赖。复用本地路径依赖、三语升级和隔离数据库的既有证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)

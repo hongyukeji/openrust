@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     error::Error,
     fmt, io,
     sync::{Arc, Mutex, Once, Weak},
@@ -8,7 +9,7 @@ use std::{
 use bigdecimal::{BigDecimal, num_bigint::BigInt};
 use bytes::{Buf as _, BytesMut};
 use futures_util::{TryStreamExt as _, stream::BoxStream};
-use indexmap::IndexMap;
+use indexmap::{Equivalent, IndexMap};
 use tokio::{
     sync::{OwnedSemaphorePermit, RwLock, Semaphore},
     task::JoinHandle,
@@ -133,6 +134,15 @@ struct Session {
     task: JoinHandle<Result<(), tokio_postgres::Error>>,
     created_at: PoolTime,
     statements: IndexMap<(Box<str>, Vec<u32>), Statement>,
+}
+
+#[derive(Hash)]
+struct StatementLookup<'a>(&'a str, &'a [u32]);
+
+impl Equivalent<(Box<str>, Vec<u32>)> for StatementLookup<'_> {
+    fn equivalent(&self, stored: &(Box<str>, Vec<u32>)) -> bool {
+        self.0 == stored.0.as_ref() && self.1 == stored.1.as_slice()
+    }
 }
 
 struct IdleSession {
@@ -619,15 +629,27 @@ impl Session {
         capacity: usize,
         allow_retry: bool,
     ) -> Result<RowStream, tokio_postgres::Error> {
-        let key = (
-            sql.into(),
-            parameters.iter().map(|(_, ty)| ty.oid()).collect(),
-        );
-        let cached = self.statements.shift_remove(&key);
+        // 常见参数数量直接使用栈空间，命中时复用缓存中的 SQL 和类型键。
+        let mut inline_oids = [0; 16];
+        let parameter_oids = parameters.iter().map(|(_, ty)| ty.oid());
+        let oids = if let Some(inline) = inline_oids.get_mut(..parameters.len()) {
+            for (slot, oid) in inline.iter_mut().zip(parameter_oids) {
+                *slot = oid;
+            }
+            Cow::Borrowed(&*inline)
+        } else {
+            Cow::Owned(parameter_oids.collect())
+        };
+        let cached = self
+            .statements
+            .shift_remove_entry(&StatementLookup(sql, &oids));
         let hit = cached.is_some();
-        let statement = match cached {
-            Some(statement) => statement,
-            None => self.prepare(sql, parameters).await?,
+        let (key, statement) = match cached {
+            Some(entry) => entry,
+            None => (
+                (sql.into(), oids.into_owned()),
+                self.prepare(sql, parameters).await?,
+            ),
         };
         let result = self
             .client
