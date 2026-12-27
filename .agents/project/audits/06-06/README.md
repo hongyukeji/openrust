@@ -108,7 +108,7 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 2026-12-26 从 `1a0b68280` 接续。固定 Laravel Rust 的 `Email::attachments()` 与 Resend 按声明顺序遍历，MIME 按正文和附件类型分组，同时保留组内顺序。用交错的 URL、路径、内存数据和两组同名文件为这套契约建立回归。[固定 Email](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L202-L256) · [固定 Resend](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/resend.rs#L170-L186)
 
-回环 Resend 验证了完整数组顺序、Content-ID 以及 URL `path` 和本地 `content` 的互斥。独立 Artisan SQLite Worker 消费加密队列任务，解密和传给 Resend 时都没有请求附件 URL。503 故障切换通过旧 `Mail::mailer` 门面和自定义传输实际导出完整 MIME，核对内嵌组、普通附件组及同名文件的保留。真实 Resend 收信及 SMTP 切换沿用后续条目。
+回环 Resend 验证了完整数组顺序、Content-ID 以及 URL `path` 和本地 `content` 的互斥。独立 Artisan SQLite Worker 消费加密队列任务，解密和传给 Resend 时都没有请求附件 URL。503 故障切换通过旧 `Mail::mailer` 门面和自定义传输实际导出完整 MIME，核对内嵌组、普通附件组及同名文件的保留。其后用同一夹具复验实际 SMTP。 [SMTP 故障切换与投递标识](#mail-attachment-https-and-relative-path)
 
 ## LR-04 统一附件入口
 
@@ -122,11 +122,23 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 te
 
 ## LR-04 远程附件与 MIME（待验）
 
-对照 7837d40d8 notifications/src/mail/resend.rs:170、email.rs:211。Resend 直接传 path，本地 MIME 和其他字节传输按需读取 URL 并合计限额。复合传输保留原始来源；默认 Message-ID 使用投递 ID 和发件域，显式值优先。尚未验证实际 HTTP 和 SMTP 切换；统一附件类型和无收件人 MIME 仍有差异。
+对照 7837d40d8 notifications/src/mail/resend.rs:170、email.rs:211。Resend 直接传 path，本地 MIME 和其他字节传输按需读取 URL 并合计限额。复合传输保留原始来源。默认 Message-ID 使用投递 ID 和发件域，显式值优先。本机真实 HTTP、SMTP 切换及重试复验已记录，托管下载继续按供应商条件验收。 [附件与投递标识实测](#mail-attachment-https-and-relative-path)
 
 ## LR-04 附件（待验）
 
 对照 7837d40d8 notifications/src/mail/attachment.rs。Message::attach 接受已读取附件与 AttachmentSource；预览、解密由 attachment_sources 查看延迟来源。相对路径按应用根解析，发送共享 25 MiB 预算，URL 限无凭据 HTTPS 且不自动重定向。仍保留本地 from_url 返回 Result 的契约，Resend 由供应商下载和统一附件类型尚待对齐。
+
+### 附件 HTTPS、上传与应用根路径 {#mail-attachment-https-and-relative-path}
+
+从 `410e26bd2` 的隔离源码接续，修改现有 Rust 消费者。实际 HTTP 上传即时邮件和入队邮件，复核 PNG 内容识别、客户端 MIME 回退、名称清理及附件字节。相对路径 `attachments/source.txt` 由 HTTP 和独立 Artisan Worker 从应用根读取。入队后替换文件，数据库和 Redis Worker 均在投递时读取新字节。MySQL 8.4.13、Redis 和 Mailpit 三项附件回归通过，同批保留重定向拒绝、503 退避、混合次序和 25 MiB 超限分类。 [之前的实际 SMTP 与队列夹具](../06-04/lr-04-queue-dispatch.md#mail-attachment-rust-fixture)
+
+WSL2 使用 Rust 1.99.0 构建 `openrust-framework --features redis,s3 --test mail_notifications`。OpenSSL 回环站点使用短期测试 CA，Rust 进程通过 `SSL_CERT_FILE` 信任本次证书。公开附件入口按 `TEST_MAIL_ATTACHMENT_HTTPS_URL` 下载并核对三个二进制字节，切换为同监听端口的 IP 地址时收到实际证书主机名错误。含用户和密码的 URL 在附件解析时拒绝，错误消息隐去凭据。首次测试发现证书原因由 HTTP 客户端包装，复验核对错误链中的具体主机名诊断。
+
+回环 Resend 返回 503 后经实际 SMTP 投递，收件人从 Mailpit 读到完整 MIME，普通及内嵌附件、组内顺序、重复文件名与生成的 Message-ID 均通过。独立 SQLite Artisan Worker 复验首次 503 后按队列退避、重试复用 Idempotency-Key、独立任务使用不同键，以及显式 Message-ID 从 MIME 至两次 Resend 请求均保持。
+
+固定 Laravel Rust 的 `Email::has_to`、`has_cc` 和 `has_bcc` 将域名转换为 ASCII，再按 ASCII 大小写匹配。OpenRust 实际消费方验证 Unicode 与 Punycode 域名互查、收件分组，以及只折叠本地部分的 ASCII 字母。回环 Resend 的 JSON 与导出的 MIME 均保留 Unicode 本地部分并使用同一 Punycode 域名，MIME 保持密送隔离。六项定向均通过。本地整组报告 47 项通过，三个专用夹具入口由相应用例按需调用。 [固定 Email 契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs)
+
+Windows x64 Rust 1.99.0 对同一测试文件执行 `cargo clippy --locked --offline -p openrust-framework --features redis,s3 --test mail_notifications -- -D warnings`，在 298.92 秒退出 0。改动文件格式和差异空白检查通过。原始输出为 `target/tmp/artisan-db-sqlsrv/mail-attachment-tls/` 的 `linux-tests.log`、`linux-suite.log` 与 `windows-clippy.log`。托管 Resend 下载仍需授权发件和收件环境。 [供应商实测条件](../../todo.md#external-acceptance)
 
 ### 远程附件超限的 Worker 失败分类 {#remote-attachment-size-limit}
 

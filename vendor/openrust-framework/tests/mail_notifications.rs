@@ -1993,6 +1993,31 @@ async fn resend_keeps_content_ids_for_plain_text_and_queued_templates() {
                     let mime =
                         String::from_utf8(delivered.message.to_mime().await.unwrap()).unwrap();
 
+                    let international = Message::new()
+                        .subject("International recipients")
+                        .text("Address normalization")
+                        .to("Reader@bücher.example")
+                        .cc("Café@bücher.example")
+                        .bcc("Blind@xn--bcher-kva.example");
+                    let sent = Mail::mailer(Some("resend"))
+                        .unwrap()
+                        .send_now(&international)
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    let email = sent.message;
+                    assert!(email.has_to("READER@XN--BCHER-KVA.EXAMPLE"));
+                    assert!(email.has_to("reader@bücher.example"));
+                    assert!(email.has_cc("CAFé@xn--bcher-kva.example"));
+                    assert!(!email.has_cc("CAFÉ@bücher.example"));
+                    assert!(email.has_bcc("blind@bücher.example"));
+                    assert!(!email.has_to("blind@bücher.example"));
+                    assert!(!email.has_bcc("reader@bücher.example"));
+                    let international_mime = String::from_utf8(email.formatted()).unwrap();
+                    assert!(international_mime.contains("Reader@xn--bcher-kva.example"));
+                    assert!(international_mime.contains("Café@xn--bcher-kva.example"));
+                    assert!(!international_mime.contains("Blind@xn--bcher-kva.example"));
+
                     mail::mailer("resend")
                         .to("recipient@example.test")
                         .queue(
@@ -2035,11 +2060,16 @@ async fn resend_keeps_content_ids_for_plain_text_and_queued_templates() {
     assert!(positions[0] < positions[1] && positions[1] < positions[2]);
 
     let requests = requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), 3);
     let plain = &requests[0];
     assert_eq!(plain["text"], "Plain text");
     assert_eq!(plain["attachments"][1]["filename"], "plain.png");
-    let template = &requests[1];
+    let international = &requests[1];
+    assert_eq!(international["subject"], "International recipients");
+    assert_eq!(international["to"], json!(["Reader@xn--bcher-kva.example"]));
+    assert_eq!(international["cc"], json!(["Café@xn--bcher-kva.example"]));
+    assert_eq!(international["bcc"], json!(["Blind@xn--bcher-kva.example"]));
+    let template = &requests[2];
     assert_eq!(
         template["template"],
         json!({"id":"hosted-template","variables":{"TITLE":"Fixture"}})
@@ -2112,7 +2142,14 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
         assert_eq!(mime.matches("filename=\"same.png\"").count(), 2, "{mime}");
     }
 
-    let root = fixture(None, None, None);
+    let smtp = std::env::var("TEST_SMTP_PORT")
+        .ok()
+        .zip(std::env::var("TEST_SMTP_HTTP_PORT").ok());
+    let root = fixture(
+        None,
+        None,
+        smtp.as_ref().map(|(port, _)| port.parse().unwrap()),
+    );
     std::fs::write(root.0.join("local.png"), [0, 1, 2]).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -2173,6 +2210,11 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
     config["mail"]["mailers"]["failover"] = json!({
         "transport":"failover", "mailers":["reject", "mime"]
     });
+    if smtp.is_some() {
+        config["mail"]["mailers"]["smtp-failover"] = json!({
+            "transport":"failover", "mailers":["reject", "smtp"]
+        });
+    }
     std::fs::write(config_path, config.to_string()).unwrap();
     let mut app = app(&root.0);
     app.boot().await.unwrap();
@@ -2197,11 +2239,13 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
 
     let verify_downloads = downloads.clone();
     let queued_db = db.clone();
+    let mailpit = smtp.as_ref().map(|(_, port)| port.clone());
     app.call(
         Callback::new(&[], move |_| {
             let message = message.clone();
             let downloads = verify_downloads.clone();
             let db = queued_db.clone();
+            let mailpit = mailpit.clone();
             async move {
                 let preview_at = Date::from_utc(
                     "1969-12-31T23:59:59Z".parse().unwrap(),
@@ -2268,6 +2312,42 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
                     );
                 }
                 assert_eq!(downloads.load(Ordering::Relaxed), 8);
+                if let Some(port) = mailpit {
+                    let subject = format!("Mixed attachments SMTP {}", uuid::Uuid::new_v4());
+                    let sent = Mail::mailer(Some("smtp-failover"))
+                        .unwrap()
+                        .send_now(&message.subject(&subject))
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    let api = format!("http://127.0.0.1:{port}/api/v1");
+                    let listing: Json = reqwest::get(format!("{api}/messages"))
+                        .await
+                        .unwrap()
+                        .error_for_status()
+                        .unwrap()
+                        .json()
+                        .await
+                        .unwrap();
+                    let received = listing["messages"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|row| row["Subject"] == subject)
+                        .expect("SMTP 收件人读到故障转移后的邮件");
+                    let id = received["ID"].as_str().unwrap();
+                    let mime = reqwest::get(format!("{api}/message/{id}/raw"))
+                        .await
+                        .unwrap()
+                        .error_for_status()
+                        .unwrap()
+                        .text()
+                        .await
+                        .unwrap();
+                    assert_mime(mime.as_bytes());
+                    let message_id = format!("Message-ID: <{}@example.test>", sent.message.id());
+                    assert!(mime.lines().any(|line| line == message_id));
+                }
                 Ok(())
             }
         }),
@@ -2285,9 +2365,10 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
     .await;
     assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
     assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
-    assert_eq!(downloads.load(Ordering::Relaxed), 8);
+    let smtp_deliveries = usize::from(smtp.is_some());
+    assert_eq!(downloads.load(Ordering::Relaxed), 8 + 2 * smtp_deliveries);
     let posts = posts.lock().unwrap();
-    assert_eq!(posts.len(), 3);
+    assert_eq!(posts.len(), 3 + smtp_deliveries);
     for payload in posts.iter() {
         assert_eq!(
             payload["attachments"],
@@ -2299,6 +2380,136 @@ async fn mixed_mail_attachments_keep_order_through_preview_worker_and_fallback()
             ])
         );
     }
+    server.abort();
+}
+
+#[tokio::test]
+async fn queued_mail_identifiers_survive_resend_retry() {
+    const MESSAGE_ID: &str = "<stable-receipt@example.test>";
+
+    struct IdentifiedReceipt;
+
+    impl Mailable for IdentifiedReceipt {
+        fn envelope(&self) -> MailResult<Envelope> {
+            Receipt.envelope()
+        }
+
+        fn content(&self) -> MailResult<Content> {
+            Receipt.content()
+        }
+
+        fn headers(&self) -> MailResult<Headers> {
+            Ok(Headers {
+                message_id: Some(MESSAGE_ID.into()),
+                ..Headers::default()
+            })
+        }
+    }
+
+    let attempts = Arc::new(Mutex::new(Vec::new()));
+    let provider = axum::Router::new().route(
+        "/emails",
+        axum::routing::post({
+            let attempts = Arc::clone(&attempts);
+            move |headers: http::HeaderMap, axum::Json(body): axum::Json<Json>| {
+                let attempts = Arc::clone(&attempts);
+                async move {
+                    let mut attempts = attempts.lock().unwrap();
+                    attempts.push((
+                        headers["idempotency-key"].to_str().unwrap().to_owned(),
+                        body["headers"]["Message-ID"].as_str().unwrap().to_owned(),
+                    ));
+                    let status = if attempts.len() == 1 {
+                        http::StatusCode::SERVICE_UNAVAILABLE
+                    } else {
+                        http::StatusCode::OK
+                    };
+                    (status, axum::Json(json!({"id":"fixture-resend"})))
+                }
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/emails", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, provider).await.unwrap() });
+    let root = fixture(None, None, None);
+    let config_path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    config["mail"]["default"] = json!("resend");
+    config["mail"]["mailers"]["resend"] = json!({"transport":"resend", "endpoint":endpoint});
+    config["services"]["resend"]["key"] = json!("fixture-resend-key");
+    std::fs::write(config_path, config.to_string()).unwrap();
+
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let db = setup(&application).await;
+    application
+        .call(
+            Callback::new(&[], |_| async {
+                let sent = Mail::to("recipient@example.test")
+                    .unwrap()
+                    .mailer("array")
+                    .send_now(&IdentifiedReceipt)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let mime = String::from_utf8(sent.message.formatted()).unwrap();
+                let explicit = format!("Message-ID: {MESSAGE_ID}");
+                let mut identifiers = mime.lines().filter(|line| line.starts_with("Message-ID:"));
+                assert_eq!(identifiers.next(), Some(explicit.as_str()));
+                assert_eq!(identifiers.next(), None);
+                for queue in ["retry-identifier", "independent-identifier"] {
+                    Mail::to("recipient@example.test")
+                        .unwrap()
+                        .queue(
+                            &IdentifiedReceipt,
+                            DispatchOptions {
+                                queue: Some(queue.into()),
+                                ..Default::default()
+                            },
+                            None,
+                        )
+                        .await
+                        .unwrap();
+                }
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+
+    let retry = [
+        "queue:work",
+        "database",
+        "--queue=retry-identifier",
+        "--once",
+    ];
+    artisan(&root.0, &retry).await;
+    advance_delivery_retry(&db, "retry-identifier", 1).await;
+    artisan(&root.0, &retry).await;
+    artisan(
+        &root.0,
+        &[
+            "queue:work",
+            "database",
+            "--queue=independent-identifier",
+            "--once",
+        ],
+    )
+    .await;
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 0);
+    assert_eq!(db.table("failed_jobs").count_column("*").await.unwrap(), 0);
+    let attempts = attempts.lock().unwrap();
+    assert_eq!(attempts.len(), 3);
+    assert!(!attempts[0].0.is_empty() && !attempts[2].0.is_empty());
+    assert_eq!(attempts[0], attempts[1]);
+    assert_ne!(attempts[0].0, attempts[2].0);
+    assert!(
+        attempts
+            .iter()
+            .all(|(_, message_id)| message_id == MESSAGE_ID)
+    );
     server.abort();
 }
 
@@ -5809,6 +6020,9 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
         "/files/report",
         "http:example.test/report",
         "https:///report",
+        "https://receipt-user@example.test/report",
+        "https://receipt-user:fixture-password@example.test/report",
+        "https://:fixture-password@example.test/report",
     ] {
         assert!(Attachment::from_url(invalid).is_err());
     }
@@ -5871,12 +6085,13 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
             }),
         );
     let object_server = tokio::spawn(async move { axum::serve(object_store, objects).await });
-    let path = root.0.join("source.txt");
+    let attachment_path = PathBuf::from("attachments/source.txt");
+    let path = root.0.join(&attachment_path);
     let marker = root.0.join("customization-enabled");
     std::fs::write(&marker, b"enabled").unwrap();
     let config_path = root.0.join("config.json");
     let mut config: Json = serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
-    config["fixture"]["attachment_file"] = json!(path);
+    config["fixture"]["attachment_file"] = json!(attachment_path);
     config["fixture"]["mail_customizer_marker"] = json!(marker);
     let port = reqwest::Url::parse(&endpoint).unwrap().port().unwrap();
     config["fixture"]["attachment_port"] = json!(port);
@@ -5897,7 +6112,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     std::fs::write(config_path, config.to_string()).unwrap();
     let disk_path = root.0.join("local/exports/default.csv");
     let archive_path = root.0.join("archive/data.bin");
-    for file in [&disk_path, &archive_path] {
+    for file in [&path, &disk_path, &archive_path] {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     }
     std::fs::write(&path, [0, 15, 255]).unwrap();
@@ -5979,7 +6194,7 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     application
         .call(
             Callback::new(&[], |_| {
-                let path = path.clone();
+                let path = attachment_path.clone();
                 async move {
                     let receipt = AttachmentReceipt {
                         path: path.clone(),
@@ -6195,6 +6410,60 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
     server.abort();
     object_server.abort();
     drop_delivery_tables(&db).await;
+}
+
+#[tokio::test]
+async fn attachment_download_verifies_https_and_rejects_credentials() {
+    let Ok(endpoint) = std::env::var("TEST_MAIL_ATTACHMENT_HTTPS_URL") else {
+        assert!(std::env::var_os("REQUIRE_MAIL_ATTACHMENT_HTTPS").is_none());
+        return;
+    };
+    let endpoint = reqwest::Url::parse(&endpoint).unwrap();
+    assert_eq!(endpoint.scheme(), "https");
+    assert_eq!(endpoint.host_str(), Some("localhost"));
+
+    let mut wrong_host = endpoint.clone();
+    wrong_host.set_host(Some("127.0.0.1")).unwrap();
+    let mut credentialed = endpoint.clone();
+    credentialed.set_username("fixture-user").unwrap();
+    credentialed.set_password(Some("fixture-password")).unwrap();
+
+    let root = fixture(None, None, None);
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    application
+        .call(
+            Callback::new(&[], move |_| {
+                let endpoint = endpoint.clone();
+                let wrong_host = wrong_host.clone();
+                let credentialed = credentialed.clone();
+                async move {
+                    let attachment = Attachment::from_url(endpoint.as_str()).unwrap();
+                    assert_eq!(attachment.bytes().await.unwrap().as_ref(), &[0, 92, 255]);
+                    let wrong_host = Attachment::from_url(wrong_host.as_str()).unwrap();
+                    let error = wrong_host.bytes().await.expect_err("拒绝证书主机名不匹配");
+                    assert!(
+                        error.chain().any(|cause| {
+                            let message = cause.to_string();
+                            message.contains("invalid peer certificate")
+                                && message.contains("certificate not valid for name \"127.0.0.1\"")
+                        }),
+                        "{error:?}"
+                    );
+
+                    let credentialed = AttachmentSource::from_url(credentialed.as_str());
+                    let error = credentialed.bytes().await.expect_err("拒绝 URL 凭据");
+                    let error = error.to_string();
+                    assert!(error.contains("不含凭据的 HTTPS 地址"), "{error}");
+                    assert!(!error.contains("fixture-user"));
+                    assert!(!error.contains("fixture-password"));
+                    Ok(())
+                }
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

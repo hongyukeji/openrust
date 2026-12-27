@@ -1550,13 +1550,13 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：统一附件 API 和旧门面已通过混合附件、预览、解密、重复内容 ID、路径内嵌和 Resend URL 内嵌回归。[混合附件](audits/06-06/README.md#mail-mixed-attachment-order) · [HTTP 预览](audits/06-06/README.md#deferred-inline-preview)
 - [x] LR-04：无收件人 MIME 已通过附件、邮件头、空正文及投递拒绝回归，同时覆盖多 Reply-To 和仅密送收件人的传输信封。[开发记录](audits/06-06/README.md#mail-mixed-attachment-order)
 - [x] LR-04：MIME 日期使用应用时钟。真实 HTTP 复验预览和发送，下载延迟附件后保留已组装邮件的日期。[开发记录](audits/06-06/README.md#mime-application-clock)
-- [ ] LR-04：核对 Resend 附件 path 与 content 互斥、切换 SMTP 后的完整 MIME、重试 Message-ID、显式 ID 和自定义传输。
+- [x] LR-04：实际回环 Resend 验证附件 path 与 content 互斥，503 后 SMTP 收件验证完整 MIME 与 Message-ID。自定义传输及独立 Worker 重试通过，包含显式 Message-ID 和稳定投递键。 [附件及投递标识](audits/06-06/README.md#mail-attachment-https-and-relative-path)
 - [x] LR-04：附件 HTTP 夹具已纳入 Rust `mail_notifications`。复用实际 Worker 的重定向拒绝、远端 503、缺失文件与 SMTP 投递，以及混合来源和 25 MiB 限制的实测证据。 [Rust 夹具](audits/06-04/lr-04-queue-dispatch.md#mail-attachment-rust-fixture) · [混合附件与 MIME](audits/06-06/README.md#deferred-mime-provider-receipt) · [附件限额](audits/06-06/README.md#remote-attachment-size-limit)
-- [ ] LR-04：继续实测附件的真实 HTTPS 握手、凭据拒绝、上传来源与应用根相对路径。Resend 托管端下载按真实供应商验收跟踪。 [真实服务](#external-acceptance)
+- [x] LR-04：附件真实 HTTPS 验证信任链与证书主机名拒绝，含凭据 URL 失败且脱敏。真实 HTTP、MySQL、Redis 与 Mailpit 验证上传及应用根相对路径。Resend 托管端下载继续按真实供应商验收。 [本地附件回归](audits/06-06/README.md#mail-attachment-https-and-relative-path) · [真实服务](#external-acceptance)
 - [ ] LR-04：验证邮件与通知邮件真实入队、密文篡改、密钥轮换、事务回滚、模板变化、附件读取和重试 ID。
 - [x] LR-04：核对 SentMessage 与 DeliveredMessage 的返回契约、邮件头、无 ID 回执及 Telescope 观测。 [投递回执回归](audits/06-06/README.md#lr-04-投递回执迁移)
 - [x] LR-04：重建含延迟附件的 MIME 时保留已投递邮件的供应商回执头。Resend 回环复验完整 MIME、回执及投递 ID。[开发记录](audits/06-06/README.md#deferred-mime-provider-receipt)
-- [ ] LR-04：验证 Email 国际化地址匹配、Worker 重试幂等键稳定、独立投递 ID 隔离及供应商回执读取。
+- [x] LR-04：Email 国际化域名匹配、MIME 与回环 API 一致性、Worker 重试幂等键、独立投递 ID 及回环供应商回执通过。正式供应商验收继续单列。 [本地投递标识](audits/06-06/README.md#mail-attachment-https-and-relative-path) · [真实服务](#external-acceptance)
 - [ ] LR-04：验收标签、传输选项排队回放、Resend 模板冲突和故障切换、SES 标签、Message::view 请求隔离、纯文本生成、显式覆盖、Email 传输迁移及附件。
 - [ ] LR-04：后台邮件验收覆盖模板失败、无收件人、事务回滚、替身、异步附件错误及关停等待。
 - [ ] LR-04：验收邮件按值发送、未等待、事件取消、排队提交与回滚、批量收件人、认证用户、显式邮件器优先级、Worker 回放及密送隔离。

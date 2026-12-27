@@ -12,6 +12,8 @@ Windows 上的 Docker Desktop WSL2 使用同一轻量镜像验证异常自动重
 
 同候选六组制品在本机下载入口核对匹配许可、14 项摘要、八份不同的 MPL 对应源码和 241 个 Debian 源码文件，错配拒绝与缺失 404 通过。三项上游提交未更新，归属仍由发布责任人确认。 [本机收件与发布条件](audits/rel-v01-distribution.md#rel-v01-fa485da85-all-downloads)
 
+LR-04 邮件附件通过实际 HTTPS 的证书信任和主机名拒绝、含凭据 URL 拒绝、上传、应用根相对路径和独立 Worker。实际 SMTP 验证故障切换后的完整 MIME，Worker 重试保留投递键及显式 Message-ID。新增范围只涉及测试。托管 Resend 下载续按供应商条件验收。 [附件回归](audits/06-06/README.md#mail-attachment-https-and-relative-path)
+
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 
 2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量与完整 Release ZIP 均通过登录会话自动拉起、关停恢复和实际 Worker。轻量通过三库和 ConPTY，完整通过 94 条 MySQL 迁移及独立 Redis 队列，两套随附许可均经归档内容与摘要核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)
