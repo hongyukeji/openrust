@@ -1123,6 +1123,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 / LR-03 服务提供者的重复迁移保留 `StartupError::Migrations`。实际 Artisan 退出 1，诊断包含提供者和重复迁移名。 [迁移错误分类](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification)
 - [x] LR-01 启动回调和立即注册的 Provider 发生 panic 后返回分类错误。实测源码位置、Provider 名称、失败后重复启动及 HTTP 响应脱敏。[启动钩子诊断回归](audits/00-02/lr-01-macos-skeleton.md#startup-hook-panic-diagnostics)
 - [x] LR-01 Artisan 报告启动回调的原始原因和源码位置，实测退出 1，TCP 的探活和普通响应均隐藏诊断。[控制台启动诊断](audits/00-02/lr-01-macos-skeleton.md#artisan-startup-diagnostics)
+- [x] LR-01 会话管理器拒绝数组形式的配置段。实际 HTTP 内核和 Artisan 核对会话启动错误，三库复验正常存储。 [开发记录](audits/00-02/lr-01-macos-skeleton.md#session-config-object)
 - [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
 - [x] LR-01 邮件校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测启动回调注册的传输。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)
 - [x] LR-01 广播校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测同名连接改用回调注册的驱动。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)

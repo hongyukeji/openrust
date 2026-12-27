@@ -816,6 +816,37 @@ async fn cookie_sessions_round_trip_and_rotate_across_applications() {
 }
 
 #[tokio::test]
+async fn startup_rejects_positional_session_settings() {
+    use openrust::{foundation::BootstrapError, testing::TestApp};
+
+    for settings in [json!([]), json!(["memory"])] {
+        let application = || {
+            let settings = settings.clone();
+            TestApp::create(move |builder| {
+                builder.booting(move |app| {
+                    app.config()?.set("session", settings)?;
+                    Ok(())
+                })
+            })
+            .unwrap()
+        };
+        let Err(error) = application().get("/up").await else {
+            panic!("HTTP 应用应拒绝数组形式的会话配置");
+        };
+        assert!(
+            matches!(
+                error.downcast_ref::<BootstrapError>(),
+                Some(BootstrapError::Session(_))
+            ),
+            "{error}"
+        );
+        let artisan = application().artisan(["route:list"]).await;
+        artisan.assert_exit_code(1);
+        assert!(artisan.stderr.contains("会话"), "{artisan:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_custom_database_session_driver_does_not_use_the_builtin_table_setting() {
     use openrust::{
         session::MemoryStore,

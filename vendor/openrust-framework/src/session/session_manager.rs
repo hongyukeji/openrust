@@ -114,9 +114,10 @@ impl SessionManager {
         let raw_config = config.clone().unwrap_or(Value::Null);
         let mut settings: Settings = match config {
             None | Some(Value::Null) => Settings::default(),
-            Some(config) => {
+            Some(config @ Value::Object(_)) => {
                 serde_json::from_value(config).map_err(|_| SessionError::Configuration)?
             }
+            Some(_) => return Err(SessionError::Configuration),
         };
         if let Some(driver) = &mut settings.driver {
             driver.make_ascii_lowercase();

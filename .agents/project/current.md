@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 会话管理器拒绝将数组解释为配置对象。HTTP 内核和 Artisan 验证启动拒绝，SQLite、MySQL 与 PostgreSQL 回归正常会话。 [会话配置形状](audits/00-02/lr-01-macos-skeleton.md#session-config-object)
+
 2026-12-27 应用启动与工作流存储惰性解析共用配置段读取。HTTP 和 Artisan Worker 回归验证拒绝数组配置。 [工作流配置形状](audits/06-04/lr-04-workflows.md#workflow-config-object)
 
 2026-12-27 工作流在 `booted` 完成后校验服务注册器提供的存储配置。HTTP 和 Artisan 读取修正后的配置及进程内参数，Worker 拒绝无效最终配置。 [工作流启动](audits/06-04/lr-04-workflows.md#registrar-final-workflow-config)

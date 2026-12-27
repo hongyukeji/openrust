@@ -10,6 +10,8 @@ A missing server-side record starts a new session with a fresh ID. If a record e
 
 ## Configuration
 
+The `session` configuration section uses named fields in an object. Arrays are rejected during application startup.
+
 Use `SESSION_DRIVER=database` to persist sessions in the configured database and `sessions` table. Apply the application migration before serving session-backed routes. The `array` driver keeps data in the current application process. Set `SESSION_ENCRYPT=true` to encrypt the stored payload.
 
 For the built-in database driver, `SESSION_TABLE` accepts a table name or `schema.table`. Each part must start with an ASCII letter or underscore and may then contain ASCII letters, digits and underscores. An invalid name causes `StartupError::Session` at startup. Before upgrading, rename any existing table with an invalid name in a migration and update `SESSION_TABLE` to match.

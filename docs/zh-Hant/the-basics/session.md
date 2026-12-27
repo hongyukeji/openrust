@@ -10,6 +10,8 @@
 
 ## 設定
 
+`session` 設定區段使用含具名欄位的物件。應用程式啟動時會拒絕陣列。
+
 用 `SESSION_DRIVER=database` 將工作階段儲存在設定的資料庫和 `sessions` 資料表中。使用工作階段路由前先執行應用程式遷移。`array` 驅動程式將資料保存在目前的應用程式程序中。用 `SESSION_ENCRYPT=true` 加密儲存內容。
 
 內建資料庫驅動程式的 `SESSION_TABLE` 接受單獨的資料表名稱或 `schema.table`。每一段須以 ASCII 字母或底線開頭，其餘字元可以是 ASCII 字母、數字或底線。名稱無效時啟動會回傳 `StartupError::Session`。既有資料表名稱不符合規則時，請在升級前透過遷移重新命名，並更新 `SESSION_TABLE`。

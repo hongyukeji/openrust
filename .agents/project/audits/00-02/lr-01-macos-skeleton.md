@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 会话配置段的输入形状 {#session-config-object}
+
+2026-12-27 从 `98b64ea9e` 接续。固定 Laravel Rust 将会话定义为具名配置段。OpenRust 的会话管理器原先把空数组读成配置默认值，HTTP 内核实际完成启动。现在已提供的配置须使用对象，缺省值和原有显式 `null` 可继续使用。实际 HTTP 内核和 `route:list` 都拒绝空数组及位置参数数组，并保留会话启动错误分类。 [固定会话配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/session.rs#L10-L26)
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --no-default-features --test session_http --test session_database`。两个目标分别报告 25 项与 4 项通过，涉及真实外库的用例另以隔离夹具实测。MySQL 8.4.13 和 PostgreSQL 18.7 各通过实际 HTTP 与 Artisan 过期清理，以及数据库会话存储往返。内置 Redis 复用既有证据。框架库及两个目标严格 Clippy、范围格式、三语正文和差异检查通过。日志为 `target/tmp/artisan-db-sqlsrv/session-config-shape-{baseline,verified}.log`。
+
 ## 安装与停用命令识别会话驱动名 {#session-driver-case-installation}
 
 2026-12-27 从 `de0b8bcbd` 接续。旧版 `install:init --dry-run` 在进入连接预检前拒绝 `SESSION_DRIVER=ReDiS`。已有配置缓存含 `session.driver=ReDiS` 时，旧版 `uninstall:redis --dry-run` 却返回 0。新增的两个 Artisan 回归均在同期生产基线上重现，见 `target/tmp/artisan-db-sqlsrv/session-driver-case-installer-baseline.log`。
