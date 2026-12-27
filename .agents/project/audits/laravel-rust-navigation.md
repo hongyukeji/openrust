@@ -104,17 +104,17 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 实际应用验证 Provider 先注册后启动、重复启动、错误传播和路由装配失败阻止监听。完整安装的生命周期按制品账本验收。 |
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 对应页待逐项验收 |
-| The Basics | `routing.md` | `the-basics/routing.md` | 对应页待逐项验收 |
-| The Basics | `handlers.md` | `the-basics/controllers.md` | 部分对应 |
+| The Basics | `routing.md` | `the-basics/routing.md` | 实际 HTTP 和 Artisan 已验路由组、静态和参数优先级、资源路由、重叠域名、HEAD 与后备。冷启动与 `route:cache` 后均验证 405、`Allow` 和探活。按名及类型化链接的其余签名组合继续按路由账本核对。 [路径分派及缓存](00-02/lr-02-routing.md#跨方法路径选择重叠域名和-head) · [默认后备方法](00-02/lr-02-routing.md#默认后备方法) |
+| The Basics | `handlers.md` | `the-basics/controllers.md` | 函数、处理器参数和同步响应用真实 HTTP 验证。按值 `Request`、类型化路由参数和容器服务经过实际应用。第三方提取器通过 `AxumParts`、`AxumBody` 接入，直接把第三方类型写入签名的上游入口继续跟踪。 [按值请求](00-02/lr-02-routing.md#处理器按值接收-request) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
 | The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 |
 | The Basics | `requests.md` | `the-basics/requests.md` | 已实测 JSON、表单、独立查询字符串及原生 Axum 部件。文件上传和头部边界继续核对。 |
 | The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 |
 | The Basics | `responses.md` | `the-basics/responses.md` | 已实测 JSON、流式正文、Cookie 到期、下载文件名、视图及重定向。其余响应构造示例继续核对。 |
 | The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 |
-| The Basics | `session.md` | `the-basics/session.md` | 对应页待逐项验收 |
-| The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 部分对应 |
-| The Basics | `csrf.md` | `the-basics/csrf.md` | 对应页待逐项验收 |
-| The Basics | `errors.md` | `the-basics/errors.md` | 对应页待逐项验收 |
+| The Basics | `session.md` | `the-basics/session.md` | HTTP 和 Artisan 已验应用时钟、真实三库会话的到期及垃圾清理，另验文件、数组和 Cookie。数据库会话覆盖并发、登出后条件保存及加密。自定义驱动和最终部署按会话账本接续。 [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
+| The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
+| The Basics | `csrf.md` | `the-basics/csrf.md` | 真实 TCP 已验默认 Web 无令牌返回 419、同一会话提交有效令牌、排除组和单路由，以及路由缓存后的同样边界。子域、代理和完整交付组合按原账本继续核对。 [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) · [默认后备保护](00-02/lr-02-routing.md#默认后备方法) |
+| The Basics | `errors.md` | `the-basics/errors.md` | 真实 HTTP 与三语示例已验非法响应头进入应用异常处理、仅执行一次、自定义渲染失败后的回落和 JSON 500。定向处理器另验超时、异常报告与独立请求。其他错误页和自定义处理链按专项复核。 [响应头与应用异常](00-02/lr-02-routing.md#响应头构造与应用异常) · [处理器超时](00-02/lr-02-routing.md#处理器超时及异常报告) |
 | The Basics | `logging.md` | `the-basics/logging.md` | 对应页待逐项验收 |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 部分对应 |
 | Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
@@ -168,6 +168,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 2026-12-27 从固定 v0.3.0 源码核对 Cache、Events、Queues、Task Scheduling、Redis、Mail、Notifications、Slack 和 SMS 九章的内容范围，并补入已通过的实际消费者。Linux 队列制品证据来自 `5af36abe7`，其他条目使用各自账本的源码与环境。逐章剩余示例、类型化入口及正式供应商范围继续核对。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 2026-12-27 核对固定 v0.3.0 的 Database、Query Builder、Schema Builder、Migrations、Models、Model Relationships、Factories 和 Search 八章，将实际消费者写入三语映射。新证据来自 Schema 会话修复 `afe097d2c` 和 Meilisearch 真模型 `f9a6747bd`，其余引用保留各自已验证的源码与平台范围。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
+
+2026-12-28 核对固定 v0.3.0 的 Routing、Handlers、Session、Cookies、CSRF Protection 和 Error Handling 六章。按实际 HTTP、独立 Artisan、数据库会话与测试客户端的已验范围记录对应行为，保留各消费者原有源码和平台范围。剩余参数和部署行为按各专项接续。 [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
 ## 首发三语站点复验
 

@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 LR-06 从固定 Laravel Rust v0.3.0 核对路由、处理器、会话、Cookie、CSRF 和异常六章。三语目标及 12 条消费者证据链接通过复核，处理器的直接第三方提取签名继续跟踪。 [三语导航账本](audits/laravel-rust-navigation.md)
+
 2026-12-28 Pulse 数据库存储在下一次写入和清理时读取当前批大小与保留期。SQLite、MySQL 和 PostgreSQL 实测 HTTP、Artisan、批分割、零配置拒绝和清理回落。 [三库消费者](audits/pulse/README.md#pulse-database-runtime-settings)
 
 2026-12-27 Windows x64 代码页 936 下修复工作区版本探针读取 UTF-8 清单的问题。42 个成员的默认版本、框架升级与独立应用版本均通过，LF／CRLF 清单及锁文件逐字节恢复。 [版本工具验收](audits/workspace-versions/README.md#windows-tooling-manifest-encoding)
