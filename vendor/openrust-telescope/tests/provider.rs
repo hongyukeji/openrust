@@ -23,6 +23,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     openrust::support::facades::Route::get("/mail", mail_handler)?;
     openrust::support::facades::Route::get("/mail-receipts", mail_receipts_handler)?;
     openrust::support::facades::Route::get("/native", native_handler)?;
+    openrust::support::facades::Route::get("/query-threshold", query_threshold_probe)?;
     openrust::support::facades::Route::get("/async", async_handler)?;
     #[cfg(feature = "redis")]
     openrust::support::facades::Route::get("/redis", redis_handler)?;
@@ -1509,7 +1510,7 @@ async fn domain_policy_matches_the_effective_host_before_recording() {
     );
 }
 
-fn recording_switch_config(
+fn isolated_provider_config(
     base: &std::path::Path,
     env: &openrust::config::Environment,
 ) -> FixtureConfig {
@@ -1525,12 +1526,92 @@ fn recording_switch_config(
         connection["prefix"] = json!(format!("t_{suffix}_"));
         connection["prefix_indexes"] = json!(true);
     }
+    Ok(config)
+}
+
+fn recording_switch_config(
+    base: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> FixtureConfig {
+    let mut config = isolated_provider_config(base, env)?;
     let telescope = config.get_mut("telescope").unwrap();
     telescope["enabled"] =
         serde_json::from_str(env.get("TEST_TELESCOPE_GLOBAL_SWITCH").unwrap()).unwrap();
     telescope["watchers"]["RequestWatcher"]["enabled"] =
         serde_json::from_str(env.get("TEST_TELESCOPE_REQUEST_SWITCH").unwrap()).unwrap();
     Ok(config)
+}
+
+fn query_threshold_config(
+    base: &std::path::Path,
+    env: &openrust::config::Environment,
+) -> FixtureConfig {
+    let mut config = isolated_provider_config(base, env)?;
+    config.get_mut("telescope").unwrap()["watchers"]["QueryWatcher"]["slow"] =
+        serde_json::from_str(env.get("TEST_TELESCOPE_QUERY_SLOW").unwrap()).unwrap();
+    Ok(config)
+}
+
+#[tokio::test]
+async fn slow_query_threshold_accepts_the_fixed_configuration_values() {
+    let mut observed = Vec::new();
+    let mut expected = Vec::new();
+    for (threshold, slow) in [
+        (json!(0), true),
+        (json!("0"), true),
+        (json!(" 0.0 "), true),
+        (json!("0e0"), true),
+        (json!("1e8"), false),
+        (json!(null), false),
+        (json!(false), true),
+        (json!(true), true),
+        (json!("text"), false),
+    ] {
+        let mut app = application_with(|builder| {
+            builder
+                .with_config(query_threshold_config)
+                .with_env("TEST_TELESCOPE_QUERY_SLOW", threshold.to_string())
+        });
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        app.get("/api/query-threshold")
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("ok");
+        let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+        let entries = repository
+            .get(
+                Some(EntryType::Query),
+                EntryQueryOptions::default().limit(1),
+            )
+            .await
+            .unwrap();
+        let entry = &entries[0];
+        assert_eq!(entry.content["sql"], "SELECT 1 AS query_threshold_probe");
+        let detail = repository.find(&entry.id.to_string()).await.unwrap();
+        observed.push((
+            threshold.clone(),
+            entry.content["slow"].as_bool().unwrap(),
+            detail.tags.iter().any(|tag| tag == "slow"),
+        ));
+        expected.push((threshold, slow, slow));
+    }
+    assert_eq!(observed, expected);
+}
+
+fn query_threshold_probe(
+    _: &mut openrust::http::Request,
+) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
+    Box::pin(async {
+        openrust::database::Db::connection(None)
+            .unwrap()
+            .select("SELECT 1 AS query_threshold_probe", &[])
+            .await
+            .unwrap();
+        Ok(openrust::http::Response::from("ok"))
+    })
 }
 
 #[tokio::test]

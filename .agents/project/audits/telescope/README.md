@@ -1,5 +1,11 @@
 # Telescope 诊断扩展
 
+## 慢查询阈值与标签 {#telescope-query-slow-threshold}
+
+2026-12-28 从 `d9adaba77` 接续。固定 Telescope 从启动配置读取 `slow`，阈值非空时用同一次比较决定 `slow` 和 `slow` 标签。PHP 8.6.1、Laravel 13.49.0 和 SQLite 的真实 `QueryExecuted` 事件验证整数零、数字文本、前后空白、科学计数法、较高阈值、空值、两种布尔值及普通文本。OpenRust 基线只把数值类型中的零标为慢查询。比较现在复用框架的 PHP 规则，标记和标签共用比较结果。 [固定 QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php#L27-L56)
+
+Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 运行 `cargo test --locked --offline -p openrust-telescope --test provider`，SQLite 48 项通过。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各通过 `slow_query_threshold_accepts_the_fixed_configuration_values`。每项配置在应用启动前经独立配置和迁移生效，再由实际 HTTP 内核查询数据库并核对仓储中的标记和标签。库和 Provider 目标严格 Clippy、所涉 Rust 格式及三语正文通过。基线、上游和复验日志位于 `target/tmp/telescope-query-threshold/`。
+
 ## 独立诊断域名的请求采集 {#request-domain-policy}
 
 2026-12-28 从 `ad7cd7d94` 接续。固定 Telescope 使用 Laravel 从请求解析的主机名。PHP 对照验证端口、字母大小写、结尾点、其他主机和代理信任。OpenRust 基线直接比较 `Host` 字段，带端口、含大写字母或由可信代理提供的诊断主机仍会写入请求和处理器事件。现在采集开始和结束共用有效主机判断，优先采用内核解析的 URI 主机，普通请求回退到 `Host` 的 authority。比较小写主机名，端口不参与，结尾点仍参与。 [固定 Telescope 域名准入](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Telescope.php#L221-L225)

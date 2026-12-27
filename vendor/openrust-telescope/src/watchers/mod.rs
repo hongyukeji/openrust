@@ -9,7 +9,7 @@ use openrust::{
     events::{EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::http::events::RequestHandled,
     http::RequestParts,
-    support::{facades::Facade, php_loose_string_value_equal},
+    support::{facades::Facade, php_loose_string_value_equal, php_regular_compare},
 };
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -472,10 +472,9 @@ impl NativeWatcher {
                 return Ok(());
             }
             let time = event.time.as_secs_f64() * 1000.0;
-            let slow = self
-                .option("QueryWatcher", "slow")
-                .and_then(|v| v.as_f64())
-                .is_some_and(|limit| time >= limit);
+            let slow = self.option("QueryWatcher", "slow").is_some_and(|limit| {
+                !limit.is_null() && php_regular_compare(&Value::from(time), &limit).is_ge()
+            });
             let entry = IncomingEntry::make(json!({"connection":event.connection.get_name(),"driver":event.connection.get_driver_name(),"bindings":[],"sql":event.to_raw_sql()?,"time":format!("{time:.2}"),"slow":slow,"file":caller.map(std::panic::Location::file),"line":caller.map(std::panic::Location::line),"hash":format!("{:x}",md5::compute(&event.sql))}).as_object().unwrap().clone())?;
             telescope.record_query(if slow { entry.tags(["slow"]) } else { entry });
         } else if let Some(event) = event.downcast_ref::<openrust::log::events::MessageLogged>() {

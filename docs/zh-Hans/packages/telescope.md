@@ -48,6 +48,8 @@ Blade 响应的请求记录包含实际模板路径和显式绑定数据，包�
 
 `openrust_telescope::watchers` 下的 18 类公开结构均实现 `Watcher`。应用 Provider 可使用 `new(options)` 构造并调用 `register(app).await?`；独立注册前先关闭对应默认配置项，避免重复监听。包 Provider 也使用同一入口。`QueryWatcher` 支持 `slow`，`EventWatcher` 支持 `ignore` 模式。默认忽略框架事件；在解析的服务上调用 `telescope.ignore_framework_events.store(false, std::sync::atomic::Ordering::Release)` 可开启，设置仅在当前应用内共享。
 
+`QueryWatcher` 的 `slow` 阈值以毫秒计，接受 `"100"` 等数字文本。设为 `null` 时关闭自动 `slow` 标记。
+
 应用事件实现 `Event::properties()` 提供 JSON 诊断快照；Rust 不会反射任意结构体字段。监听器名称来自实际调度器注册。模型水合计数来自原生 Eloquent 生命周期。邮件保留原始 mailable 类型和排队标记。地址字段记录电子邮件地址到名称的映射，缺少地址时记录空 JSON 数组。预览使用浏览器沙箱，下载包含捕获的 MIME 邮件。
 
 调度任务详情优先显示任务显式时区，其次显示 `app.schedule_timezone`，缺少该配置时显示应用时区。显式设为 `null` 时，未指定时区的任务在诊断中留空。通过 `schedule:run` 或 `schedule:finish` 执行的任务出现在调度记录中。手动 `schedule:test` 由 CommandWatcher 记录。
