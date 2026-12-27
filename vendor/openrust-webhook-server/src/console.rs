@@ -11,7 +11,7 @@ use openrust::{
 
 use crate::{
     DeliveryRetention, DeliveryReview, DeliveryService, DeliveryStore, Error, IdempotencyKind,
-    RecoveryReport, RetentionRecord,
+    RecoveryReport, ReplayBatchMode, RetentionRecord, replay_batch::MAX_REPLAY_BATCH_SIZE,
 };
 
 pub(super) fn register() -> Result<(), ConsoleError> {
@@ -57,26 +57,23 @@ pub(super) fn register() -> Result<(), ConsoleError> {
             .action(ArgAction::SetTrue),
     );
     Artisan::add(Box::new(Recover(CommandDefinition::new(recovery))))?;
-    let replay = Syntax::new("webhook-server:replay")
-        .about("登记有独立预算且可审计的 Webhook 人工重放")
-        .arg(Arg::new("id").required(true))
-        .arg(Arg::new("scope").long("scope").required(true))
-        .arg(Arg::new("database").long("database"))
-        .arg(Arg::new("actor").long("actor").required(true))
-        .arg(Arg::new("reason").long("reason").required(true))
-        .arg(
-            Arg::new("include-succeeded")
-                .long("include-succeeded")
-                .action(ArgAction::SetTrue),
-        )
-        .arg(
-            Arg::new("restore")
-                .long("restore")
-                .conflicts_with("include-succeeded")
-                .help("为已取消或已到期的投递申请独立授权的新代次")
-                .action(ArgAction::SetTrue),
-        );
+    let replay = replay_args(
+        Syntax::new("webhook-server:replay")
+            .about("登记有独立预算且可审计的 Webhook 人工重放")
+            .arg(Arg::new("id").required(true)),
+    );
     Artisan::add(Box::new(Replay(CommandDefinition::new(replay))))?;
+    let batch = replay_args(
+        Syntax::new("webhook-server:replay-batch")
+            .about("逐项授权并登记显式选定的 Webhook 投递")
+            .arg(
+                Arg::new("ids")
+                    .value_name("投递 ID")
+                    .required(true)
+                    .num_args(1..=MAX_REPLAY_BATCH_SIZE),
+            ),
+    );
+    Artisan::add(Box::new(ReplayBatch(CommandDefinition::new(batch))))?;
     let inspect = Syntax::new("webhook-server:inspect")
         .about("查询指定范围内的脱敏投递、消息或尝试")
         .arg(Arg::new("id").required(true))
@@ -319,6 +316,26 @@ impl Command for Recover {
 
 struct Replay(CommandDefinition);
 
+fn replay_args(syntax: Syntax) -> Syntax {
+    syntax
+        .arg(Arg::new("scope").long("scope").required(true))
+        .arg(Arg::new("database").long("database"))
+        .arg(Arg::new("actor").long("actor").required(true))
+        .arg(Arg::new("reason").long("reason").required(true))
+        .arg(
+            Arg::new("include-succeeded")
+                .long("include-succeeded")
+                .action(ArgAction::SetTrue),
+        )
+        .arg(
+            Arg::new("restore")
+                .long("restore")
+                .conflicts_with("include-succeeded")
+                .help("为已取消或已到期的投递申请独立授权的新代次")
+                .action(ArgAction::SetTrue),
+        )
+}
+
 impl Command for Replay {
     fn definition(&self) -> &CommandDefinition {
         &self.0
@@ -346,6 +363,49 @@ impl Command for Replay {
             .map_err(ConsoleError::from_source)?;
             output.info(&serde_json::to_string(&replay).map_err(ConsoleError::from_source)?);
             Ok(0)
+        })
+    }
+}
+
+struct ReplayBatch(CommandDefinition);
+
+impl Command for ReplayBatch {
+    fn definition(&self) -> &CommandDefinition {
+        &self.0
+    }
+
+    fn handle<'a>(
+        &'a self,
+        app: &'a Application,
+        input: &'a Input,
+        output: &'a mut Output,
+    ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
+        Box::pin(async move {
+            let service = delivery_service(app, input).await?;
+            let args = input.matches();
+            let ids = args
+                .get_many::<String>("ids")
+                .expect("必填投递 ID")
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            let mode = if args.get_flag("restore") {
+                ReplayBatchMode::Restore
+            } else if args.get_flag("include-succeeded") {
+                ReplayBatchMode::IncludeSucceeded
+            } else {
+                ReplayBatchMode::Failed
+            };
+            let report = service
+                .replay_batch(
+                    &ids,
+                    args.get_one::<String>("actor").expect("必填操作者"),
+                    args.get_one::<String>("reason").expect("必填操作原因"),
+                    mode,
+                )
+                .await
+                .map_err(ConsoleError::from_source)?;
+            output.info(&serde_json::to_string(&report).map_err(ConsoleError::from_source)?);
+            Ok(i32::from(report.registered != ids.len()))
         })
     }
 }

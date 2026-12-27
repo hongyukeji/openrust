@@ -1,5 +1,11 @@
 # Webhook 出站人工重放
 
+## 显式选择投递的批量重放 {#batch-replay}
+
+2026-12-27 从 `2d3d545be` 接续 WH-06。原生 `DeliveryService::replay_batch` 和 `webhook-server:replay-batch` 接收 1 至 100 个互不重复的投递 ID，先校验整份输入，再沿现有单项重放或恢复策略逐项授权和登记。各项事务独立，保留成功登记，按输入顺序返回有界结果。Artisan 对部分失败输出完整报告并退出 1。
+
+Windows x64、Rust 1.99.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的三个 `send::replay_batch` 用例通过真实 HTTP、Artisan 和独立 Worker。实测重复和无效 ID、超量和互斥选项拒绝、逐项混合结果、成功来源的额外权限、过期恢复的独立权限、两种退出状态、原尝试与稳定签名消息 ID。SQLite 单项重放、取消和过期恢复回归通过。验收目标和启用两个 Webhook 特性、Redis 及 S3 的实际应用夹具均通过严格 Clippy。现场日志在 `target/tmp/artisan-db-sqlsrv/webhook-replay-batch-matrix.log`。
+
 ## 已取消和已到期投递的恢复 {#restore-terminal-delivery}
 
 2026-12-27 从 `d99aef855` 接续 WD-06／WH-V23。应用可用 `DeliveryService::restore` 或 `webhook-server:replay --restore` 申请新代次。恢复调用策略的独立入口 `authorize_restoration`，默认拒绝，Worker 每次发送前再按原投递状态核对。恢复继续使用原消息 ID 和正文，受现有代次、尝试、期限、限额、当前端点和凭据许可约束。原投递及尝试历史继续保留。
@@ -32,4 +38,4 @@ Windows x64 使用同一 SQLite 拓扑验收制品，启用 `FIXTURE_SEND_REPLAY
 
 Rust 1.94.0 隔离源码叠加 `eef630f3d` 的 Webhook 实现及本批文件。使用 SQLite、PostgreSQL 18.7、MySQL 8.4.13 的隔离数据库、实际 HTTP、Artisan、恢复扫描和独立 Worker。覆盖跨范围、无策略、操作者与申请限流拒绝、并发代次、活动冲突、保持原历史、实际 HMAC 凭据轮换、发送前撤销和批准的凭据引用变更、独立尝试与截止时间、成功项高权限、正文失效以及迁移保护。出站定时恢复和具名 Job 回归通过，SQLite 接收回归包含 136 个真实 HTTP 请求和 83 次独立 Worker。八个包测试、三语六组编译示例、全仓格式与双特性 workspace/all-targets 严格 Clippy 通过。记录在 `target/tmp/webhooks-outbound-replay/`。
 
-本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)、[重放审计保留期](replay-retention.md)、[复制为新消息](#copy-publication)与[已取消和已到期投递的恢复](#restore-terminal-delivery)已在后续批次接入。批量重放及多主机部署验收仍开放。WH-04／WH-05 仍在推进。
+本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)、[重放审计保留期](replay-retention.md)、[复制为新消息](#copy-publication)、[已取消和已到期投递的恢复](#restore-terminal-delivery)与[批量重放](#batch-replay)已在后续批次接入。多主机部署验收仍开放。WH-04／WH-05 仍在推进。

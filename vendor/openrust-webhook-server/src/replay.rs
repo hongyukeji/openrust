@@ -184,14 +184,7 @@ impl DeliveryService {
         reason: &str,
         operation: ReplayOperation,
     ) -> Result<ReplayDelivery> {
-        for (value, maximum) in [(actor, 128), (reason, 512)] {
-            if value.trim().is_empty()
-                || value.len() > maximum
-                || value.chars().any(char::is_control)
-            {
-                return Err(Error::InvalidConfig("replay.actor/reason"));
-            }
-        }
+        check_replay_audit(actor, reason)?;
         let (mut snapshot, state) = self.store.replay_source(original_id).await?;
         if !ReplaySourceState::from_stored(&state).is_some_and(|state| operation.accepts(state)) {
             return Err(Error::ReplayUnavailable);
@@ -231,6 +224,15 @@ impl DeliveryService {
             generation,
         })
     }
+}
+
+pub(crate) fn check_replay_audit(actor: &str, reason: &str) -> Result<()> {
+    for (value, maximum) in [(actor, 128), (reason, 512)] {
+        if value.trim().is_empty() || value.len() > maximum || value.chars().any(char::is_control) {
+            return Err(Error::InvalidConfig("replay.actor/reason"));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) async fn authorize_attempt(

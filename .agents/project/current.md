@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Webhook 批量重放命令及应用服务逐项授权并返回对应结果。三库实测部分失败、两种退出状态和独立 Worker，原投递历史继续保留。 [批量重放](audits/webhooks/outbound-replay.md#batch-replay)
+
 2026-12-27 Webhook 已取消和已到期投递可经独立运维授权建立重放代次。三库实测 Artisan、Worker、授权撤回、端点许可和原尝试历史。 [终态投递恢复](audits/webhooks/outbound-replay.md#restore-terminal-delivery)
 
 2026-12-27 Webhook 出站支持经应用授权复制消息，使用新的消息 ID 和当前订阅。三库实测并发幂等、范围隔离、审计、原文保留及 Artisan／Worker。 [复制为新消息](audits/webhooks/outbound-replay.md#copy-publication)

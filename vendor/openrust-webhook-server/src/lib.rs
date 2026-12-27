@@ -26,6 +26,7 @@ mod publication;
 mod recovery;
 mod replay;
 pub use proxy_map::ProxyMap;
+mod replay_batch;
 mod replay_retention;
 mod retention;
 mod retention_hold;
@@ -66,6 +67,7 @@ pub use replay::{
     ReplayDelivery, ReplayLimits, ReplayPhase, ReplayPolicy, ReplayRequest, ReplaySourceState,
     register_replay_policy,
 };
+pub use replay_batch::{ReplayBatchMode, ReplayBatchOutcome, ReplayBatchReport, ReplayBatchResult};
 pub use replay_retention::ReplayAuditPruneReport;
 pub use retention::{DeliveryPruneReport, DeliveryRetention};
 pub use retention_hold::RetentionRecord;

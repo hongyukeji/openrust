@@ -23,6 +23,7 @@ mod fanout;
 mod history;
 mod limits;
 mod peer;
+mod replay_batch;
 mod retention;
 mod schedule;
 #[cfg(feature = "webhook-tls")]

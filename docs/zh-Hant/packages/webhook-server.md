@@ -324,6 +324,8 @@ Worker 依投遞策略和 `Retry-After` 算出延遲，將原任務釋放回已�
 
 要為已取消或已到期的投遞建立新代次，請在重放命令加上 `--restore`，或呼叫 `DeliveryService::restore`。實作 `ReplayPolicy::authorize_restoration`，分別授權登記與 Worker 的每次嘗試。預設策略拒絕恢復，策略可從 `ReplayRequest::source_state` 讀取原狀態。原投遞保留取消或到期狀態。恢復仍須保留原載荷，且目的地須獲得當前授權。
 
+使用 `webhook-server:replay-batch` 傳入 1 至 100 個互不重複的投遞 ID，並指定同一範圍、操作者、原因和重放模式。命令逐項授權與登記，依輸入順序報告結果。任一項未登記成功時，結束狀態為 1，已成功的登記會保留。需要重試時，只提交仍須登記的項目。應用程式可呼叫 `DeliveryService::replay_batch` 讀取相同的結構化結果。
+
 具名端點仍處於啟用狀態、目的地與原始投遞相同，且目前憑據與策略核准的替換憑據相符時，重放可使用該端點的新修訂。重放記錄保存這個修訂，Worker 在傳送前再次核對。
 
 ```sh

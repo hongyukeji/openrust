@@ -324,6 +324,8 @@ Replay creates an audited delivery with its own attempts and deadline. It reuses
 
 To create a generation from a cancelled or expired delivery, add `--restore` to the replay command or call `DeliveryService::restore`. Implement `ReplayPolicy::authorize_restoration` to authorize both registration and each Worker attempt. The policy defaults to denial and receives the original state in `ReplayRequest::source_state`. The original delivery stays cancelled or expired. Restoration requires the retained payload and a currently authorized destination.
 
+Use `webhook-server:replay-batch` with one to 100 distinct delivery IDs, the same scope, actor and reason, and the desired replay mode. The command authorizes and registers each delivery separately, then reports outcomes in input order. It exits with status 1 if any delivery could not be registered. A successful registration is retained even if another item fails. Retry only the items that still need registration. Applications can use `DeliveryService::replay_batch` to consume the same structured results.
+
 For a managed endpoint, a replay may use a newer endpoint revision when the endpoint is active, its destination matches the original and its current credential matches the replacement approved by the policy. The replay stores that revision for the worker to check before sending.
 
 ```sh
@@ -398,7 +400,7 @@ Publications accept up to 32 matching endpoints and a 1 MiB envelope. A repeat w
 
 Run the package migrations before using `DeliveryStore::copy_publication`. Supply a new scoped operation key, a `PublicationCopy` with the source message ID, an actor derived from the authenticated application identity, and a reason. Pass an application `PublicationCopyPolicy` that explicitly authorizes a new publication in that scope and a `TargetPolicy` for its recipients. The policy receives the event type and version without the message body. Use the same operation key and inputs when retrying the request.
 
-The new message preserves the original body bytes and receives its own message ID and delivery budget. It uses the subscriptions present when the copy is committed. A pruned source body prevents a new copy. While the source receipt and the copy's idempotency key remain available, an authorized retry can still return a previously created receipt. Authorize audit access separately and call `inspect_publication_copy` to read the original ID, actor and reason.
+The new message preserves the original body bytes and receives its own message ID and delivery budget. The publication resolves current subscriptions when creating the copy. A pruned source body prevents a new copy. While the source receipt and the copy's idempotency key remain available, an authorized retry can still return a previously created receipt. Authorize audit access separately and call `inspect_publication_copy` to read the original ID, actor and reason.
 
 ## Custom signers and retry timing {#customization}
 
