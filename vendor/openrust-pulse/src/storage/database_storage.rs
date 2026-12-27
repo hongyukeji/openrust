@@ -1,4 +1,4 @@
-use crate::{Entry, Error, Item, Result};
+use crate::{Entry, Error, Item, Result, pulse::unsigned_integer};
 use indexmap::IndexMap;
 use openrust::{
     contracts::config::Repository,
@@ -98,7 +98,8 @@ impl DatabaseStorage {
         };
         let chunk = config
             .get("pulse.storage.database.chunk")
-            .and_then(|value| value.as_u64())
+            .as_ref()
+            .and_then(unsigned_integer)
             .filter(|size| *size > 0)
             .ok_or_else(|| {
                 Error::InvalidConfiguration("storage.database.chunk must be positive".into())

@@ -95,20 +95,9 @@ impl IngestConfig {
         else {
             return Ok(DEFAULT_BUFFER);
         };
-        let text = value.as_str();
-        let limit = value
-            .as_u64()
-            .or_else(|| text?.trim().parse().ok())
-            .or_else(|| {
-                let number = value
-                    .as_f64()
-                    .or_else(|| php_numeric_json_string(text?, false)?.parse::<f64>().ok())?;
-                (number >= 0.0 && number < u64::MAX as f64 && number.fract() == 0.0)
-                    .then_some(number as u64)
-            })
-            .ok_or_else(|| {
-                Error::InvalidConfiguration("ingest.buffer must be an unsigned integer".into())
-            })?;
+        let limit = unsigned_integer(&value).ok_or_else(|| {
+            Error::InvalidConfiguration("ingest.buffer must be an unsigned integer".into())
+        })?;
         usize::try_from(limit).map_err(|_| Error::InvalidConfiguration("buffer overflow".into()))
     }
 
@@ -133,6 +122,20 @@ impl IngestConfig {
         Lottery::odds(chances, total)
             .map_err(|error| Error::InvalidConfiguration(error.to_string()))
     }
+}
+
+pub(crate) fn unsigned_integer(value: &serde_json::Value) -> Option<u64> {
+    let text = value.as_str();
+    value
+        .as_u64()
+        .or_else(|| text?.trim().parse().ok())
+        .or_else(|| {
+            let number = value
+                .as_f64()
+                .or_else(|| php_numeric_json_string(text?, false)?.parse::<f64>().ok())?;
+            (number >= 0.0 && number < u64::MAX as f64 && number.fract() == 0.0)
+                .then_some(number as u64)
+        })
 }
 
 tokio::task_local! {

@@ -21,7 +21,7 @@ When multiple applications share a MySQL database and each installs Pulse and Te
 
 `PULSE_ENABLED` controls collection. Metrics go directly to the database by default. `PULSE_DB_CONNECTION` selects the metric connection; `PULSE_STORAGE_KEEP` defaults to `7 days`. `PULSE_INGEST_BUFFER` defaults to 5000; exceeding it attempts ingestion. HTTP, Artisan and Worker lifecycle boundaries also ingest buffered data. Forced process termination or cancellation does not guarantee ingestion.
 
-Database storage reads `pulse.storage.database.chunk` for each write and `pulse.storage.trim.keep` for each cleanup. When a long-running process updates its application configuration, the next operation uses the updated batch size or retention period. A `null` retention period uses the seven-day default.
+Database storage reads `pulse.storage.database.chunk` for each write and `pulse.storage.trim.keep` for each cleanup. When a long-running process updates its application configuration, the next operation uses the updated batch size or retention period. Batch sizes accept positive whole numbers and numeric strings such as `"2"` or `"2e0"`. A `null` retention period uses the seven-day default.
 
 Application configuration can also set `pulse.enabled`. Values such as `false`, `null`, `0` and `"0"` disable recording. The authorized dashboard can still display previously stored metrics.
 

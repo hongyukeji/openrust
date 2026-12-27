@@ -1900,6 +1900,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Pulse 记录器与指标面板共用采样率转换，三库实测数字文本和科学计数法。 [开发记录](audits/pulse/README.md#numeric-sampling-rates)
 - [x] Pulse 实例采集与默认 Recorder 共用应用配置开关，三库实测关闭、启用和历史数据读回。 [开发记录](audits/pulse/README.md#provider-recording-enabled)
 - [x] Pulse 数据库存储在入库和清理时读取当前批大小与保留期，SQLite、MySQL 和 PostgreSQL 的实际消费者通过。 [开发回归](audits/pulse/README.md#pulse-database-runtime-settings)
+- [x] Pulse 数据库存储批大小接受正整数数字文本。三库核对批分割、无效配置拒绝及保留期。 [开发回归](audits/pulse/README.md#pulse-database-chunk-values)
 - [x] Pulse 测试环境的迁移读取应用采集开关。SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Artisan 跳过、拒绝及账本恢复。 [迁移回归](audits/pulse/README.md#pulse-migration-switch)
 - [x] Telescope 请求采集按解码后的应用路径匹配。SQLite、MySQL 和 PostgreSQL 经实际 HTTP 核对规则优先级与诊断入库。 [开发回归](audits/telescope/README.md#request-path-policy)
 - [x] Telescope 按有效主机判断独立诊断域名。SQLite、MySQL 和 PostgreSQL 实测端口、大小写、可信代理及诊断入库。 [开发回归](audits/telescope/README.md#request-domain-policy)

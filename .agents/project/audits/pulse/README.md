@@ -1,5 +1,11 @@
 # Pulse
 
+## 数据库批大小的数字文本 {#pulse-database-chunk-values}
+
+2026-12-28 从 `e70f8eebf` 接续。固定 Pulse `33cc6fc68cd3052aa06227e88e8d933dd3d70a51` 在 PHP 8.6.1／SQLite 上对三条指标实测批大小 `2`、`"2"`、`" 2 "`、`"2.0"`、`"2e0"`、`2.0` 均分为两次写入，`"1e0"` 分为三次。OpenRust 基线在同一实际 HTTP 请求改成数字文本后返回 500。数据库批大小现复用缓冲区的非负整数配置解析，保留正值和平台范围检查。 [固定存储实现](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Storage/DatabaseStorage.php)
+
+Windows x64、Rust 1.99.0 在 `artisan-db-sqlsrv` 守卫运行 `cargo test --locked --offline -p openrust-pulse --test provider --test worker`，默认 SQLite Provider 47 项、Worker 3 项通过。MySQL 8.4.13 与 PostgreSQL 18.7 各通过 `database_storage_reads_current_chunk_and_retention_in_one_request`。三库用实际 HTTP、查询事件和仓储值核对批分割，零、负数、小数、溢出及非数字文本均在写入前拒绝。缓冲区数字文本回归、库及两个测试目标严格 Clippy、范围格式和三语正文通过。日志位于 `target/tmp/pulse-db-chunk-values/`。
+
 ## 测试环境的迁移停用开关 {#pulse-migration-switch}
 
 2026-12-28 从 `982c92f5a` 接续。固定 Pulse `33cc6fc68cd3052aa06227e88e8d933dd3d70a51` 的 PHP 8.6.1 九种配置对照确认，受支持的存储连接始终可以迁移，测试环境仅在采集关闭时跳过不受支持的连接。OpenRust 基线在实际 `migrate --force` 中对 `pulse.enabled=0` 退出 1。两条 Pulse 迁移现读取所属迁移应用的配置，按 PHP 真值处理采集开关。 [固定 PulseMigration](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Support/PulseMigration.php)

@@ -1332,7 +1332,8 @@ async fn database_storage_reads_current_chunk_and_retention_in_one_request() {
         .assert_ok()
         .assert_exact_json(json!({
             "before_change":2,"after_change":3,"after_rejected_write":6,
-            "after_trim":3,"after_default_trim":6
+            "after_trim":3,"after_default_trim":6,
+            "numeric_chunk_writes":[2,2,2,2,2,3],"after_numeric_chunks":24
         }));
 }
 
@@ -1356,7 +1357,7 @@ fn storage_settings_http(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         });
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let now = i64::try_from(now.as_secs()).unwrap();
-        let metrics = |prefix, timestamp| {
+        let metrics = |prefix: &str, timestamp| {
             [1, 2, 3].map(|index| {
                 Item::Value(Value::new(
                     timestamp,
@@ -1400,12 +1401,42 @@ fn storage_settings_http(_: &mut Request) -> HttpFuture<'_, Result<Response, Htt
             .unwrap();
         storage.trim().await.unwrap();
         let after_default_trim = count().await;
+
+        writes.store(0, Ordering::Relaxed);
+        let mut numeric_chunk_writes = Vec::new();
+        for (index, size) in [
+            json!("2"),
+            json!(" 2 "),
+            json!("2.0"),
+            json!("2e0"),
+            json!(2.0),
+            json!("1e0"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            config.set("pulse.storage.database.chunk", size)?;
+            let prefix = format!("numeric-{index}");
+            storage.store(&metrics(&prefix, now)).await.unwrap();
+            numeric_chunk_writes.push(writes.swap(0, Ordering::Relaxed));
+        }
+        for size in ["0", "-1", "1.5", "18446744073709551616", "two"] {
+            config.set("pulse.storage.database.chunk", json!(size))?;
+            assert!(matches!(
+                storage.store(&metrics("invalid-numeric", now)).await,
+                Err(openrust_pulse::Error::InvalidConfiguration(_))
+            ));
+        }
+        assert_eq!(writes.load(Ordering::Relaxed), 0);
+        let after_numeric_chunks = count().await;
         Response::json(
             http::StatusCode::OK,
             json!({
                 "before_change":before_change, "after_change":after_change,
                 "after_rejected_write":after_rejected_write, "after_trim":after_trim,
-                "after_default_trim":after_default_trim
+                "after_default_trim":after_default_trim,
+                "numeric_chunk_writes":numeric_chunk_writes,
+                "after_numeric_chunks":after_numeric_chunks
             }),
         )
     })

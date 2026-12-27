@@ -21,7 +21,7 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 `PULSE_ENABLED` 控制收集。預設直接寫入資料庫；`PULSE_DB_CONNECTION` 選擇指標連線，`PULSE_STORAGE_KEEP` 預設為 `7 days`。`PULSE_INGEST_BUFFER` 預設 5000，超過時嘗試寫入；一般 HTTP、Artisan 與 Worker 生命週期結束時也會寫入。程序被強制終止或工作取消不保證寫入。
 
-資料庫儲存在每次寫入時重新讀取 `pulse.storage.database.chunk`，在每次清理時重新讀取 `pulse.storage.trim.keep`。常駐程序更新應用程式設定後，下一次操作會使用新的批次大小或保留期。保留期設為 `null` 時使用七天的預設值。
+資料庫儲存在每次寫入時重新讀取 `pulse.storage.database.chunk`，在每次清理時重新讀取 `pulse.storage.trim.keep`。常駐程序更新應用程式設定後，下一次操作會使用新的批次大小或保留期。批次大小接受正整數及表示正整數的數字文字，例如 `"2"` 或 `"2e0"`。保留期設為 `null` 時使用七天的預設值。
 
 應用程式也可透過設定指定 `pulse.enabled`。`false`、`null`、`0` 和 `"0"` 等值會關閉收集。經過授權的儀表板仍可顯示已儲存的指標。
 

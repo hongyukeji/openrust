@@ -21,7 +21,7 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 `PULSE_ENABLED` 控制采集。默认直接写入数据库；`PULSE_DB_CONNECTION` 选择指标连接，`PULSE_STORAGE_KEEP` 默认 `7 days`。`PULSE_INGEST_BUFFER` 默认 5000，超过时尝试入库；普通 HTTP、Artisan 和 Worker 生命周期结束时也会入库。进程被强制结束或任务取消不保证入库。
 
-数据库存储在每次入库时重新读取 `pulse.storage.database.chunk`，在每次清理时重新读取 `pulse.storage.trim.keep`。常驻进程更新应用配置后，下一次操作使用新的批量大小或保留期。保留期设为 `null` 时使用七天默认值。
+数据库存储在每次入库时重新读取 `pulse.storage.database.chunk`，在每次清理时重新读取 `pulse.storage.trim.keep`。常驻进程更新应用配置后，下一次操作使用新的批量大小或保留期。批量大小接受正整数及表示正整数的数字文本，例如 `"2"` 或 `"2e0"`。保留期设为 `null` 时使用七天默认值。
 
 应用也可通过配置设置 `pulse.enabled`。`false`、`null`、`0` 和 `"0"` 等值会关闭采集。经过授权的仪表盘仍可显示已存储的指标。
 

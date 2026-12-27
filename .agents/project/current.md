@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 Pulse 数据库存储批大小接受表示正整数的数字文本。SQLite、MySQL 和 PostgreSQL 经同一 HTTP 请求验证实际分批写入、无效配置拒绝及保留期。 [开发回归](audits/pulse/README.md#pulse-database-chunk-values)
+
 2026-12-28 LR-06 对照固定 v0.3.0 索引核对全部 68 章的顺序、222 个三语目标及 113 条消费者证据链接。章节映射已复核，剩余示例与最终站点验收按原矩阵执行。 [完整三语导航账本](audits/laravel-rust-navigation.md)
 
 2026-12-28 Telescope 按有效主机名排除诊断域名的请求。SQLite、MySQL 和 PostgreSQL 经实际内核核对端口、大小写及可信代理，并验证诊断和处理器事件记录。 [域名消费者](audits/telescope/README.md#request-domain-policy)
