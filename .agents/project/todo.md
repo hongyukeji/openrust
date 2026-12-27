@@ -1584,6 +1584,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 邮件及 Pennant 待实测组合邮件器、自定义传输、队列优先级与 Worker、功能表跨组覆盖和存储错误。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [x] LR-01／LR-04 缓存启动在 `booted` 后校验默认存储和驱动。HTTP 读写与 MySQL／Redis 下的 Artisan 启动、隔离锁及迁移回归通过。[缓存启动回归](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)
 - [ ] 最终组合复验缓存启动校验与故障转移链。具名缓存默认项、自定义工厂和会话的大小写匹配、memory 跨请求开发回归分别见 [缓存启动](audits/06-04/lr-04-cache-native.md#default-cache-startup-check)和[驱动名解析](audits/00-02/lr-01-macos-skeleton.md#session-driver-name-case)。
+- [x] 工作流在 `booted` 后校验服务注册器提供的存储配置。HTTP、Artisan 和 Worker 开发回归通过。 [开发记录](audits/06-04/lr-04-workflows.md#registrar-final-workflow-config)
 - [ ] 搜索、队列和工作流驱动已接入启动错误分类，待验收自定义 Provider 延后注册、错误配置、Artisan 与 Worker 启动。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 
 #### 事件、队列驱动与其他公开契约

@@ -133,6 +133,75 @@ async fn search_and_workflow_startup_checks_use_the_final_configuration() {
 }
 
 #[tokio::test]
+async fn registrar_workflow_configuration_is_validated_after_booted() {
+    use openrust::workflow::{self, store::MemoryStore};
+
+    let application = |repair: bool| {
+        TestApp::create(move |builder| {
+            builder
+                .with_services(|services| {
+                    let mut config = Workflow {
+                        default: "before-booted".into(),
+                        ..Workflow::default()
+                    };
+                    config.add_store(
+                        "external",
+                        StoreConfig::custom("mock").settings("external-settings"),
+                    );
+                    services.workflow().configure(config).extend(
+                        "mock",
+                        |_, definition| async move {
+                            assert_eq!(
+                                definition.settings::<&'static str>()?,
+                                &"external-settings"
+                            );
+                            Ok(MemoryStore::default())
+                        },
+                    );
+                })
+                .booted_sync(move |app| {
+                    if repair {
+                        app.config()?.set("workflow.default", json!("external"))?;
+                    }
+                    Ok(())
+                })
+                .with_route_files(Routing::default().web(|| {
+                    Route::get("/workflows", || async {
+                        let store = workflow::store().await?;
+                        let runs = store.list(workflow::store::Filter::new(10)).await?;
+                        Ok::<_, openrust::Error>(format!("{}", runs.len()))
+                    })?;
+                    Ok(())
+                }))
+        })
+        .unwrap()
+    };
+
+    application(true)
+        .get("/workflows")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("0");
+    application(true)
+        .artisan(["workflow:list", "--json"])
+        .await
+        .assert_successful()
+        .expects_output("[]");
+
+    let error = application(false).boot().await.unwrap_err();
+    assert!(
+        matches!(error, BootstrapError::Workflow(ref message) if message.contains("workflow.default")),
+        "{error}"
+    );
+    let worker = application(false)
+        .artisan(["queue:work", "--once", "--sleep=0"])
+        .await;
+    worker.assert_exit_code(1);
+    assert!(worker.stderr.contains("workflow.default"), "{worker:?}");
+}
+
+#[tokio::test]
 async fn search_startup_rejects_non_object_configuration() {
     for value in [json!(false), json!([]), json!("discard")] {
         let mut app = TestApp::create(move |builder| {

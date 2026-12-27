@@ -1,5 +1,13 @@
 # LR-04 持久化工作流契约
 
+## 校验服务注册器提供的最终存储配置 {#registrar-final-workflow-config}
+
+2026-12-27 从 `e1d888c21` 接续。固定 Laravel Rust 由服务注册器登记工厂，存储在消费者首次使用时建立。OpenRust 原先在服务注册阶段直接校验程序提供的工作流配置。真实 HTTP 基线以 `LifecycleFailed` 拒绝临时默认存储，应用的 `booted` 回调无法修正它。现在服务注册器保存具名配置和进程内参数，由已有的启动校验读取 `booted` 完成后的配置及已注册工厂。单独调用 `Drivers::register` 仍可立即校验传入配置。 [固定工作流驱动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#L1075-L1105) · [固定应用启动](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/lifecycle.md#booting)
+
+回归中 HTTP 与 `workflow:list --json` 实际解析修正后的自定义存储，工厂读到原进程内参数。无效配置仍以 `BootstrapError::Workflow` 拒绝启动，`queue:work --once --sleep=0` 退出 1 并报告 `workflow.default`。旧版复现日志为 `target/tmp/artisan-db-sqlsrv/workflow-registrar-baseline.log`。
+
+Windows x64、Rust 1.99.0，经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --locked --offline -p openrust-framework --no-default-features --test workflow_config --test workflow_store`，配置 7 项及工作流存储 37 项通过，两项子进程夹具由父测试调用。隔离 MySQL 8.4.13 和 PostgreSQL 18.7 复用该套件各通过 `acknowledgement::recovery_after_a_lost_wakeup_acknowledgement_consumes_duplicate_notifications`，实际 Artisan 与独立 Worker 核对定时通知的重新投递和去重。框架库及两个目标严格 Clippy、范围格式、三语正文和差异检查通过。通过日志为 `target/tmp/artisan-db-sqlsrv/workflow-registrar-{final,databases}.log`。
+
 <a id="workflow-wakeup-acknowledgement"></a>
 ## 定时唤醒写入后丢失确认
 

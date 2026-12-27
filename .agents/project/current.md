@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 工作流在 `booted` 完成后校验服务注册器提供的存储配置。HTTP 和 Artisan 读取修正后的配置及进程内参数，Worker 拒绝无效最终配置。 [工作流启动](audits/06-04/lr-04-workflows.md#registrar-final-workflow-config)
+
 2026-12-27 Pulse 原生指标端点拒绝已选卡片的结构化查询选项。SQLite 完整 Provider 和 MySQL、PostgreSQL 定向 HTTP 回归通过。 [指标参数类型](audits/pulse/README.md#pulse-query-option-types)
 
 2026-12-27 失败任务存储在应用启动与提供器解析时共用配置校验。HTTP、Artisan Worker 和 `queue:failed` 实测拒绝类型错误，三库回归正常失败任务存储。 [失败任务配置](audits/06-04/lr-04-queue-dispatch.md#failed-job-storage-settings)

@@ -136,7 +136,6 @@ impl Drivers {
             return Err(fail("工作流存储已经开始解析，不能再替换配置或工厂"));
         }
         if let Some(mut config) = self.config {
-            config.validate()?;
             let settings = take_settings(&mut config);
             container
                 .make::<dyn crate::contracts::config::Repository>()?
