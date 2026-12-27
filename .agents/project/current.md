@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 SQLite 的原生操作由打开连接的模块执行。Windows 实测 Tinker 跨求值输入写入、提交和回读，框架八个 Cargo 目标在隔离三库中报告 145 项通过。 [SQLite 消费者验收](audits/02-04/README.md#sqlite-native-connection-owner)
+
 2026-12-27 Telescope 入站与出站 HTTP 观察器接受程序化布尔 `size_limit`。三库实测零上限、默认上限及超过默认上限的允许值。 [响应上限验收](audits/telescope/README.md#boolean-response-size-limits)
 
 2026-12-27 固定候选 `c0f3ffe41` 的 Linux x86_64 轻量 Release 镜像已通过 SQLite 独立容器、MySQL 和 PostgreSQL 的 Compose 部署，核对迁移、HTTP、Artisan、Worker、SIGTERM 与代理恢复。匹配的许可包复核四份 MPL 对应源码和当前镜像 106 份 Debian 版权。 [部署验收](audits/08-04/docker.md#rel-v01-c0f3ffe41-linux-default) · [镜像许可](audits/rel-v01-distribution.md#rel-v01-c0f3ffe41-linux-licenses)

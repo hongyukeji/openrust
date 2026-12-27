@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## SQLite 跨求值库的原生连接 {#sqlite-native-connection-owner}
+
+2026-12-27，Windows x64 的真实 Tinker 以 Rust 1.99.0 编译的 `rlib` 应用适配层复现访问冲突。独立输入开启事务后，下一条 Eloquent 写入使 Evcxr 子进程以 `0xc0000005` 退出。只读连接验证 SQLite 文件完整，模型和审计表均为空。基线日志为 `target/tmp/artisan-db-sqlsrv/rc-ab14900d3/tinker-lock-model-windows-rlib.log`。
+
+SQLite 工作线程打开连接时绑定原生操作和中断句柄的调用入口。来自其他求值动态库的任务经这些入口读写、回滚及取消，由持有连接的模块执行原生调用。Windows 复验中，独立输入开启事务、插入、提交并读回 `draft`。真实 Artisan 和兼容 Evcxr 退出 0，只读连接核对完整性、唯一模型记录和一次触发器写入。用例耗时 345.38 秒，含隔离适配层编译。详见 `target/tmp/artisan-db-sqlsrv/rc-ab14900d3/tinker-lock-model-sqlite-owner.log` 和 [Tinker 验收计划](../../plans/tinker-native-repl.md#正式交付与验收)。
+
+框架的八个 Cargo 目标在同一轮使用临时 SQLite、独占 MySQL 8.4.13 与 PostgreSQL 18.7，报告 145 项通过。SQLite 覆盖连接回收、绑定、查询与游标、取消、保存点、事务回滚及真实 HTTP 和 Artisan 消费者。两个 TLS 条目按原标记留给 `database_tls` 的独立证书夹具。框架库通过 `cargo clippy --locked --offline -p openrust-framework --lib -- -D warnings`。日志为 `target/tmp/artisan-db-sqlsrv/rc-ab14900d3/sqlite-owner-framework-tests.log`。
+
 ## 链式多态预加载的目标类型 {#chained-morph-target-types}
 
 2026-12-27 从 `1a5a6bdb0` 接续。固定 Laravel Rust 的链式 `MorphEager` 在每次 `morph_with` 和 `query` 上检查目标是否为声明枚举的变体。Rust 1.99.0 的独立消费者确认 OpenRust 首次调用已有该约束，后续两种链式入口却可编译枚举之外的模型。迁移采用 `MorphEager<Model, Targets>` 保留声明枚举。声明式应用若显式标注旧返回类型，改为推断或补上枚举类型。手工登记关系沿用原单参数类型及运行时目标检查。 [固定链式构建器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/morph.rs#L751-L790)

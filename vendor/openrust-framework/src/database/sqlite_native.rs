@@ -8,7 +8,7 @@ use std::{
 
 use futures_util::stream::BoxStream;
 use rusqlite::{
-    Connection as NativeConnection, InterruptHandle, OpenFlags, Statement,
+    Connection as NativeConnection, OpenFlags, Statement,
     fallible_iterator::FallibleIterator,
     types::{Value as Parameter, ValueRef},
 };
@@ -53,11 +53,33 @@ impl Idle {
     }
 }
 
-type Job = Box<dyn FnOnce(&mut NativeConnection, &AtomicBool) + Send>;
+type Job = Box<dyn FnOnce(&dyn ConnectionOperations, &AtomicBool) + Send>;
+type Interrupt = Arc<dyn Fn() + Send + Sync>;
+
+// 求值器可从不同的动态库提交任务，本机 SQLite 调用始终由打开连接的模块派发。
+trait ConnectionOperations {
+    fn autocommit(&self) -> bool;
+    fn batch(&self, sql: &str) -> DatabaseResult<()>;
+    fn fetch_all(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<Vec<Row>>;
+    fn fetch_optional(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<Option<Row>>;
+    fn execute(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<StatementResult>;
+    fn column_names(&self, sql: &str) -> DatabaseResult<Vec<String>>;
+    fn result_sets(
+        &self,
+        sql: &str,
+        params: &[Parameter],
+    ) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>>;
+    fn stream_rows(
+        &self,
+        sql: &str,
+        params: &[Parameter],
+        output: &mpsc::Sender<DatabaseResult<Row>>,
+    ) -> DatabaseResult<()>;
+}
 
 struct Session {
     jobs: mpsc::UnboundedSender<Job>,
-    interrupt: Arc<InterruptHandle>,
+    interrupt: Interrupt,
     autocommit: Arc<AtomicBool>,
     created: PoolTime,
 }
@@ -75,7 +97,7 @@ impl Session {
             .name("sqlite-connection".into())
             .spawn(move || {
                 let _lifetime = lifetime;
-                let mut connection = match open_connection(&options) {
+                let connection = match open_connection(&options) {
                     Ok(connection) => connection,
                     Err(error) => {
                         let _ = ready.send(Err(error));
@@ -83,18 +105,20 @@ impl Session {
                     }
                 };
                 state.store(connection.is_autocommit(), Ordering::Release);
-                if ready.send(Ok(connection.get_interrupt_handle())).is_err() {
+                let handle = connection.get_interrupt_handle();
+                let interrupt: Interrupt = Arc::new(move || handle.interrupt());
+                if ready.send(Ok(interrupt)).is_err() {
                     return;
                 }
                 while let Some(job) = incoming.blocking_recv() {
-                    job(&mut connection, &state);
+                    job(&connection, &state);
                 }
             })
             .map_err(DatabaseError::io("connect"))?;
         let interrupt = opened.await.map_err(|_| worker_closed())??;
         Ok(Self {
             jobs,
-            interrupt: Arc::new(interrupt),
+            interrupt,
             autocommit,
             created: PoolTime::now(),
         })
@@ -270,7 +294,7 @@ impl Drop for Lease {
             return;
         };
         if self.dirty {
-            session.interrupt.interrupt();
+            (session.interrupt)();
         }
         if self.retire || self.pool.0.permits.is_closed() {
             return;
@@ -285,7 +309,7 @@ impl Drop for Lease {
         let pool = self.pool.clone();
         let jobs = session.jobs.clone();
         let _ = jobs.send(Box::new(move |connection, state| {
-            if !connection.is_autocommit() && connection.execute_batch("ROLLBACK").is_err() {
+            if !connection.autocommit() && connection.batch("ROLLBACK").is_err() {
                 return;
             }
             state.store(true, Ordering::Release);
@@ -306,7 +330,7 @@ impl Lease {
 
     async fn call<T: Send + 'static>(
         &mut self,
-        run: impl FnOnce(&mut NativeConnection) -> DatabaseResult<T> + Send + 'static,
+        run: impl FnOnce(&dyn ConnectionOperations) -> DatabaseResult<T> + Send + 'static,
     ) -> DatabaseResult<T> {
         let (reply, result) = oneshot::channel();
         self.begin_call()?
@@ -314,7 +338,7 @@ impl Lease {
             .send(Box::new(move |connection, state| {
                 if !reply.is_closed() {
                     let result = run(connection);
-                    state.store(connection.is_autocommit(), Ordering::Release);
+                    state.store(connection.autocommit(), Ordering::Release);
                     let _ = reply.send(result);
                 }
             }))
@@ -327,9 +351,7 @@ impl Lease {
     pub(super) async fn raw(&mut self, sql: &str) -> DatabaseResult<bool> {
         let sql = sql.to_owned();
         self.call(move |connection| {
-            connection
-                .execute_batch(&sql)
-                .map_err(sqlite_error("execute"))?;
+            connection.batch(&sql)?;
             Ok(true)
         })
         .await
@@ -372,21 +394,8 @@ impl Lease {
     ) -> DatabaseResult<Vec<Row>> {
         let sql = sql.to_owned();
         let params = encode(values)?;
-        self.call(move |connection| {
-            let mut statement = prepare(connection, &sql, &params)?;
-            // schema 变化时 SQLite 在首次 step 才重新编译缓存语句，列信息必须从新行读取。
-            let mut projection = None;
-            let mut rows = statement.raw_query();
-            let mut result = Vec::new();
-            while let Some(row) = rows.next().map_err(sqlite_error("select"))? {
-                result.push(decode_row(
-                    row,
-                    projection.get_or_insert_with(|| columns(row.as_ref())),
-                )?);
-            }
-            Ok(result)
-        })
-        .await
+        self.call(move |connection| connection.fetch_all(&sql, &params))
+            .await
     }
 
     pub(super) async fn fetch_optional<'a>(
@@ -396,15 +405,8 @@ impl Lease {
     ) -> DatabaseResult<Option<Row>> {
         let sql = sql.to_owned();
         let params = encode(values)?;
-        self.call(move |connection| {
-            let mut statement = prepare(connection, &sql, &params)?;
-            let mut rows = statement.raw_query();
-            rows.next()
-                .map_err(sqlite_error("select"))?
-                .map(|row| decode_row(row, &columns(row.as_ref())))
-                .transpose()
-        })
-        .await
+        self.call(move |connection| connection.fetch_optional(&sql, &params))
+            .await
     }
 
     pub(super) async fn execute<'a>(
@@ -414,32 +416,14 @@ impl Lease {
     ) -> DatabaseResult<StatementResult> {
         let sql = sql.to_owned();
         let params = encode(values)?;
-        self.call(move |connection| {
-            let before = connection.total_changes();
-            let mut statement = prepare(connection, &sql, &params)?;
-            let mut rows = statement.raw_query();
-            while rows.next().map_err(sqlite_error("execute"))?.is_some() {}
-            Ok(StatementResult {
-                affected: if before == connection.total_changes() {
-                    0
-                } else {
-                    connection.changes()
-                },
-                insert_id: connection.last_insert_rowid().into(),
-            })
-        })
-        .await
+        self.call(move |connection| connection.execute(&sql, &params))
+            .await
     }
 
     pub(super) async fn column_names(&mut self, sql: &str) -> DatabaseResult<Vec<String>> {
         let sql = sql.to_owned();
-        self.call(move |connection| {
-            let statement = connection
-                .prepare_cached(&sql)
-                .map_err(sqlite_error("prepare"))?;
-            Ok(statement.column_names().map(str::to_owned).collect())
-        })
-        .await
+        self.call(move |connection| connection.column_names(&sql))
+            .await
     }
 
     pub(super) async fn result_sets<'a>(
@@ -449,35 +433,8 @@ impl Lease {
     ) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
         let sql = sql.to_owned();
         let params = encode(values)?;
-        self.call(move |connection| {
-            let mut batch = rusqlite::Batch::new(connection, &sql);
-            let mut sets = Vec::new();
-            let mut offset = 0;
-            while let Some(mut statement) = batch.next().map_err(sqlite_error("prepare"))? {
-                offset = bind_parameters(&mut statement, &params, offset)?;
-                let before = connection.total_changes();
-                let columns = columns(&statement);
-                let mut cursor = statement.raw_query();
-                let mut rows = Vec::new();
-                while let Some(row) = cursor.next().map_err(sqlite_error("select result sets"))? {
-                    rows.push(decode_row(row, &columns)?);
-                }
-                let affected = if before == connection.total_changes() {
-                    0
-                } else {
-                    connection.changes()
-                };
-                sets.push((
-                    StatementResult {
-                        affected,
-                        insert_id: connection.last_insert_rowid().into(),
-                    },
-                    rows,
-                ));
-            }
-            Ok(sets)
-        })
-        .await
+        self.call(move |connection| connection.result_sets(&sql, &params))
+            .await
     }
 
     pub(super) fn cursor<'a>(
@@ -493,19 +450,8 @@ impl Lease {
             let session = self.begin_call()?;
             let mut interrupt = CursorInterrupt(Some(session.interrupt.clone()));
             session.jobs.send(Box::new(move |connection, state| {
-                let result: DatabaseResult<()> = (|| {
-                    let mut statement = prepare(connection, &sql, &params)?;
-                    let mut projection = None;
-                    let mut rows = statement.raw_query();
-                    while !out.is_closed() {
-                        let Some(row) = rows.next().map_err(sqlite_error("cursor"))? else { break };
-                        if out.blocking_send(Ok(decode_row(row, projection.get_or_insert_with(|| columns(row.as_ref())))?)).is_err() {
-                            break;
-                        }
-                    }
-                    Ok(())
-                })();
-                state.store(connection.is_autocommit(), Ordering::Release);
+                let result = connection.stream_rows(&sql, &params, &out);
+                state.store(connection.autocommit(), Ordering::Release);
                 if let Err(error) = result {
                     let _ = out.blocking_send(Err(error));
                 }
@@ -529,13 +475,121 @@ impl Lease {
     }
 }
 
-struct CursorInterrupt(Option<Arc<InterruptHandle>>);
+struct CursorInterrupt(Option<Interrupt>);
 
 impl Drop for CursorInterrupt {
     fn drop(&mut self) {
-        if let Some(handle) = &self.0 {
-            handle.interrupt();
+        if let Some(interrupt) = &self.0 {
+            interrupt();
         }
+    }
+}
+
+impl ConnectionOperations for NativeConnection {
+    fn autocommit(&self) -> bool {
+        self.is_autocommit()
+    }
+
+    fn batch(&self, sql: &str) -> DatabaseResult<()> {
+        self.execute_batch(sql).map_err(sqlite_error("execute"))
+    }
+
+    fn fetch_all(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<Vec<Row>> {
+        let mut statement = prepare(self, sql, params)?;
+        // schema 变化时 SQLite 在首次 step 才重新编译缓存语句，列信息必须从新行读取。
+        let mut projection = None;
+        let mut rows = statement.raw_query();
+        let mut result = Vec::new();
+        while let Some(row) = rows.next().map_err(sqlite_error("select"))? {
+            result.push(decode_row(
+                row,
+                projection.get_or_insert_with(|| columns(row.as_ref())),
+            )?);
+        }
+        Ok(result)
+    }
+
+    fn fetch_optional(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<Option<Row>> {
+        let mut statement = prepare(self, sql, params)?;
+        let mut rows = statement.raw_query();
+        rows.next()
+            .map_err(sqlite_error("select"))?
+            .map(|row| decode_row(row, &columns(row.as_ref())))
+            .transpose()
+    }
+
+    fn execute(&self, sql: &str, params: &[Parameter]) -> DatabaseResult<StatementResult> {
+        let before = self.total_changes();
+        let mut statement = prepare(self, sql, params)?;
+        let mut rows = statement.raw_query();
+        while rows.next().map_err(sqlite_error("execute"))?.is_some() {}
+        Ok(StatementResult {
+            affected: if before == self.total_changes() {
+                0
+            } else {
+                self.changes()
+            },
+            insert_id: self.last_insert_rowid().into(),
+        })
+    }
+
+    fn column_names(&self, sql: &str) -> DatabaseResult<Vec<String>> {
+        let statement = self.prepare_cached(sql).map_err(sqlite_error("prepare"))?;
+        Ok(statement.column_names().map(str::to_owned).collect())
+    }
+
+    fn result_sets(
+        &self,
+        sql: &str,
+        params: &[Parameter],
+    ) -> DatabaseResult<Vec<(StatementResult, Vec<Row>)>> {
+        let mut batch = rusqlite::Batch::new(self, sql);
+        let mut sets = Vec::new();
+        let mut offset = 0;
+        while let Some(mut statement) = batch.next().map_err(sqlite_error("prepare"))? {
+            offset = bind_parameters(&mut statement, params, offset)?;
+            let before = self.total_changes();
+            let columns = columns(&statement);
+            let mut cursor = statement.raw_query();
+            let mut rows = Vec::new();
+            while let Some(row) = cursor.next().map_err(sqlite_error("select result sets"))? {
+                rows.push(decode_row(row, &columns)?);
+            }
+            let affected = if before == self.total_changes() {
+                0
+            } else {
+                self.changes()
+            };
+            sets.push((
+                StatementResult {
+                    affected,
+                    insert_id: self.last_insert_rowid().into(),
+                },
+                rows,
+            ));
+        }
+        Ok(sets)
+    }
+
+    fn stream_rows(
+        &self,
+        sql: &str,
+        params: &[Parameter],
+        output: &mpsc::Sender<DatabaseResult<Row>>,
+    ) -> DatabaseResult<()> {
+        let mut statement = prepare(self, sql, params)?;
+        let mut projection = None;
+        let mut rows = statement.raw_query();
+        while !output.is_closed() {
+            let Some(row) = rows.next().map_err(sqlite_error("cursor"))? else {
+                break;
+            };
+            let decoded = decode_row(row, projection.get_or_insert_with(|| columns(row.as_ref())))?;
+            if output.blocking_send(Ok(decoded)).is_err() {
+                break;
+            }
+        }
+        Ok(())
     }
 }
 
