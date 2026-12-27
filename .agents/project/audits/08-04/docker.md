@@ -1,5 +1,16 @@
 # Docker 开发与部署
 
+## 5af36abe7 Linux x86_64 轻量镜像与 Compose {#rel-v01-5af36abe7-linux-default}
+
+从 `5af36abe76733f0b9448770d2e0fbc41e2f03be9` 的隔离源码，经守卫 `rel-v01-linux` 使用原 Dockerfile 执行 `docker buildx build --load --platform linux/amd64`。Docker Desktop 的 Linux 引擎为 29.10.1，构建使用 Rust 1.99.0、锁定依赖及 `standalone`，559.70 秒退出 0。Rust Bookworm 与 Debian Bookworm Slim 的基础镜像摘要与此前轻量候选一致。
+
+本机 OCI 索引为 `sha256:20c276d5541e2e59c3cafe4111ef49f803b8d593bbb58f9e5c579964fb3cf61b`，`/app/main` 的 SHA-256 为 `ca5cbe9bc76f8ef89c7e2e86912c43bfd42e2c09e723da8b6aa3909616afd545`。运行层实测为 x86_64、UID 10001、SIGTERM 和无 Rust 工具链，三份发行许可和声明与构建输入逐字节一致。
+
+- SQLite 独立容器通过三条迁移、空重跑、独立 Worker 的真实作业、文件缓存、HTTP 和两次 SIGTERM 关停。
+- PostgreSQL 18.7、MySQL 8.4.13 分别与 Redis 8.12.0 经五服务 Compose 部署通过。三条迁移在重跑后保持原批次，验证独立及常驻 Worker、真实作业、配置与路由缓存、HTTP 200 和 JSON 404。代理在后端关停后实际返回 502，重启恢复 200。PostgreSQL 另验证持锁的在途作业在 SIGTERM 后完成并正常退出。
+
+两个 Compose 夹具均按各自项目名清理。原始日志、探针和镜像元数据位于 `target/tmp/artisan-db-sqlsrv/rc-5af36abe7/`。完整安装及目标生产主机按各自候选范围记录。
+
 ## c0f3ffe41 Linux x86_64 轻量镜像与 Compose {#rel-v01-c0f3ffe41-linux-default}
 
 从 `c0f3ffe41a51f23111d307c2f3e6b73cc9910adc` 的冻结源码，经 Windows Docker Desktop Linux 引擎 29.10.1、Compose 5.8.1、Buildx 0.39.0 使用项目 Dockerfile 构建 `linux/amd64` 轻量镜像。Rust 1.99.0 按根锁文件构建 `standalone` Release。Rust Bookworm 与 Debian Bookworm Slim 基础镜像摘要沿用已验版本。首次运行在 32 GB 停线后由守卫停止，持锁回收完成后复用 Docker 缓存重跑，构建 649.89 秒退出 0。

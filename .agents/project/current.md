@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 冻结候选 `5af36abe7` 的 Linux x86_64 轻量 Release 镜像通过 SQLite 独立容器、PostgreSQL 与 MySQL Compose。代理关停和恢复已验，PostgreSQL 的在途任务在 SIGTERM 后完成。 [镜像与部署证据](audits/08-04/docker.md#rel-v01-5af36abe7-linux-default)
+
 2026-12-27 冻结候选 `5af36abe7` 的 Windows x64 轻量 Release 和独立 ZIP 通过三库迁移、HTTP、Artisan、独立 Worker、关停恢复和 Windows ConPTY 安装向导。 [制品与复跑证据](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-default-zip)
 
 2026-12-27 冻结候选 `5af36abe7` 的 39 库 Rustdoc、三语站点双前缀和两份归档已验。两份制品及匹配许可包经本机 HTTP 下载逐一核对。 [三语站点](audits/laravel-rust-navigation.md#rel-v01-5af36abe7-docs) · [收件验收](audits/rel-v01-distribution.md#rel-v01-5af36abe7-doc-licenses)

@@ -98,7 +98,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Getting Started | `configuration.md` | `getting-started/configuration.md` | 对应页待逐项验收 |
 | Getting Started | `structure.md` | `getting-started/structure.md` | 对应页待逐项验收 |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 部分对应，应用和测试导入已实际验收 |
-| Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-c0f3ffe41-linux-default) |
+| Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 对应页待逐项验收 |
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 对应页待逐项验收 |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 对应页待逐项验收 |
