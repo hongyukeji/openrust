@@ -1662,8 +1662,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-05：验证未订阅连接、多频道去重、最后退订、Redis 确认时机和成员查询错误体，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：实测 Reverb 发布接口 400、422、批量错误索引和失败时零投递，见 [06-04](audits/06-04/README.md)。
 - [ ] LR-05：实测签名时效边界、成员多连接断开、跨应用隔离和 Redis 两节点清理，见 [06-04](audits/06-04/README.md)。
-- [x] LR-05：候选 Linux 镜像实测文本与二进制混合限流、控制帧刷新心跳、4301 及 4201 后的关闭帧。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
-- [ ] LR-05：补验 Reverb 握手重发及心跳超时后的在线成员清理，见 [06-04](audits/06-04/README.md)。
+- [x] LR-05：候选 Linux 镜像实测文本与二进制混合限流、控制帧刷新心跳、握手重发、4301 及 4201 后关闭，以及心跳超时后从在线频道移除成员。 [实际 WebSocket](audits/06-04/README.md#reverb-direct-tls-linux)
 - [ ] LR-05：验收 Reverb 来源匹配、重复订阅与退订、Redis 在线频道、限流窗口和终止选项，见 [06-04](audits/06-04/README.md)。
 - [x] LR-05：候选 Linux x86_64 镜像的 Reverb 直接 TLS 通过两种启动模式、独立与合并 PEM、错误密钥、慢握手、HTTPS 发布、WSS 订阅、SIGTERM、配置发布和默认关闭组合。正式环境随部署矩阵验收。 [直接 TLS](audits/06-04/README.md#reverb-direct-tls-linux)
 - [x] LR-05：Windows x64 的 Rust 和 Nginx 两套 TLS 代理通过真实浏览器的 Reverb／Pusher 频道、签到、Artisan 投递、重连及客户端证书拒绝路径。 [候选 Windows 协议回归](audits/08-02/README.md#rel-v01-16b3311bd-reverb-windows)
