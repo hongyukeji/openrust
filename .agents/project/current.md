@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 Webhook 逐类型账本的 54 条旧测试引用已对应至现行 Rust 消费者，核对了 Cargo 发现结果及原有契约状态。 [原生证据索引](audits/webhooks/README.md#rust-contract-evidence)
+
 2026-12-27 Webhook 出站新增签名消息 ID 和端点维度的投递查询。三库实测租户隔离、精确匹配、重放关联及快照清理后定位。 [出站查询](audits/webhooks/outbound-diagnostics.md#delivery-lookup)
 
 2026-12-27 Webhook 批量重放命令及应用服务逐项授权并返回对应结果。三库实测部分失败、两种退出状态和独立 Worker，原投递历史继续保留。 [批量重放](audits/webhooks/outbound-replay.md#batch-replay)

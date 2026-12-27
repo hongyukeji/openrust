@@ -44,7 +44,7 @@
       "evidence": [
         "vendor/openrust-webhook-client/tests/factories.rs",
         "vendor/openrust-webhook-client/tests/contracts.rs",
-        "tests/webhooks_routes_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/error.rs"
@@ -65,7 +65,7 @@
       "notes": "公开路由注册保留原非法方法名及 RoutingError 的绑定来源，方法表继续按固定源码。",
       "evidence": [
         "vendor/openrust-webhook-client/tests/factories.rs",
-        "tests/webhooks_routes_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/routes.rs"
@@ -86,7 +86,7 @@
       "notes": "签名校验返回 false 时先派发无效签名事件，再返回 InvalidSignature。验证器出错时保留原错误。",
       "evidence": [
         "vendor/openrust-webhook-client/tests/processor.rs",
-        "tests/webhooks_routes_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/processor.rs"
@@ -104,7 +104,7 @@
       "declared_public_properties": [],
       "notes": "公开 invoke 与原生 Handler 共用已实现 Processor；当前匹配路由配置由 Provider 解析。普通签名／配置错误默认500，原始正文413；显式应用 CSRF 排除，三库真实 HTTP／Artisan Worker 与缓存前后已验。解析载荷和附件、原生处理 Job 已分批验收。可选持久派发模式有独立验收。远端附件清理待验，WH-02 保持开放。",
       "evidence": [
-        "tests/webhooks_routes_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/http/controllers.rs"
     },
@@ -124,8 +124,8 @@
       "notes": "业务处理 trait 与 QueuedWebhookJob 通过原生 Bus／QueueManager／JobContext 装配。Worker 按 ID、范围、配置及修订核对和恢复持久记录，不序列化原模型或密钥。实际三库队列消费、异常记录、重试清除与终态失败验证。可选同库原子入队在接收配置启用，跨后端仍按后续恢复计划。可选接收 Worker 租约覆盖三库的主动释放、同一记录并发领取、终态重复任务确认和领取后退出重领。数据库队列可原子提交待关联延期与后继任务，业务预算与原生任务尝试分离。逐代尝试与状态同事务提交，崩溃重领和迟到写回在三库验证。关联就绪可主动唤醒，同库备选任务与旧延迟任务共享领取。跨后端持久扫描恢复与延期已按既有拓扑复验。显式错误的 fail_without_retry 与领域终止同事务记录，返回成功保持完成语义。原生队列终态后重新加载匹配记录调用 failed，重放代次及当前许可复核。应用声明的原生 Job 中间件可在领取前执行，执行率和并发锁已验。三库实测强制终止 Worker 后，原生任务耗尽触发失败回调，接收租约仍独立结算。相同投递被确认，Artisan queue:retry 生成新投递后接管完成。本机三库另用原生隔离执行器实测 hard_timeout 与 fail_on_timeout、Worker 退出 77、失败回调和超时后重试接管。跨平台和其他队列组合另验。",
       "evidence": [
         "tests/support/webhooks/app.rs",
-        "tests/webhooks_receiver_acceptance.py",
-        "tests/webhooks_routes_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/jobs.rs"
     },
@@ -154,8 +154,8 @@
       "notes": "store_webhook／headers_to_store／header_bag／headers／save_exception／clear_exception 与 find 保留，具体 SQL 独立 storage。UUID／unix seconds／base64 原文字节与受限异常诊断仍为 Rust 适配。本批持久化 JSON／form／query 输入，get_attachments 从持久 multipart 原文返回原生上传对象分组。可信旧版导出已通过 restore_legacy_attachments 验证独立列优先和空值回退。创建／更新时间采用 Unix 秒，旧行回退及新写入已验。整表迁移及 Eloquent 继承仍单列。保留期清理由独立包命令及模型 prunable 存储委托提供，三库核对范围、已终态、活跃和预演。可选私有 Storage 引用支持按范围读回原文和上传组。同事务登记过期对象并由有界、可重试的附件清理命令回收，三库已验本地磁盘。现已通过通用 model:prune 注册按具名数据库、可信范围清理，保留终态、无租约及附件登记约束。具名模型工厂及独立 Worker 已验另一范围。完整模型对照已记录 PHP 动态继承和批量赋值与 Rust 存储适配边界。整表迁移、目标对象存储与发布环境待验。",
       "evidence": [
         "vendor/openrust-webhook-client/tests/processor.rs",
-        "tests/webhooks_receiver_acceptance.py",
-        "tests/webhooks_routes_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
         ".agents/project/audits/webhooks/legacy-attachments.md",
         ".agents/project/audits/webhooks/receipt-update-time.md",
         ".agents/project/audits/webhooks/receipt-model-contract.md"
@@ -178,8 +178,8 @@
       "evidence": [
         "vendor/openrust-webhook-client/tests/contracts.rs",
         "vendor/openrust-webhook-client/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
         ".agents/project/audits/webhooks/routes.md"
       ]
     },
@@ -199,9 +199,9 @@
       "evidence": [
         "vendor/openrust-webhook-client/tests/contracts.rs",
         "vendor/openrust-webhook-client/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
-        "tests/webhooks_routes_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
         ".agents/project/audits/webhooks/routes.md"
       ]
     },
@@ -222,12 +222,12 @@
       "declared_public_properties": [],
       "notes": "包发现、配置合并／发布／缓存、内置迁移、默认具名工厂、scoped Repo、当前匹配路由的 WebhookConfig 绑定与公开 trait 路由已验。无 Provider 的登记失败；没有自动公开回调或关闭 CSRF。PackageServiceProvider 的配置、注册和启动通过原生 register／boot、容器和路由扩展表达。原生 init 单包、双包及重复安装已验；稳定文件名发布、编译替换和原路径回滚已验。安装应用的自定义 Provider、命名接收路由及独立接收 Worker 已在三库和配置／路由缓存前后验收 Spatie 与 Standard Webhooks。",
       "evidence": [
-        "tests/webhooks_install_acceptance.py",
-        "tests/webhooks_features.py",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_receiver_acceptance.py",
+        "tests/acceptance/tests/webhook_install.rs",
+        "tests/acceptance/tests/webhook_features.rs",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
         "vendor/openrust-webhook-client/tests/factories.rs",
-        "tests/webhooks_routes_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs"
       ]
     },
     {
@@ -258,9 +258,9 @@
         "vendor/openrust-webhook-client/tests/contracts.rs",
         "vendor/openrust-webhook-client/tests/provider.rs",
         "vendor/openrust-webhook-client/tests/processor.rs",
-        "tests/webhooks_receiver_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
         "vendor/openrust-webhook-client/tests/factories.rs",
-        "tests/webhooks_routes_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/webhook_config.rs"
     },
@@ -299,9 +299,9 @@
       "notes": "new／process 手动入口与公开 Controller 共用验签→Profile→模型委托保存→prepare→clear_exception→dispatch→响应；构造失败与异常顺序已验。类型化 Runtime 在所属 App 上下文构造及执行并恢复调用者；HTTP 同次请求借用支持请求依赖。载荷和数据库附件读取、原生 Job、同库原子入队、可选已验签事件 ID 去重与 Worker 领取已各自验收。可选有限摘要窗口覆盖无稳定 ID 的来源。可选恢复派发在同一事务记录接收与派发意图，并由有界 Artisan 扫描尝试入列。加入可选的入列后逾期补派、处理租约与有界预算。已接入跨后端延期事务及队列离线时的提前唤醒、到期终止。已接入耗尽查询与原接收身份的受控重放。显式终态与终态回调、按范围只读诊断及接收结果事件已验。受控部署已覆盖单机、同主机双节点和 Redis，真实多主机及供应商回调仍按部署门验证。",
       "evidence": [
         "vendor/openrust-webhook-client/tests/processor.rs",
-        "tests/webhooks_receiver_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
         "vendor/openrust-webhook-client/tests/factories.rs",
-        "tests/webhooks_routes_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs"
       ],
       "rust_source": "vendor/openrust-webhook-client/src/processor.rs"
     },
@@ -320,7 +320,7 @@
       "rust_source": "vendor/openrust-webhook-client/src/contracts.rs",
       "evidence": [
         "vendor/openrust-webhook-client/tests/contracts.rs",
-        "tests/webhooks_receiver_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
         ".agents/project/audits/webhooks/routes.md"
       ]
     },
@@ -358,7 +358,7 @@
       "rust_source": "vendor/openrust-webhook-client/src/contracts.rs",
       "evidence": [
         "vendor/openrust-webhook-client/tests/contracts.rs",
-        "tests/webhooks_receiver_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/receiver.rs",
         ".agents/project/audits/webhooks/routes.md"
       ]
     },
@@ -397,9 +397,9 @@
       "evidence": [
         "vendor/openrust-webhook-server/tests/contracts.rs",
         "vendor/openrust-webhook-server/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
-        "tests/webhooks_send_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
+        "tests/acceptance/tests/webhook_protocol/send/mod.rs"
       ]
     },
     {
@@ -418,9 +418,9 @@
       "evidence": [
         "vendor/openrust-webhook-server/tests/contracts.rs",
         "vendor/openrust-webhook-server/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
-        "tests/webhooks_send_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
+        "tests/acceptance/tests/webhook_protocol/send/mod.rs"
       ]
     },
     {
@@ -467,7 +467,7 @@
       ],
       "notes": "HTTP 尝试、状态码、重试时序、原生 Worker、结果事件与定时补派已验。具名 trait 提供停止重试、终态失败钩子、正文及有界响应，断连分类与结果事件一致。Job 钩子可读取既有快照的请求、签名、退避、队列及 TLS 验证设置。原生 HTTP 传输和凭据归当前策略，过期领取写入 unknown 后的进程内事件已通过 SQLite、PostgreSQL 与 MySQL 原生 Windows 复验，覆盖 database、Redis 队列及双 Scheduler。监听器中断后的持久查询与真实跨主机拓扑继续跟踪。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/custom-job.md",
         ".agents/project/audits/webhooks/job-options.md"
       ],
@@ -487,7 +487,7 @@
       "declared_public_properties": [],
       "notes": "JSON 版本化快照保存稳定原始字节和凭据引用。Queue 仅持久化内部 ID，Worker 读回并生成实际 HTTP 请求。PHP 对象序列化钩子由 Rust 公开消费者替代。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/snapshot.rs"
@@ -513,7 +513,7 @@
       ],
       "notes": "异步投递记录提交后、原生队列推送前触发；同步与跳过条件不触发。同步监听器失败时保留可恢复投递并返回 ID。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/dispatch-events.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/events.rs"
@@ -531,7 +531,7 @@
       "declared_public_properties": [],
       "notes": "仅在已提交的尝试结果终结投递时触发，顺序在单次失败事件之后。崩溃补记与重放仍随恢复实现验收。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/dispatch-events.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/events.rs"
@@ -564,7 +564,7 @@
       ],
       "notes": "共同载荷提供范围、ID、方法、去查询串 URL、请求头名称、原始签名字节、Meta／Tags、状态码与尝试结果。同步结果事件提供核心 HTTP Client 的实际传输耗时及脱敏失败类别。敏感头值、完整响应及 PHP 序列化不暴露；无 Debug／自动诊断属性。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/transport-events.md",
         ".agents/project/audits/webhooks/dispatch-events.md"
       ],
@@ -583,7 +583,7 @@
       "declared_public_properties": [],
       "notes": "失败尝试写回成功后按次触发，等待重试与最终失败均报告；旧令牌无法写回或触发该结果事件。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/dispatch-events.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/events.rs"
@@ -601,7 +601,7 @@
       "declared_public_properties": [],
       "notes": "成功尝试写回并提交后触发；后续重复 Worker 领取不到记录，不重复派发结果事件。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/dispatch-events.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/events.rs"
@@ -622,7 +622,7 @@
       "declared_public_properties": [],
       "notes": "URL 缺失先报错。URL 通过目标验证后，签名所需的空／0 密钥在正文处理前报错。具名凭据在实际执行时解析。",
       "evidence": [
-        "tests/webhooks_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/webhook_call.rs"
@@ -642,7 +642,7 @@
       "declared_public_properties": [],
       "notes": "Rust 使用容器内具名 BackoffStrategy，错误变体标识 backoff_strategy。原生链式 Setter 保持既有签名，解析在 prepare。",
       "evidence": [
-        "tests/webhooks_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/extensions.rs"
@@ -662,7 +662,7 @@
       "declared_public_properties": [],
       "notes": "Rust 使用容器内具名 Signer，错误变体标识 signer。原生链式 Setter 继续在 prepare 解析，禁用签名时无须解析。",
       "evidence": [
-        "tests/webhooks_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/extensions.rs"
@@ -682,7 +682,7 @@
       "declared_public_properties": [],
       "notes": "冻结前要求非默认 Job 解析到同名 CallWebhookJob。同步、直接存储、队列没有钩子均拒绝。独立 Worker 缺少已冻结的自定义实现时保留状态和预算。",
       "evidence": [
-        "tests/webhooks_send_acceptance.py",
+        "tests/acceptance/tests/webhook_protocol/send/builder.rs",
         ".agents/project/audits/webhooks/errors.md"
       ],
       "rust_source": "vendor/openrust-webhook-server/src/webhook_call.rs"
@@ -705,9 +705,9 @@
       "evidence": [
         "vendor/openrust-webhook-server/tests/contracts.rs",
         "vendor/openrust-webhook-server/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
-        "tests/webhooks_send_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
+        "tests/acceptance/tests/webhook_protocol/send/mod.rs"
       ]
     },
     {
@@ -727,9 +727,9 @@
       "evidence": [
         "vendor/openrust-webhook-server/tests/contracts.rs",
         "vendor/openrust-webhook-server/tests/provider.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_worker_acceptance.py",
-        "tests/webhooks_send_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol.rs",
+        "tests/acceptance/tests/webhook_protocol/send/mod.rs"
       ]
     },
     {
@@ -786,8 +786,8 @@
         ".agents/project/audits/webhooks/proxy-map.md",
         ".agents/project/audits/webhooks/connect-http-origin.md",
         "vendor/openrust-framework/tests/http_client_options.rs",
-        "tests/webhooks_acceptance.py",
-        "tests/webhooks_send_acceptance.py"
+        "tests/acceptance/tests/webhook_protocol/primitive.rs",
+        "tests/acceptance/tests/webhook_protocol/send/mod.rs"
       ]
     },
     {
@@ -805,9 +805,9 @@
       "declared_public_properties": [],
       "notes": "PackageServiceProvider 的配置和资源注册用原生 register／boot 表达，应用通过原生 Provider 扩展。包发现、配置、原生 init、重复安装、编译迁移发布及账本身份已验。安装应用的自定义 Provider、Artisan 提交及独立出站 Worker 已在三库和配置／路由缓存前后验收 Spatie 与 Standard Webhooks，Worker 按引用解析实际签名凭据。",
       "evidence": [
-        "tests/webhooks_install_acceptance.py",
-        "tests/webhooks_features.py",
-        "tests/webhooks_acceptance.py"
+        "tests/acceptance/tests/webhook_install.rs",
+        "tests/acceptance/tests/webhook_features.rs",
+        "tests/acceptance/tests/webhook_protocol/primitive.rs"
       ]
     }
   ],
@@ -830,8 +830,8 @@
       "uppercase_input_behavior": "rejected by fixed source allowlist",
       "rust_source": "vendor/openrust-webhook-client/src/routes.rs",
       "evidence": [
-        "tests/webhooks_routes_acceptance.py",
-        "tests/webhooks_docs.py"
+        "tests/acceptance/tests/webhook_protocol/routes/mod.rs",
+        "tests/acceptance/tests/tutorials.rs"
       ]
     }
   ]

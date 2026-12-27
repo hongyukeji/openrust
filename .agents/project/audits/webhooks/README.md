@@ -8,6 +8,12 @@
 
 [出站代理映射与 IPv6](proxy-map.md)补齐具名协议选择、主机排除以及 CONNECT／SOCKS5 的 IP 字面目标证书校验。[受信 HTTP 收件端](connect-http-origin.md)也可走固定地址 CONNECT，代理认证只在握手发送。[自定义发送 Job 设置](job-options.md)可从已有尝试快照读取。[接收配置具名工厂](config-factory-names.md)与实际装配复用解析入口。[ARM64 Linux 和 Windows 原生验证](native-platforms.md)补齐对应平台的实际 HTTP、Artisan 及 Worker 证据。[出站传输统计与失败类别](transport-events.md)已在三库验证结果事件与自定义 Job 读取相同分类。[接收模型恢复旧版附件](legacy-attachments.md)补齐可信旧数据库导出的读取。[持久化尝试传输诊断](transport-diagnostics.md)支持 Worker 退出后的有界查询。[接收 Worker 显式终态失败](processing-terminal-control.md)已接通租约状态。[接收 Job 终态回调](processing-failed-hook.md)补齐失败后重新读取记录的应用观察入口。[接收诊断](receipt-diagnostics.md)补范围内状态摘要及尝试分页。[已验签接收的共享额度](verified-rate-limit.md)已用两节点共享数据库／Redis 验证。[原生处理限流和并发锁](processing-middleware.md)同样通过两节点测试。[出站在途上限](delivery-concurrency.md)另外验证两个节点同时申请、崩溃租约和速率预算回滚。[接收模型更新时间](receipt-update-time.md)保留旧行与自定义存储兼容。[接收结果观察](receipt-observation.md)记录通过、重复、冲突及失败等固定分类并提供耗时。[补派积压预览](dispatch-backlog.md)提供有界就绪计数和最早时间。[出站恢复积压](outbound-backlog.md)同样提供有界只读查询，并包括可收尾候选。
 
+## 原生消费者证据索引 {#rust-contract-evidence}
+
+2026-12-27 从 `48ee38960` 接续。逐类型账本的 54 条 Python 验收文件引用已对应到现行 Rust 消费者，覆盖安装、特性发现、三语示例、签名、HTTP、Worker 和发送事件。核对两组记录中的证据与 Rust 源码路径，保留固定上游、公开契约、状态及部分对齐结论。[逐类型账本](contracts.json) · [迁移验收证据](../testing-rust.md)
+
+Windows x64、Rust 1.99.0 通过构建守卫执行独立清单的 `webhook_protocol`、`webhook_features`、`webhook_install` 和 `tutorials` 的 `--list`，确认各目标及对应测试可被 Cargo 发现。历史运行结果复用迁移验收账本，正式组合在集中验收时复跑。
+
 ## 固定来源与采用理由
 
 - Spatie Client：`ff886d1bae33d35ad98b6c91403f280df158129d`，Server：`6da6be3a721190bcdedcdef32d31d5980b77eb0e`。固定源码17＋17个类型、配置与测试已下载至项目批次目录；MIT原文随包保留。参考其类职责、默认值与公开方法，不运行或分发PHP。
