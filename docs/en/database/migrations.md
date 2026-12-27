@@ -341,6 +341,8 @@ The starter includes three migrations: `0001_01_01_000000_create_users_table`, `
 
 Acquire a schema session before using `Blueprint::temporary()`. Create the table through the session’s Schema Builder and run SQL through the same session. `close().await?` drops the managed temporary tables and returns the connection to the pool. It reports the cleanup statements through database query events with the caller’s file and line. If the session is dropped, cleanup retains the physical connection until it can be safely released.
 
+When the driver rejects SQL executed through the session’s `select` or `statement` methods, use `DatabaseError::query_error()` to inspect the connection, statement, read or write mode, and application call site. Query diagnostics hide bound values by default and retain the original driver error as the source.
+
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};
 

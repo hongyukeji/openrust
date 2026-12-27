@@ -8,7 +8,7 @@ use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
+        Connection, DatabaseError, DatabaseManager, DatabaseResult, Driver, Value,
         schema::{GenerationType, MorphKeyType, Schema, SchemaFallback},
     },
     foundation::Application,
@@ -2703,6 +2703,76 @@ async fn mysql_temporary_tables_stay_on_the_leased_session_and_are_cleaned() {
         return;
     };
     verify_temporary_tables(connection(json!({"url":url,"max_connections":1})), true).await;
+}
+
+#[tokio::test]
+async fn schema_session_driver_failures_keep_query_context() -> DatabaseResult<()> {
+    const SELECT: &str = "select ? as probe, missing_diagnostic_column";
+    const WRITE: &str = "delete from absent_schema_diagnostic_items where label = ?";
+    const HIDDEN: &str = "schema-session-hidden-value";
+
+    let mut configs = vec![json!({"driver":"sqlite","database":":memory:"})];
+    for (key, required) in [
+        ("TEST_MYSQL_URL", "REQUIRE_MYSQL"),
+        ("TEST_POSTGRES_URL", "REQUIRE_POSTGRES"),
+        ("TEST_SQL_SERVER_URL", "REQUIRE_SQL_SERVER"),
+    ] {
+        if let Ok(url) = std::env::var(key) {
+            configs.push(json!({"url":url}));
+        } else {
+            assert!(std::env::var_os(required).is_none());
+        }
+    }
+    for config in configs {
+        let db = connection(config);
+        let mut session = db.get_schema_builder().session().await?;
+        if db.driver() == Driver::Sqlite {
+            assert!(db.uses_native_driver());
+        }
+        let bindings = [Value::from(HIDDEN)];
+        let select_line = line!() + 1;
+        let select = session.select(SELECT, &bindings);
+        let select_error = select.await.unwrap_err();
+        let write_line = line!() + 1;
+        let write = session.statement(WRITE, &bindings);
+        let write_error = write.await.unwrap_err();
+        for (error, sql, read, line) in [
+            (select_error, SELECT, true, select_line),
+            (write_error, WRITE, false, write_line),
+        ] {
+            let details = error.query_error().unwrap_or_else(|| {
+                panic!("{} 会话未附加 SQL 诊断：{error:?}", db.get_driver_name())
+            });
+            assert_eq!(details.connection, db.get_name());
+            assert_eq!(details.driver, db.driver());
+            assert_eq!(details.sql, sql);
+            assert_eq!(details.read, read);
+            assert!(!details.joined_transaction);
+            assert_eq!(details.location.file(), file!());
+            assert_eq!(details.location.line(), line);
+            assert_eq!(details.bindings.len(), 1);
+            assert!(details.bindings[0].value.is_none());
+            assert!(std::error::Error::source(&error).is_some());
+            assert!(!format!("{error} {error:?} {details:?}").contains(HIDDEN));
+        }
+        if db.driver() == Driver::Postgres {
+            let error = session
+                .get_schema_builder()
+                .table("absent_schema_diagnostic_items", |table| {
+                    table.index(&["label"], None).online();
+                })
+                .await
+                .unwrap_err();
+            let details = error.query_error().unwrap();
+            assert!(details.sql.starts_with("create index concurrently "));
+            assert!(!details.read);
+            assert!(details.bindings.is_empty());
+        }
+        let rows = session.select("select 1 as probe", &[]).await?;
+        assert_eq!(rows[0].get("probe"), Some(&1.into()));
+        session.close().await?;
+    }
+    Ok(())
 }
 
 #[tokio::test]

@@ -341,6 +341,8 @@ PostgreSQL、MySQL 和 MariaDB 会保存这些注释；当前 SQLite、SQL Serve
 
 使用 `Blueprint::temporary()` 前先借用 Schema 会话。用会话的 Schema Builder 建表，再通过同一会话执行 SQL。`close().await?` 会清理受管理的临时表并归还连接，通过数据库查询事件报告清理语句和应用调用的文件及行号。会话被丢弃时，清理操作持有原物理连接，直到可以安全归还。
 
+会话通过 `select` 或 `statement` 执行 SQL 时如果驱动返回错误，可用 `DatabaseError::query_error()` 读取查询的连接、语句、读写类型和应用调用位置。诊断默认隐藏绑定值，并保留数据库驱动的原始错误作为原因。
+
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};
 

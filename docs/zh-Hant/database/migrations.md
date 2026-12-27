@@ -341,6 +341,8 @@ PostgreSQL、MySQL 與 MariaDB 會儲存這些註解；目前 SQLite、SQL Serve
 
 使用 `Blueprint::temporary()` 前先借用 Schema 工作階段。用該工作階段的 Schema Builder 建立資料表，再透過同一工作階段執行 SQL。`close().await?` 會清理受管理的暫存資料表並歸還連線，透過資料庫查詢事件回報清理語句及應用程式呼叫的檔案和行號。工作階段被捨棄時，清理操作會持有原實體連線，直到可以安全歸還。
 
+工作階段透過 `select` 或 `statement` 執行 SQL 時若驅動程式回傳錯誤，可用 `DatabaseError::query_error()` 讀取查詢的連線、陳述式、讀寫類型及應用程式呼叫位置。診斷預設隱藏繫結值，並保留資料庫驅動程式的原始錯誤作為原因。
+
 ```rust
 use openrust::database::{DatabaseResult, Value, schema::Schema};
 

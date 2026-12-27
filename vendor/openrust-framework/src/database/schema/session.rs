@@ -258,7 +258,11 @@ impl SchemaSession {
         let bindings = bindings.into();
         self.before_query_with_access(sql, bindings, true).await?;
         let start = Instant::now();
-        let rows = self.physical()?.select(sql, bindings).await?;
+        let rows = self
+            .physical()?
+            .select(sql, bindings)
+            .await
+            .map_err(|error| self.query_failure(error, sql, bindings, true, start.elapsed()))?;
         self.after_query(sql, bindings, start.elapsed(), true).await?;
         Ok(rows)
     }
@@ -282,7 +286,10 @@ impl SchemaSession {
         bindings: Bindings<'_>,
     ) -> DatabaseResult<Instant> {
         let start = Instant::now();
-        self.physical()?.affecting_statement(sql, bindings).await?;
+        self.physical()?
+            .affecting_statement(sql, bindings)
+            .await
+            .map_err(|error| self.query_failure(error, sql, bindings, false, start.elapsed()))?;
         self.connection.set_record_modification_state(true);
         Ok(start)
     }
@@ -291,7 +298,10 @@ impl SchemaSession {
         let bindings = (&[]).into();
         self.before_query(sql, bindings).await?;
         let start = Instant::now();
-        self.physical()?.unprepared(sql).await?;
+        self.physical()?
+            .unprepared(sql)
+            .await
+            .map_err(|error| self.query_failure(error, sql, bindings, false, start.elapsed()))?;
         self.connection.set_record_modification_state(true);
         self.after_query(sql, bindings, start.elapsed(), false)
             .await
@@ -330,6 +340,20 @@ impl SchemaSession {
         self.physical
             .as_mut()
             .ok_or(DatabaseError::TransactionClosed)
+    }
+
+    fn query_failure(
+        &self,
+        error: DatabaseError,
+        sql: &str,
+        bindings: Bindings<'_>,
+        read: bool,
+        elapsed: Duration,
+    ) -> DatabaseError {
+        let execution = QueryExecution::at_entry(read, false);
+        let bindings = bindings.with_execution(&execution);
+        bindings.record_execution(elapsed);
+        error.execution_error(&self.connection, sql, bindings)
     }
 
     async fn before_query(&self, sql: &str, bindings: Bindings<'_>) -> DatabaseResult<()> {

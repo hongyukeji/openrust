@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-27 修复 Schema 会话执行失败时丢失 SQL 诊断的问题。SQLite、MySQL、PostgreSQL 和 SQL Server 实测确认保留原始驱动错误、调用位置和读写类型，隐藏绑定值，失败后仍可在原会话查询。SQL Server TLS 上的七项连接、事务及 Schema 回归通过。 [四库日志与验收](audits/02-04/README.md#schema-session-query-errors)
+
 2026-12-27 Windows x64 和 Docker Desktop 的 Meilisearch 1.15.2 均通过 Hugging Face 真模型验收。Artisan 写入两条 384 维向量，真实 HTTP 返回首个相关模型，索引删除后返回 404。Meilisearch 五项回归通过，三个外部驱动的 Cargo 测试目标已声明 `search` 依赖。 [模型搜索消费者](audits/02-04/README.md#meilisearch-hugging-face-consumer)
 
 2026-12-27 核对已通过的 Windows HTTP 回归日志，待办中的构造、连接、状态与解码四个具体用例均有实际结果。扩展联验按各专项接续。 [已验消费者](audits/06-04/README.md#native-http-error-consumer-evidence)

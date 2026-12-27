@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## Schema 会话的失败查询诊断 {#schema-session-query-errors}
+
+2026-12-27 从 `f9a6747bd` 接续。固定 Laravel Rust 的普通查询记录执行失败的 `QueryError` 和实际应用调用点。OpenRust 的 Schema 会话沿用连接和事务的绑定表示，但此前直接返回物理驱动错误。原生 SQLite 基线复现失败读写缺少查询诊断。本批复用已有诊断，在会话的查询、写入和 PostgreSQL 独立 DDL 失败时填充 SQL、连接、读写标记、耗时、参数诊断与调用位置，保留驱动原因，默认隐藏绑定值。 [固定查询诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs) · [固定普通查询入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
+
+Windows x64、Rust 1.99.0 在构建守卫中构建 `database_schema` 与 `sql_server` 测试目标。原生 SQLite、MySQL 8.4.13、PostgreSQL 18.7 和 SQL Server 2022 16.0.4335.5 分别执行同一回归，实际检查缺列读取、缺表写入、调用行、绑定值脱敏及原会话继续查询。PostgreSQL 另验缺表的在线索引 DDL。SQL Server 经验证 CA 的 IPv6 TLS 执行七项真实用例，覆盖查询绑定隐藏、保留原事务错误 51017、回滚回调与后续读写。`database_schema` 默认环境报告 86 项通过，外部驱动用例的实测范围以四库定向记录为准。879 个 Cargo 目标的格式检查、两个测试目标的严格 Clippy 和三语正文检查通过。日志为 `target/tmp/schema-session-diagnostics/{baseline,consumers-retry,checks,docs}.log`。
+
 ## SQLite 跨求值库的原生连接 {#sqlite-native-connection-owner}
 
 2026-12-27，Windows x64 的真实 Tinker 以 Rust 1.99.0 编译的 `rlib` 应用适配层复现访问冲突。独立输入开启事务后，下一条 Eloquent 写入使 Evcxr 子进程以 `0xc0000005` 退出。只读连接验证 SQLite 文件完整，模型和审计表均为空。基线日志为 `target/tmp/artisan-db-sqlsrv/rc-ab14900d3/tinker-lock-model-windows-rlib.log`。
