@@ -10,6 +10,7 @@ use crate::{
 use super::{
     QueueFuture, QueueManager,
     failed::{DatabaseUuidFailedJobProvider, FailedJobProviderInterface, NullFailedJobProvider},
+    validation::FailedJobSettings,
 };
 
 /// Registers the queue manager in the application container.
@@ -53,34 +54,24 @@ impl ServiceProvider for QueueServiceProvider {
                 "queue.failer",
                 |container| {
                     let config = container.get::<dyn Repository>("config")?;
-                    let driver = config.get("queue.failed.driver");
-                    let driver = driver
-                        .as_ref()
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or("null");
-                    if driver == "null" {
-                        return Ok(
-                            Arc::new(NullFailedJobProvider) as Arc<dyn FailedJobProviderInterface>
-                        );
+                    let failed = config.get("queue.failed");
+                    match FailedJobSettings::parse(failed.as_ref()).map_err(|reason| {
+                        failer_error(crate::foundation::BootstrapError::Queue(reason))
+                    })? {
+                        FailedJobSettings::Discard => Ok(Arc::new(NullFailedJobProvider)),
+                        FailedJobSettings::Database { connection, table } => {
+                            let manager = container.make::<crate::database::DatabaseManager>()?;
+                            let connection =
+                                manager.connection(connection).map_err(failer_error)?;
+                            Ok(Arc::new(
+                                DatabaseUuidFailedJobProvider::new(connection, table.to_owned())
+                                    .map_err(failer_error)?,
+                            ))
+                        }
+                        FailedJobSettings::Other(driver) => Err(failer_error(
+                            super::QueueError::UnsupportedDriver(driver.into()),
+                        )),
                     }
-                    if driver != "database-uuids" {
-                        return Err(failer_error(super::QueueError::UnsupportedDriver(
-                            driver.into(),
-                        )));
-                    }
-                    let manager = container.make::<crate::database::DatabaseManager>()?;
-                    let name = config.get("queue.failed.database");
-                    let connection = manager
-                        .connection(name.as_ref().and_then(serde_json::Value::as_str))
-                        .map_err(failer_error)?;
-                    let table = config
-                        .get("queue.failed.table")
-                        .and_then(|value| value.as_str().map(str::to_owned))
-                        .unwrap_or_else(|| "failed_jobs".into());
-                    Ok(Arc::new(
-                        DatabaseUuidFailedJobProvider::new(connection, table)
-                            .map_err(failer_error)?,
-                    ))
                 },
             )?;
             Ok(())

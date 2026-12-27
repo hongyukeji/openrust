@@ -1,5 +1,13 @@
 # LR-04 任务派发与超时错误
 
+## 失败任务存储配置校验 {#failed-job-storage-settings}
+
+2026-12-27 从 `ca522ab6e` 接续。固定 Laravel Rust 使用类型化失败任务设置区分数据库存储和丢弃。OpenRust 基线允许布尔值 `queue.failed.driver` 启动，配置在启动后被改为布尔值时，Artisan `queue:failed` 也退出 0。旧数据库提供器还会把非字符串连接名解释为默认连接。见 `target/tmp/artisan-db-sqlsrv/queue-failer-settings-baseline.log`。 [固定版失败任务配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/queue.rs)
+
+应用启动和内置失败任务提供器使用同一份配置解析。驱动须为非空字符串或 `null`；数据库驱动的具名连接须为字符串，省略或使用 `null` 则采用默认连接。表名复用队列现有规则。启动失败归于 `StartupError::Queue`；启动后写入无效驱动时，Artisan 退出 1，容器工厂错误保留配置字段诊断。实际回归也确认省略驱动、JSON `null` 及字符串 `null` 都可关闭失败任务存储。
+
+Windows x64、Rust 1.99.0 通过 `queue_boot` 6 项、`queues` 9 项及 `failed_job_collections` 的 Artisan 重试回归，子进程夹具由测试入口启动。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的实际 HTTP 与队列持久化回归通过。框架库与三个测试目标通过严格 Clippy，改动范围格式、三语内容及 Git 差异检查通过。托管 SQS 组合继续按原发布矩阵复验。日志见 `target/tmp/artisan-db-sqlsrv/queue-failer-settings-final.log`。
+
 ## 选定驱动后的队列表名校验 {#queue-driver-table-validation}
 
 2026-12-27 从 `a88209da3` 接续。固定 Laravel Rust 对类型化 `ConnectionConfig::Database` 校验表标识符。OpenRust 的具名连接允许登记同名自定义驱动，并在运行时优先选择其工厂。旧版启动仍按 `database` 的内置表名规则拒绝该连接，在实际 HTTP 消费者复现 `queue.connections.exports.table` 启动错误。见 `target/tmp/artisan-db-sqlsrv/queue-driver-table-baseline-retry.log`。 [固定版队列校验](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/queue/src/queue.rs#L589-L618)

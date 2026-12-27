@@ -1205,6 +1205,8 @@ fn skip_when_cancelled(cancelled: bool) -> Skip {
 
 运行 `./artisan migrate` 创建 `failed_jobs`。用 `./artisan queue:failed --json` 查看失败记录，用 `./artisan queue:retry <uuid>` 将任务重新送到原连接和队列。`queue:forget` 和 `queue:flush` 可移除失败记录。超时会取消当前 Rust future，任务需要自行管理它在该 future 外启动的工作。
 
+将 `queue.failed.driver` 设为 `database-uuids`，可将失败任务保存到数据库。选用 `null` 时丢弃失败记录。`queue.failed.database` 的连接名必须是字符串，省略或设为 `null` 时使用默认连接。应用启动时检查这些配置，内置失败任务提供器在解析存储时也会检查。
+
 ### 失败任务的清理 {#cleaning-up-after-failed-jobs}
 
 实现 `JobHandler::failed`，在任务最终失败时清理。Worker 确认预约并处理批次和链失败后，将原始载荷、队列元数据和终态错误传给回调。还有重试机会时，回调等到最终失败才执行。同步任务在返回错误前执行回调。

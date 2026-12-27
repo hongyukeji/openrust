@@ -1205,6 +1205,8 @@ fn skip_when_cancelled(cancelled: bool) -> Skip {
 
 Run `./artisan migrate` to create `failed_jobs`. Use `./artisan queue:failed --json` to list failures, `./artisan queue:retry <uuid>` to requeue a failed job on its original connection and queue, or `queue:forget` and `queue:flush` to remove failure records. A timeout drops the pending Rust future. Job code should stop any work it starts outside that future.
 
+Set `queue.failed.driver` to `database-uuids` to store failed jobs in the database. Use `null` to discard failure records. A database connection name in `queue.failed.database` must be a string. Omitting it or using `null` selects the default connection. The application checks these settings at startup, and the built-in failed-job provider checks them again when it resolves the store.
+
 ### Cleaning up after failed jobs {#cleaning-up-after-failed-jobs}
 
 Implement `JobHandler::failed` to clean up when a job fails permanently. The worker passes the original payload, queue metadata, and terminal error after acknowledging the reservation and processing batch and chain failure handling. A retryable attempt leaves the callback pending until terminal failure. A synchronous job calls it before returning its error.

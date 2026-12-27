@@ -147,6 +147,13 @@ async fn invalid_settings_fail_before_serving_requests_and_running_commands() {
             "queue.batching.jobs_table",
         ),
         (json!({"failed":[]}), "queue.failed"),
+        (json!({"failed":{"driver":false}}), "queue.failed.driver"),
+        (json!({"failed":{"driver":12}}), "queue.failed.driver"),
+        (json!({"failed":{"driver":""}}), "queue.failed.driver"),
+        (
+            json!({"failed":{"driver":"database-uuids","database":12}}),
+            "queue.failed.database",
+        ),
         (
             json!({"failed":{"driver":"database-uuids","table":"x."}}),
             "queue.failed.table",
@@ -160,6 +167,44 @@ async fn invalid_settings_fail_before_serving_requests_and_running_commands() {
             queue_boot::assert_rejected(|| application(settings.clone(), late), expected).await;
         }
     }
+}
+
+#[tokio::test]
+async fn failed_job_provider_rejects_a_malformed_driver_even_after_boot() {
+    use openrust::{
+        contracts::container::Container as _, queue::failed::FailedJobProviderInterface,
+    };
+    use std::error::Error as _;
+
+    for failed in [json!({}), json!({"driver":null}), json!({"driver":"null"})] {
+        application(json!({"failed":failed}), true)
+            .artisan(["queue:failed"])
+            .await
+            .assert_successful();
+    }
+
+    let mut app = application(json!({"failed":{"driver":"null"}}), false);
+    app.boot().await.unwrap();
+    app.app()
+        .config()
+        .unwrap()
+        .set("queue.failed.driver", json!(false))
+        .unwrap();
+    let result = app.artisan(["queue:failed"]).await;
+    result.assert_exit_code(1);
+    assert!(result.stderr.contains("queue.failer"), "{result:?}");
+    let error = app
+        .app()
+        .container()
+        .get::<dyn FailedJobProviderInterface>("queue.failer")
+        .err()
+        .expect("无效配置应阻止创建失败任务存储");
+    assert!(
+        error
+            .source()
+            .is_some_and(|source| source.to_string().contains("queue.failed.driver")),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
