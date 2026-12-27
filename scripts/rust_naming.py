@@ -22,7 +22,7 @@ def check_test_targets(metadata):
 
 
 def main():
-    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
     policy = manifest["workspace"]["lints"]["rust"]
     for lint in LINTS:
         assert policy.get(lint) == "deny", f"workspace 必须拒绝 {lint}"
@@ -30,7 +30,7 @@ def main():
     check_test_targets(metadata)
     manifests = [Path(package["manifest_path"]) for package in metadata["packages"] if package["id"] in metadata["workspace_members"]]
     for path in manifests:
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
         if path == ROOT / "vendor/imgalifier-avif/Cargo.toml":
             # 上游自带 Clippy 规则，包内的 Rust 检查必须与工作区完全一致。
             assert data["lints"]["clippy"] and data["lints"]["rust"] == policy, path
@@ -44,7 +44,7 @@ def main():
             paths.extend(manifest_path.parent.rglob("*.rs"))
     attribute = re.compile(r"#\s*!?\[\s*(?:allow|expect)\s*\(([^\]]*)\)\s*\]", re.S)
     for path in paths:
-        for match in attribute.finditer(path.read_text()):
+        for match in attribute.finditer(path.read_text(encoding="utf-8")):
             assert not any(re.search(rf"\b{lint}\b", match[1]) for lint in LINTS), f"不必要的命名豁免：{path}"
     temporary = ROOT / "target/tmp/rust-naming-policy"
     temporary.mkdir(parents=True, exist_ok=True)
@@ -59,7 +59,7 @@ def main():
         command = ["cargo", "check", "--offline", "--manifest-path", str(fixture / "Cargo.toml")]
         for lint, body in zip(LINTS, ("pub fn badName() {}", "pub struct Bad_name;", "pub const bad_name: u8 = 0;")):
             source.write_text(body + "\n")
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = subprocess.run(command, capture_output=True, encoding="utf-8")
             assert result.returncode != 0 and (lint in result.stderr or lint.replace("_", "-") in result.stderr), f"{lint} 未生效：{result.stderr}"
         source.write_text("pub struct NativeName;\npub fn native_name() {}\npub const NATIVE_NAME: u8 = 0;\nunsafe extern \"C\" { pub fn AttachConsole(process_id: u32) -> i32; }\n")
         subprocess.run(command, check=True)

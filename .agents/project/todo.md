@@ -28,6 +28,8 @@ P0-11 的导出器已通过 Windows 代码页 936 的清单读取回归。冻结
 
 同一系统代码页下，版本工具也已验证 UTF-8 清单读取、42 个成员的版本继承，以及 LF／CRLF 清单与锁文件的原字节恢复。 [工程工具回归](audits/workspace-versions/README.md#windows-tooling-manifest-encoding)
 
+Rust 命名检查已通过同一 Windows 代码页的 42 个成员及未登记测试拒绝路径。重新归位的 Blade 和 Artisan 夹具通过 Windows 算术 HTTP 与 Linux Artisan 的定向消费者。 [测试发现与运行记录](audits/testing-rust.md#windows-rust-naming-encoding)
+
 ## 按范围安排的后续工作
 
 | 优先级与编号 | 范围与依赖 | 验收标准 | 当前状态与证据 |

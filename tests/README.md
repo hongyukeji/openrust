@@ -150,7 +150,7 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = Join-Path $sysroot 'lib/rustli
 
 ### Blade 的真实应用与原生块
 
-在上述隔离源码中串行运行。算术用例由应用编译 [HTTP 验收源码](frontend/blade_arithmetic_http.rs)，调用实际二进制和 Artisan。原生块使用 [独立包和模板](fixtures/blade-native)，需要已安装 Rust 1.99.0 且 Cargo 本机已有锁定依赖。构建与部署日志保留在快照的 `target/tmp/blade-native-<pid>/`，一次性消费者和部署目录在退出后删除。
+在上述隔离源码中串行运行。算术用例由应用编译 [HTTP 验收夹具](fixtures/blade-arithmetic/http.rs)，在测试专用目录运行二进制副本，使 Artisan 启动脚本可在 Windows 替换 Cargo 目标目录中的程序。原生块使用 [独立包和模板](fixtures/blade-native)，需要已安装 Rust 1.99.0 且 Cargo 本机已有锁定依赖。构建与部署日志保留在快照的 `target/tmp/blade-native-<pid>/`，一次性消费者和部署目录在退出后删除。
 
 ```sh
 ./scripts/check --workflow test-matrix --source target/tmp/test-matrix/src -- cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test blade -- --test-threads=1 --nocapture

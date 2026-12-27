@@ -1,11 +1,11 @@
 //! 通过应用二进制和真实伪终端验证取消、脚手架及语言选择。
-#[path = "../support/child.rs"]
+#[path = "../../support/child.rs"]
 mod child;
-#[path = "../support/copy_directory.rs"]
+#[path = "../../support/copy_directory.rs"]
 mod directory;
-#[path = "../support/locales.rs"]
+#[path = "../../support/locales.rs"]
 mod locales;
-#[path = "../support/pty.rs"]
+#[path = "../../support/pty.rs"]
 mod pty;
 
 use super::Fixture;

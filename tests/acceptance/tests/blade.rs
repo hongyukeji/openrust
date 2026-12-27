@@ -23,7 +23,7 @@ fn arithmetic() {
         &[],
         &[(
             "blade_arithmetic",
-            include_str!("../../frontend/blade_arithmetic_http.rs").to_owned(),
+            include_str!("../../fixtures/blade-arithmetic/http.rs").to_owned(),
         )],
     );
 }

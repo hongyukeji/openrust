@@ -1,5 +1,13 @@
 # 测试迁移与工程脚本
 
+## Windows 命名检查与测试夹具发现 {#windows-rust-naming-encoding}
+
+2026-12-28 接续 `71006f3a9`。Windows x64 系统代码页 936 且关闭 Python UTF-8 模式时，命名检查按系统编码读取 Rust 源码和 Cargo 清单并发生解码错误。指定 UTF-8 后，检查定位两份用途明确的辅助源码。Unix 终端模块移到 Artisan 测试目标内，Blade 算术 HTTP 源码移到独立验收生成器使用的 `tests/fixtures/`。命名检查通过 42 个成员、三类编译拒绝和符合规则的 Rust 命名。向隔离快照新增未登记的测试时，检查返回失败并准确报告其路径。
+
+Linux x86_64 Rust 1.99.0 的独立测试宿主发现 Artisan 目标七项。以候选真实应用二进制定向运行脚本参数、工作目录和退出码，以及邮件与通知生成器的真实 PTY，共两项通过。证据保存在 `target/tmp/tooling-encoding/`。
+
+Windows x64、Rust 1.99.0 的独立 Cargo 套件发现 Blade 算术和原生块两项。算术的首轮冷编译和并行 Clippy 等待触发启动器超时。串行诊断定位实际失败，运行中的 HTTP 进程占用 `debug/main.exe`，Artisan 启动器替换制品时收到 Windows 错误 5。算术夹具改为运行测试目录中的二进制副本。`cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test blade -- arithmetic --exact --nocapture` 通过，生成的独立消费者实际验证算术、HTML 与 JSON 错误、缓存、Artisan 启动脚本、关停和端口释放。独立 Blade 目标严格 Clippy 及所涉 Rust 入口的格式检查通过。原生块执行随集中验收。 [运行入口](../../../tests/README.md#blade-的真实应用与原生块)
+
 2026-12-20，macOS arm64。按[固定框架与骨架](../plans/laravel-rebuild-baseline.md)的 Rust 测试组织方式，普通行为回归由 Cargo 发现。涉及重编应用和生成消费者的专项用独立测试清单，避免每次普通测试都重编多个特性组合。复跑见[测试入口](../../../tests/README.md)和[工程脚本](../../../scripts/README.md)。
 
 ## Windows 驱动验收宿主与凭据目录 {#windows-driver-fixtures}
@@ -77,7 +85,7 @@ macOS 隔离源码使用守卫 `--final-checks` 通过工作区格式及 `cargo 
 
 ### 应用终端与语言发布（2026-12-20）
 
-- 将安装取消、邮件与通知生成器、18 语控制台及发布保护三个入口移入 [artisan_entry](../../../tests/console/artisan_terminal.rs)。应用和框架共享伪终端助手。仅为 Unix 测试添加锁文件中已有的两个依赖，普通应用依赖树逐字节一致。
+- 将安装取消、邮件与通知生成器、18 语控制台及发布保护三个入口移入 [artisan_entry](../../../tests/console/artisan_entry/terminal.rs)。应用和框架共享伪终端助手。仅为 Unix 测试添加锁文件中已有的两个依赖，普通应用依赖树逐字节一致。
 - 旧取消测试通过。原生成器将参数解析失败也视为退出 1，且将法语内置提示当作英语。按仓内命令契约区分解析错误 2、取消 1，验证法语提示并单测无内置资源时的英语回退。修正上述预期后，原 26 组对话通过。原语言测试强制复制不存在的可选应用目录，改为按实际存在情况复制后通过。新入口逐一检查 18 语帮助、未知命令、36 组交互、发布与强制覆盖、应用自定义内容保护、许可和终端恢复。
 - macOS 隔离源码实跑应用两个测试目标共 17 项通过，框架六个终端测试目标共 44 项通过。五份终端 JSON 与原报告一致。未在 Windows 或 Linux 复测。
 - 以 `484e3118f` 加本批变更运行守卫全工作区格式及严格 Clippy 通过。首轮 165 个文件中已迁移 19 个测试入口、归集 3 个工程夹具，余 143 个。

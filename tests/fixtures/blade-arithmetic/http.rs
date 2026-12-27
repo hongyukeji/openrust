@@ -34,7 +34,9 @@ fn arithmetic_in_the_live_application() {
         thread::sleep(Duration::from_millis(40));
         fs::write(views.join("welcome.blade.html"), text).unwrap();
     };
-    let binary = Path::new(env!("CARGO_BIN_EXE_main"));
+    // Windows 会锁定运行中的程序，Artisan 启动脚本仍需替换 Cargo 的原始制品。
+    let binary = root.join(format!("main{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(env!("CARGO_BIN_EXE_main"), &binary).unwrap();
     let port = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -67,7 +69,7 @@ fn arithmetic_in_the_live_application() {
         cmd
     };
     template("{{ 1 + 2 * 3 }}|{{ (1+2)*3 }}|{{ 2**3**2 }}|{{ 1e309 }}|{{ -0.0 }}");
-    let mut server = live_http::Server::launch(&mut command(binary));
+    let mut server = live_http::Server::launch(&mut command(&binary));
     let render = |expected: &str| {
         let reply = server.send("GET", "/", "text/html", None);
         assert_eq!(reply.status(), 200, "{}", reply.body);
@@ -109,7 +111,7 @@ fn arithmetic_in_the_live_application() {
     render("3");
     let artisan = |name: &str| {
         let log = root.join("artisan.log");
-        let mut process = command(binary)
+        let mut process = command(&binary)
             .args(["artisan", name])
             .stdout(fs::File::create(&log).unwrap())
             .spawn()
