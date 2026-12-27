@@ -195,7 +195,7 @@ async fn verify_query_builder(connection: &Connection) -> DatabaseResult<()> {
     assert_eq!(query.count_column("*").await?, 2);
 
     let none: [&str; 0] = [];
-    let mut invalid = connection
+    let invalid = connection
         .table("raw_orders")
         .filter(raw!("status in ({...none})"));
     assert!(matches!(
