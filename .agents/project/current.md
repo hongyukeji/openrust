@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-28 集中验收冻结 `968058847`，包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、工作区格式、测试目标发现、品牌和命名。三语普通站点通过双前缀桌面与移动端检查。继续按此快照执行严格 Clippy、运行制品与 Rustdoc 集成。E07 沿用现有分工。 [候选预检](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
+
 2026-12-28 已冻结包含 Reverb 修复的 `fa485da85`。核对 Git 归档的 8,129 个常规文件、根与验收锁文件，以及完整预设的 69 项安装投影。归档摘要为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。首轮并行构建触及 32 GB 停线，守卫持锁释放约 36.43 GB，保留候选和独立制品，恢复时顺序执行。原始目录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。
 
 同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)
