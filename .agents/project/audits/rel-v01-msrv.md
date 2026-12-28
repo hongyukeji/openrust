@@ -8,6 +8,8 @@ Windows x64 的 Rust 1.99.0 通过守卫的 879 个工作区目标和 93 个独�
 
 三语普通站点在锁定 npm 依赖下构建成功。Chromium 实测根路径和 `/docs/` 下各三语、桌面与移动端 API 导航，覆盖未接入 Rustdoc 时的菜单与链接状态。原始证据位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `snapshot.json`、`full-projection.json`、`candidate-graphs-discovery.log`、`brand-and-module-current.log`、`windows-workspace-final.log`、`windows-independent-{format,final}.log`、`docs-ordinary.log` 和 `docs-ordinary-browser.log`。制品与 Rustdoc 集成分别记录实际结果。
 
+继续验收两套完整制品和 Rustdoc 时触及 32 GB 停线，三个守卫均以 75 退出。守卫持锁回收 36,180,471,808 字节，可用空间恢复至约 81.12 GB。复核后，候选源码归档、已验 Windows 轻量 ZIP 的 SHA-256 和 Linux 轻量 OCI 索引都与停线前相符。按顺序恢复后续构建。停线记录和复核结果保存在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的三个 `*-disk-stop.log` 和 `disk-stop-preservation.json`。
+
 ## fa485da85 的冻结源码与格式检查 {#rel-v01-fa485da85-workspace}
 
 冻结 `fa485da8519744adf507c3b5217795a43a602a3a`，归档 SHA-256 为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。核对 8,129 个普通文件和 69 项完整安装投影。两套锁文件与 `16b3311bd` 相同，Windows 与 Linux 的八组普通及构建依赖名称、版本和许可声明一致。
