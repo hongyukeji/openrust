@@ -680,6 +680,8 @@ async fn create_entries() -> DatabaseResult<()> {
 
 在 MySQL 上用 `char(name, 0)` 创建长度为零的定长字符列。CHAR 最多支持 255 个字符。`binary_with` 长度为零时与 `binary` 一样创建 BLOB，正数长度则按 `fixed` 参数创建 BINARY 或 VARBINARY。
 
+向二进制列的 `default` 传入 `openrust::db::Value::Bytes(bytes)` 即可设置默认值。BLOB 默认值需要 MySQL 8.0.13 或更新版本。使用 MySQL 5.7 时，可为指定长度的二进制列设置默认值，或在插入时提供 BLOB 值。
+
 通过 `on_update` 为 TIMESTAMP 或 DATETIME 列指定可信 SQL 表达式。表达式的小数秒精度应与列一致。两个更新修饰符同时指定时，`use_current_on_update` 按列精度生成表达式并优先使用。
 
 ```rust

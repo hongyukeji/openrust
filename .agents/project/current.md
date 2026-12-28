@@ -20,6 +20,8 @@ LR-01／03 搜索、工作流及队列启动的 23 项定向回归通过。搜�
 
 LR-03 修复连接和事务的四个查询别名丢失应用调用位置。SQLite、MySQL、PostgreSQL 验证查询通知、驱动失败、两级事务钩子及保存点，Telescope 实际 HTTP 核对持久化来源。涉及生产源码，后续冻结候选须包含本批。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
 
+LR-03 修复 MySQL BLOB 字段默认值的 Schema 表达式。SQLite、MySQL、PostgreSQL、MariaDB 实测建表、加列和逐字节读回，前三库复验 SQL 字面量往返及输入拒绝。三语迁移章节记录 MySQL 8.0.13 的版本边界。 [字面量与 Schema 回归](audits/02-04/README.md#schema-blob-default)
+
 2026-12-28 Reverb Redis 连接管理器显式采用 `REDIS_TIMEOUT`。Linux 开发 Release 经真实 Redis 验证延迟确认、超时清理和同连接重试，同时覆盖签名发布错误、精确时效边界、跨节点统计和用户终止。后续冻结的候选制品需包含这次源码修复。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)
 
 2026-12-28 候选 `16b3311bd` 的原生 Windows x64 轻量与完整 Release ZIP 均通过登录会话自动拉起、关停恢复和实际 Worker。轻量通过三库和 ConPTY，完整通过 94 条 MySQL 迁移及独立 Redis 队列，两套随附许可均经归档内容与摘要核对。 [Windows 轻量制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-default-zip) · [Windows 完整制品](audits/extension-release-licenses.md#rel-v01-16b3311bd-windows-full-zip)

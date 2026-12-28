@@ -1,7 +1,7 @@
 use std::{borrow::Cow, fmt::Write as _, sync::Arc};
 
 use crate::database::{
-    Connection, DatabaseError, DatabaseResult, Value,
+    Connection, DatabaseError, DatabaseResult, Driver, Value,
     query::{Expression, grammars::Grammar as QueryGrammar},
     schema::{
         Blueprint, ColumnDefinition, ForeignKeyDefinition, IndexDefinition, SqliteJsonTypes,
@@ -1724,7 +1724,14 @@ impl Grammar {
             Value::Unsigned(value) => Ok(value.to_string()),
             Value::Real(value) if value.is_finite() => Ok(value.to_string()),
             Value::Bytes(bytes) => {
-                crate::database::literal::render(self.grammar.driver(), bytes.as_slice().into())
+                let driver = self.grammar.driver();
+                let literal = crate::database::literal::render(driver, bytes.as_slice().into())?;
+                if driver == Driver::MySql && matches!(kind, ColumnType::Binary) {
+                    // MySQL 的 BLOB 默认值必须使用表达式语法。
+                    Ok(format!("({literal})"))
+                } else {
+                    Ok(literal)
+                }
             }
             Value::Text(value) => self.string(value),
             Value::Json(value) if !self.mysql() || self.grammar.is_mariadb() => {

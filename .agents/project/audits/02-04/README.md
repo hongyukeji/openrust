@@ -299,6 +299,12 @@ LR-03 连接事务迁移裁决：7837d40d8 db/neutral.rs:273 的 Connection::tra
 
 对照 7837d40d8 db/literal.rs 与 tests/database_queries.rs，新增 db::Literal、Connection::escape，复用查询方言并扩展 SQL Server Unicode 文本和字节。Schema 二进制默认值接入同一渲染器；database_query_template.rs 已增加文本、二进制、负数、NULL 及非法输入断言。三库与实际 Schema 建表尚待验收。
 
+### SQL 字面量与二进制默认值 {#schema-blob-default}
+
+从 `9b5a43670` 接续，隔离源码在 `fa485da85` 的生产基线上叠加本批变更。固定 Laravel Rust v0.3.0 的 `Connection::escape` 按方言分别处理 Unicode 文本和二进制值。MySQL 8.4.13 实机以旧语句 `DEFAULT X'00275cff'` 创建 BLOB 列时报告 1101，括号内的同一字面量作为默认值表达式可建表、插入并读回 `00275CFF`。MariaDB 11.8.10 的同一隔离探针验证字面量形式。Schema 现仅对 MySQL 的 BLOB 写入表达式形式。官方 MySQL 从 8.0.13 支持这一写法，三语迁移章节记录 5.7 的可用路径。 [固定字面量入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/literal.rs) · [MySQL 8.0.13 发布说明](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/news-8-0-13.html) · [MySQL 8.4 默认值语法](https://dev.mysql.com/doc/refman/8.4/en/data-type-defaults.html)
+
+Rust 1.99.0 在 Docker Desktop Linux x86_64 用 `cargo test --locked --release --config profile.release.package.openrust-framework.opt-level=1 -p openrust-framework --features redis,s3 --test database_query_template` 构建专项制品并发现 22 项。SQLite、MySQL 8.4.13、PostgreSQL 18.7、MariaDB 11.8.10 均通过实际 Schema 建表、增加 BLOB 列、已有与新增行的默认值逐字节读回。SQLite、MySQL 和 PostgreSQL 分别复验既有查询消费者，覆盖 Unicode、引号、二进制、负值、NULL、NUL 拒绝与非有限值拒绝，共七项定向通过。Windows x64 严格 Clippy、Rust 格式、三语构建及新章节在双前缀的 12 项桌面和移动浏览器检查通过。日志位于 `target/tmp/artisan-db-sqlsrv/schema-blob-default/`。
+
 7837d40d8 db/neutral.rs:216、db/connection.rs:444：Connection 增加 configuration、driver_name、server_version 和 close。克隆共享关闭状态，取消等待不重新借出，disconnect 允许重建但不撤销管理器关闭。use_write_connection_when_reading 返回 &Self。三库的版本查询、配置快照和 SQLite 连接关闭与重连已有实测证据。见[最低工具链账本](../rel-v01-msrv.md)。
 
 PostgreSQL 分批读取：ordinary_cursor_observes_first_response_and_resumes_listeners 在第 1001 行触发除零并断言应用 SQL、调用行及一次通知。待以 TEST_DATABASE_PRECISION_URL 实测。

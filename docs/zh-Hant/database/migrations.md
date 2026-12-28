@@ -680,6 +680,8 @@ async fn create_entries() -> DatabaseResult<()> {
 
 在 MySQL 上使用 `char(name, 0)` 建立長度為零的固定長度字元欄位。CHAR 最多支援 255 個字元。`binary_with` 的長度為零時與 `binary` 一樣建立 BLOB，正數長度則依 `fixed` 參數建立 BINARY 或 VARBINARY。
 
+將 `openrust::db::Value::Bytes(bytes)` 傳給二進位欄位的 `default` 即可設定預設值。BLOB 預設值需要 MySQL 8.0.13 或更新版本。使用 MySQL 5.7 時，可為指定長度的二進位欄位設定預設值，或在插入時提供 BLOB 值。
+
 透過 `on_update` 為 TIMESTAMP 或 DATETIME 欄位指定可信 SQL 運算式。運算式的小數秒精度應與欄位一致。兩個更新修飾符同時指定時，`use_current_on_update` 依欄位精度產生運算式並優先使用。
 
 ```rust

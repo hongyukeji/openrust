@@ -680,6 +680,8 @@ async fn create_entries() -> DatabaseResult<()> {
 
 On MySQL, use `char(name, 0)` for an empty fixed-width character column. `CHAR` allows up to 255 characters. A zero length in `binary_with` behaves like `binary` and creates a BLOB. Positive lengths create BINARY or VARBINARY depending on the `fixed` argument.
 
+Pass `openrust::db::Value::Bytes(bytes)` to `default` for a binary column. A BLOB default requires MySQL 8.0.13 or later. With MySQL 5.7, use a sized binary column for a binary default or provide the BLOB value on insert.
+
 Use `on_update` with a trusted SQL expression for a TIMESTAMP or DATETIME column. Match the expression’s fractional precision to the column. When both update modifiers are specified, `use_current_on_update` uses the column’s precision and takes precedence.
 
 ```rust

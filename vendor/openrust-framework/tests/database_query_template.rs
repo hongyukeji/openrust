@@ -2150,6 +2150,54 @@ fn manager(path: &Path, url: &str) -> DatabaseManager {
 }
 
 #[tokio::test]
+async fn binary_schema_defaults_round_trip_through_create_and_alter() -> DatabaseResult<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let url = std::env::var("TEST_DATABASE_PRECISION_URL").unwrap_or_else(|_| {
+        assert!(std::env::var_os("REQUIRE_DATABASE_PRECISION").is_none());
+        "sqlite::memory:".into()
+    });
+    let db = manager(directory.path(), &url).connection(None)?;
+    let mut schema = db.get_schema_builder();
+    let initial = [0_u8, 39, 92, 255];
+    let added = [255_u8, 0, 92, 39];
+    schema
+        .create("binary_default_probe", |table| {
+            table.big_integer("id");
+            table
+                .binary("payload")
+                .default(database::Value::Bytes(initial.to_vec()));
+            table
+                .binary_with("bounded", 4, false)
+                .default(database::Value::Bytes(initial.to_vec()));
+        })
+        .await?;
+    db.query("INSERT INTO binary_default_probe (id) VALUES (1)")
+        .statement()
+        .await?;
+    schema
+        .table("binary_default_probe", |table| {
+            table
+                .binary("added")
+                .default(database::Value::Bytes(added.to_vec()));
+        })
+        .await?;
+    db.query("INSERT INTO binary_default_probe (id) VALUES (2)")
+        .statement()
+        .await?;
+    let rows = db
+        .query("SELECT payload, bounded, added FROM binary_default_probe ORDER BY id")
+        .select()
+        .await?;
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row.try_get::<Vec<u8>>("payload")?, initial);
+        assert_eq!(row.try_get::<Vec<u8>>("bounded")?, initial);
+        assert_eq!(row.try_get::<Vec<u8>>("added")?, added);
+    }
+    schema.drop("binary_default_probe").await
+}
+
+#[tokio::test]
 async fn sqlite_sql_models_save_on_the_query_connection() -> DatabaseResult<()> {
     let directory = tempfile::tempdir().unwrap();
     let mut app = Application::configure_at(directory.path().to_path_buf())
