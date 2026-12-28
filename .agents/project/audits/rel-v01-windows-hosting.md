@@ -1,5 +1,11 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## 968058847 Windows x64 轻量 ZIP 的登录会话托管 {#rel-v01-968058847-windows-default-hosting}
+
+原生轻量 ZIP 从含空格目录解包。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均通过三条迁移及空重跑、实际 HTTP、Artisan、独立 Worker 和正常关停。Windows ConPTY 实测安装向导密码隐藏、连接失败取消及已存在配置保留。 [制品与随附许可](extension-release-licenses.md#rel-v01-968058847-windows-default-zip)
+
+首轮运行的探针输出目录预先存在，托管探针在创建目录时退出。改用独占输出目录后复验，Windows 计划任务用当前会话的受限交互令牌定时启动。应用故障后替换 PID 并接续队列，正常停止保持停止，手动恢复 HTTP 与 Worker，两次 `CTRL_C_EVENT` 均使调度任务退出 0。托管探针耗时 55.88 秒，退出 0，计划任务和隔离资源按本次名称回收。记录位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `windows-default-delivery-current.log`、`windows-default-hosting-resume.log` 和 `windows-default-hosting/`。 [目标环境与权限](#rel-v01-p0-10-windows-external)
+
 ## 968058847 在 Docker Desktop WSL2 的自动恢复 {#rel-v01-968058847-wsl2-hosting}
 
 在 Windows x64 的 Docker Desktop WSL2 后端复用候选 `968058847` 的轻量 OCI 镜像，索引 SHA-256 为 `8bf8a28d19025e6656d224c17a2afce83190bfa58ff6b9c30d347592374c4d54`。隔离 Compose 使用 PostgreSQL 18.7 和 Redis 8.12.0。实际 HTTP、三条迁移及空重跑、Artisan、独立与常驻 Worker 均通过。 [镜像与三库](08-04/docker.md#rel-v01-968058847-linux-default)
