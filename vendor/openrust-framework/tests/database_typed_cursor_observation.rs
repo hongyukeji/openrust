@@ -81,6 +81,71 @@ impl Listener for ExecutionProbe {
 }
 
 #[tokio::test]
+async fn facade_statements_keep_their_callers_until_polled() -> DatabaseResult<()> {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure_at(root.path().to_path_buf())
+        .with_config(ordinary_query_settings)
+        .create();
+    app.boot().await.unwrap();
+
+    let read_line = line!() + 1;
+    let read = Db::select("SELECT 19", &[]);
+    let write_line = line!() + 1;
+    let write = Db::select_from_write_connection("SELECT 37", &[]);
+    let scalar_line = line!() + 1;
+    let scalar = Db::scalar("SELECT 44", &[]);
+    app.scope(async {
+        let name = if std::env::var_os("TEST_DATABASE_PRECISION_URL").is_some() {
+            "external"
+        } else {
+            "native"
+        };
+        let connection = Db::connection(Some(name))?;
+        let event = Arc::new(ExecutionProbe::default());
+        connection.listen_event(event.clone())?;
+        let listener = Arc::new(Mutex::new(Vec::new()));
+        let captured = listener.clone();
+        connection.listen(move |info| captured.lock().unwrap().push(info.clone()));
+        let mut expected = vec![scalar_line, write_line, read_line];
+        Db::using_connection(name, async {
+            assert_eq!(scalar.await?, DatabaseValue::Integer(44));
+            assert_eq!(write.await?.len(), 1);
+            assert_eq!(read.await?.len(), 1);
+            let create = "CREATE TABLE facade_caller_probe (id BIGINT NOT NULL)";
+            expected.push(line!() + 1);
+            Db::unprepared(create).await?;
+            if matches!(connection.driver(), Driver::MySql | Driver::MariaDb) {
+                expected.push(line!() + 1);
+                let result = Db::select_result_sets("SELECT 48", &[], false);
+                assert_eq!(result.await?.len(), 1);
+            }
+            let invalid = "DELETE FROM missing_facade_caller_table";
+            let line = line!() + 1;
+            let rejected = Db::delete(invalid, &[]);
+            let error = rejected.await.unwrap_err();
+            let info = error.query_error().unwrap();
+            assert_eq!(info.location.file(), file!());
+            assert_eq!(info.location.line(), line);
+            Ok(())
+        })
+        .await?;
+
+        let listened = listener.lock().unwrap();
+        let dispatched = event.0.lock().unwrap();
+        for observations in [&*listened, &*dispatched] {
+            assert_eq!(observations.len(), expected.len());
+            for (info, line) in observations.iter().zip(expected.iter().copied()) {
+                assert_eq!(info.connection, name);
+                assert_eq!(info.location.file(), file!());
+                assert_eq!(info.location.line(), line);
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
 async fn connection_and_transaction_aliases_keep_application_query_locations() -> DatabaseResult<()>
 {
     let root = tempfile::tempdir().unwrap();

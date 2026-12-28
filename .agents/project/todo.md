@@ -1375,6 +1375,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：保留 Schema 会话的驱动错误诊断。SQLite、MySQL、PostgreSQL 与 SQL Server 均实测会话读写失败、调用位置、参数隐藏及失败后继续查询。SQL Server 连接与事务的错误源、绑定和事务恢复通过七项实际回归。 [会话失败诊断](audits/02-04/README.md#schema-session-query-errors)
 - [ ] LR-03：核对其余类型化诊断、执行失败与绑定隐藏。见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库验证事务控制语句的 `QueryInfo` 通知、两级查询监听、事务前置钩子及事件消费者。修复连接和事务查询别名的应用来源，Telescope 实际 HTTP 与仓储通过。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
+- [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
 - [ ] LR-03：实测终端命令、HTTP 与伴随服务退出顺序、无数据库解析及借出连接超时，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测具名连接作用域、播种、并行测试库和 Fortify、Passport 消费者，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测 purge 对在途事务、旧句柄、读写路由及连接池释放的影响，见 [查询账本](audits/02-04/README.md)。

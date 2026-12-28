@@ -300,6 +300,7 @@ pub struct QueryExecuted {
 #[derive(Clone, Copy)]
 enum QueryCaller {
     Operation(&'static Location<'static>),
+    Forwarded(&'static Location<'static>),
     StreamCreation(&'static Location<'static>),
     StreamConsumption(&'static Location<'static>),
 }
@@ -324,8 +325,15 @@ fn query_caller_locations(
         .enumerate()
         .rev()
         .filter_map(move |(index, caller)| match *caller {
+            // 门面延迟解析连接后立即调用查询入口，这个内部调用位置由门面的位置代替。
+            QueryCaller::Operation(_)
+                if index > 0 && matches!(callers[index - 1], QueryCaller::Forwarded(_)) =>
+            {
+                None
+            }
             QueryCaller::StreamCreation(_) if consumer.is_some_and(|start| start < index) => None,
             QueryCaller::Operation(location)
+            | QueryCaller::Forwarded(location)
             | QueryCaller::StreamCreation(location)
             | QueryCaller::StreamConsumption(location) => Some(location),
         })
@@ -358,6 +366,13 @@ pub(in crate::database) fn with_query_caller<F: Future>(
     future: F,
 ) -> impl Future<Output = F::Output> {
     with_caller(QueryCaller::Operation(caller), future)
+}
+
+pub(super) fn with_forwarded_query_caller<F: Future>(
+    caller: &'static Location<'static>,
+    future: F,
+) -> impl Future<Output = F::Output> {
+    with_caller(QueryCaller::Forwarded(caller), future)
 }
 
 pub(super) fn with_stream_consumer<F: Future>(

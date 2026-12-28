@@ -329,6 +329,12 @@ SQLite 基线复现 `Transaction::insert` 的查询位置落在框架转发代�
 
 在 Windows x64 的 Docker Desktop／WSL2 中，用 Rust 1.99.0 构建并执行 `cargo test --locked --release -p openrust-framework --features redis,s3 --test database_typed_cursor_observation` 对应目标。同一测试制品在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 三次运行各报告 11 项通过，驱动专属用例经各自隔离连接执行。Telescope `watchers` 目标发现 35 项。本批新增 HTTP 别名来源和已有事务助手回退两项在三库各通过，实际仓储核对八条别名 SQL 的文件及调用行。Windows x64 严格 Clippy、Rust 格式和三语文档构建通过，更新章节在 `/` 与 `/docs/` 的三语桌面／移动共 12 项浏览器检查通过。过程日志位于 `target/tmp/artisan-db-sqlsrv/transaction-diagnostics/`。
 
+### Db 门面的延迟查询来源 {#db-facade-query-callers}
+
+从 `9b5a43670` 接续。以 `fa485da85` 的隔离源码叠加连接别名、MySQL BLOB 与本批生产变更。`Db` 在轮询时通过当前作用域解析默认连接。SQLite 基线复现驱动错误的查询位置指向 `database/facade.rs`。先前门面将应用位置放在外层，连接转发把框架内部位置放在最近一层。门面现在除去紧随该入口的连接转发位置，让实际诊断读取应用来源。监听器启动的新查询、事务回调及游标继续使用自己的位置。
+
+Rust 1.99.0 在 Docker Desktop Linux x86_64 使用 `cargo test --locked --release --config profile.release.package.openrust-framework.opt-level=1 -p openrust-framework -p openrust-telescope --features openrust-framework/redis,openrust-framework/s3 --test database_typed_cursor_observation --test watchers` 对应目标。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的框架套件各报告 12 项通过。新增消费者在命名连接作用域外创建 Future，再在作用域内逆序执行，核对同步监听和 `QueryExecuted` 的应用文件及行号、驱动错误和成功通知数量。MySQL 另通过真实预备语句的多结果集入口。Telescope 的实际 HTTP 与仓储在三库各复验查询别名、事务回退和最近应用来源三项。Windows x64 严格 Clippy、格式与三语文档构建通过，更新章节的 12 项浏览器检查通过。日志位于 `target/tmp/artisan-db-sqlsrv/facade-callers/`。
+
 7837d40d8 db.rs:1065：补 db::using_connection，复用管理器作用域并透传 F::Output，保留 Db 门面的 DatabaseResult 接口。待验证嵌套切换、取消恢复、普通返回值和模型查询。
 
 对照 7837d40d8 的 foundation/console.rs 中 close_database、finish：Application::start 在普通或预渲染 HTTP 与伴随 runner 全部返回后、run_terminal 在 terminate 后进入 finish_runtime。按首次关闭时间计算剩余预算，仅取根容器 Ready 管理器并同步停止借出，再限时等待。嵌套命令和单独 finish_background 不关池。待实测正常、错误退出、未使用数据库、关闭 tick 写库、持有事务超时与伴随服务延迟释放；尚未编译。

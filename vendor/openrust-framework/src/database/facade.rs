@@ -60,7 +60,7 @@ macro_rules! statements {
     ($($method:ident -> $result:ty;)+) => {
         $(#[track_caller]
         pub fn $method<'a>(sql: &str, bindings: impl Into<Bindings<'a>>) -> impl Future<Output = DatabaseResult<$result>> {
-            super::events::with_query_caller(std::panic::Location::caller(), async move {
+            super::events::with_forwarded_query_caller(std::panic::Location::caller(), async move {
                 Self::connection(None)?.$method(sql, bindings).await
             })
         })+
@@ -237,7 +237,7 @@ impl Db {
         sql: &str,
         bindings: impl Into<Bindings<'a>>,
     ) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+        super::events::with_forwarded_query_caller(std::panic::Location::caller(), async move {
             Self::connection(None)?
                 .select_from_write_connection(sql, bindings)
                 .await
@@ -250,7 +250,7 @@ impl Db {
         bindings: impl Into<Bindings<'a>>,
         use_read: bool,
     ) -> impl Future<Output = DatabaseResult<Vec<Vec<Row>>>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+        super::events::with_forwarded_query_caller(std::panic::Location::caller(), async move {
             Self::connection(None)?
                 .select_result_sets(sql, bindings, use_read)
                 .await
@@ -383,7 +383,7 @@ impl Db {
 
     #[track_caller]
     pub fn unprepared(sql: &str) -> impl Future<Output = DatabaseResult<bool>> {
-        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+        super::events::with_forwarded_query_caller(std::panic::Location::caller(), async move {
             Self::connection(None)?.unprepared(sql).await
         })
     }

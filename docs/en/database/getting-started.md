@@ -425,7 +425,7 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 The synchronous listeners also receive successful transaction control statements, including savepoint creation, release, and rollback. These notifications have no bindings. Subscribe to the transaction lifecycle events for the current transaction depth.
 
-A connection or transaction call to `scalar`, `insert`, `update`, or `delete` reports its application call site in `QueryInfo` and in the query details of a driver error.
+Calling `scalar`, `insert`, `update`, or `delete` through `Db`, a connection, or a transaction reports the application call site in `QueryInfo` and in the query details of a driver error. `Db` resolves its connection when the operation runs, so the scoped default also applies to a Future created before entering that scope.
 
 A cursor that fails before its first response sends no success notification. If a later fetch fails, the listener has already run once. Inspect `error.query_error()` for the original query and its call site, including when PostgreSQL fetches rows in batches.
 

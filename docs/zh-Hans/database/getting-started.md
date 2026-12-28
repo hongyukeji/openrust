@@ -425,7 +425,7 @@ async fn subscribe() -> Result<(), Box<dyn Error + Send + Sync>> {
 
 同步监听器也接收执行成功的事务控制语句，包括创建、释放和回滚保存点。这些通知没有绑定参数。需要当前事务层级时，请订阅事务生命周期事件。
 
-通过连接或事务调用 `scalar`、`insert`、`update` 或 `delete` 时，`QueryInfo` 和驱动执行错误的查询详情都会记录应用调用位置。
+通过 `Db`、连接或事务调用 `scalar`、`insert`、`update` 或 `delete` 时，`QueryInfo` 和驱动执行错误的查询详情都会记录应用调用位置。`Db` 在执行操作时解析连接，在进入作用域前创建的 Future 也会使用该作用域的默认连接。
 
 游标在首次响应前失败时，不会发送成功通知。后续取行失败时，监听器已经执行过一次，不会重复通知。即使 PostgreSQL 分批取行，也可通过 `error.query_error()` 查看原始查询和调用位置。
 
