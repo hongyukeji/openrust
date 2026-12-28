@@ -56,6 +56,8 @@ The dashboard uses native HTML, JavaScript and JSON. Publish its template with `
 
 Slow activity cards default to the slowest operation and can sort by count. Exceptions default to count and can sort by latest occurrence. Application usage shows the top ten users for requests, slow requests or jobs. Dashboard selections are kept in the page URL. The metrics endpoint accepts `slow-requests=count`, `slow-queries=count`, `slow-jobs=count`, `slow-outgoing-requests=count`, `exceptions=latest` and `usage=requests|slow_requests|jobs`.
 
+The slow activity, exception and cache tables display up to 100 rows. The dashboard adds a notice when the metrics contain more rows.
+
 Slow activity, exception, usage, cache and queue cards cache query results for five seconds in `pulse.cache`. Each period and applicable sort or usage type selects a separate result. Cache totals and per-key rows use separate entries. Server heartbeats and graphs share a cache entry for each period and server configuration. Hover over a card heading to see its query duration and execution time. The cache card shows separate timings for totals and key details.
 
 The Queues card shows the peak count for each queue in the selected period. At sample rates between zero and one, it marks the estimated peak with `~` and shows the raw count in a tooltip. Queue names include their connection when the card shows more than one connection. A zero sample rate displays existing raw counts. Hover over a time bucket, tap it, or focus the chart and use the arrow keys to read its counts. Automatic refresh retains the selected time while it remains visible.

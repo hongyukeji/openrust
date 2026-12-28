@@ -301,6 +301,7 @@ function renderUser(td, user) {
     td.replaceChildren(profile);
 }
 function renderRows(card, values, headings = {}, countRate) {
+    const rowLimit = 100;
     const box = document.createElement('div');
     box.className = 'rows';
     const table = document.createElement('table');
@@ -308,7 +309,7 @@ function renderRows(card, values, headings = {}, countRate) {
     const columns = Object.keys(values[0]);
     for (const column of columns) head.append(cell('th', headings[column] ?? column));
     table.append(head);
-    for (const row of values) {
+    for (const row of values.slice(0, rowLimit)) {
         const tr = document.createElement('tr');
         for (const column of columns) {
             const value = row[column];
@@ -327,6 +328,7 @@ function renderRows(card, values, headings = {}, countRate) {
     }
     box.append(table);
     card.append(box);
+    if (values.length > rowLimit) card.append(cell('small', `Limited to ${rowLimit} entries`));
 }
 function cacheHitRate(hits, misses) {
     const total = hits + misses;
@@ -353,14 +355,13 @@ function renderCache(card, rows, {hits, misses, sample_rate: rate}) {
     }
     card.append(summary);
     if (rows.length) {
-        renderRows(card, rows.slice(0, 100).map(row => {
+        renderRows(card, rows.map(row => {
             const rowHits = Number(row.cache_hit ?? 0);
             const rowMisses = Number(row.cache_miss ?? 0);
             return {key: row.key, hits: countCell(rowHits), misses: countCell(rowMisses),
                     hit_rate: cacheHitRate(rowHits, rowMisses)};
         }), {key: 'Key', hits: 'Hits', misses: 'Misses', hit_rate: 'Hit rate'});
     }
-    if (rows.length > 100) card.append(cell('small', 'Limited to 100 entries'));
 }
 function queryTimingTitle(timing, label = '') {
     if (!Number.isFinite(timing?.time) || typeof timing.run_at !== 'string') return '';

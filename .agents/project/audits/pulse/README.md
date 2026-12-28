@@ -280,6 +280,12 @@ macOS 的 SQLite HTTP Facade、三库严格性矩阵、Redis 8.10.3 到 SQLite �
 
 固定 PHP 8.5.12 与 SQLite 执行五张卡片及 Usage 的实际 `render` 方法和数据库查询，验证排序与三种用量的前十名。夹具提供 Livewire 基类、即时查询和视图数据捕获，完整 Livewire 请求生命周期继续验收。macOS 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均经真实授权端点通过相同排序及人数断言，非法用量参数返回 400。Pulse Provider 默认 18 项通过。生产 Gate 的真实桌面与移动浏览器验证排序、用量选项及重新加载，保留授权、图表和转义检查。隔离快照格式、相关严格 Clippy、三语构建与六组正文检查通过。其他平台 Release 继续验收。证据为 `target/tmp/observability-parity/pulse-dashboard-order-{upstream-final,macos-final,docs}.log`。
 
+### 明细卡片的展示上限 {#dashboard-table-row-limit}
+
+从 `1200b42e4` 接续。固定 Pulse 的四类慢操作、异常及缓存 Blade 卡片查询至多 101 项，展示前 100 项，并在存在第 101 项时提示截断。OpenRust 的指标端点已有这一查询边界，旧版实际应用中的异常卡片却显示了第 101 行。表格渲染现共用 100 行上限和截断提示，六类卡片采用同一规则。 [固定卡片模板](https://github.com/laravel/pulse/tree/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/resources/views/livewire)
+
+以隔离源码在 Docker Desktop Linux x86_64、Rust 1.99.0 构建 `openrust-pulse` 的 `pulse-acceptance` 示例，使用 SQLite 启动真实应用，经任务专用的回环中继让 Windows Chrome 运行 `vendor/openrust-pulse/tests/browser.mjs`。基线通过原有授权、实际指标、趋势、刷新及触控检查，随后在 101 行边界失败。修复制品重跑整组通过，六张卡分别核对 100／101 项和 1440／375 像素视口。表格边界使用受控指标响应，原有浏览器流程实际读取 SQLite。首次增量输出仍是旧资产，刷新隔离资产时间并重编 Pulse 后核对制品摘要变化。两个 JavaScript 文件语法、三语构建和 12 项文档浏览器检查通过。日志位于 `target/tmp/artisan-db-sqlsrv/pulse-card-limit/`。
+
 ### 卡片筛选恢复默认后的链接
 
 PHP 8.5.12 与固定 Pulse 在实际 Livewire 3.8.12、4.4.10 页面更新慢查询排序、异常排序和用量类型。两版均用当前历史项替换 URL，保留无关参数。首次进入时缺少的筛选参数在恢复默认后被移除，初始显式参数仍保留。两版各通过 12 次真实 Livewire 更新。证据为 `target/tmp/observability-parity/pulse-livewire-filter-history-{3.8.12-final,4.4.10-ready}.log`。 [Livewire 3.8.12 URL 历史](https://github.com/livewire/livewire/blob/v3.8.12/js/plugins/history/index.js) [Livewire 4.4.10 URL 历史](https://github.com/livewire/livewire/blob/v4.4.10/js/plugins/history/index.js)

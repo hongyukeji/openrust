@@ -288,4 +288,36 @@ try{
  assert.match(await queueReading.textContent(),/Queued: ~7\.5/);
  console.log('native Pulse dashboard: taps read individual samples PASS');
  await touch.close();
+
+ const limitedCards = ['exceptions', 'slow_requests', 'slow_queries', 'slow_jobs', 'slow_outgoing_requests', 'cache'];
+ const limitContext = await browser.newContext({extraHTTPHeaders: {'x-test-operator': 'operator'}});
+ for (const width of [1440, 375]) {
+  for (const count of [100, 101]) {
+   const page = await limitContext.newPage();
+   await page.setViewportSize({width, height: 812});
+   await page.route('**/operations/pulse/api/metrics?**', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    for (const name of limitedCards) {
+     if (!Object.hasOwn(data, name)) continue;
+     data[name] = Array.from({length: count}, (_, index) => {
+      const key = `${name}-${index + 1}`;
+      return name === 'cache' ? {key, cache_hit: 1, cache_miss: 0} : {key, count: 1};
+     });
+    }
+    await route.fulfill({response, json: data});
+   });
+   assert.equal((await page.goto(base + '/operations/pulse')).status(), 200);
+   for (const name of limitedCards) {
+    const card = page.locator(`[data-card="${name}"]`);
+    await card.scrollIntoViewIfNeeded();
+    await card.getByText(`${name}-100`, {exact: true}).waitFor({state: 'attached'});
+    assert.equal(await card.locator('tr:has(td)').count(), 100, `${name}, ${count} metrics, ${width}px`);
+    assert.equal(await card.getByText('Limited to 100 entries', {exact: true}).count(), count > 100 ? 1 : 0);
+   }
+   await page.close();
+  }
+ }
+ await limitContext.close();
+ console.log('native Pulse dashboard: six tables, 100/101 entries, desktop and mobile PASS');
 }finally{await browser.close()}
