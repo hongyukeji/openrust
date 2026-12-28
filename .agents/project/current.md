@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-28 集中验收冻结 `968058847`，包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、测试目标发现、品牌和命名。Windows x64、Rust 1.99.0 通过工作区与独立清单的格式和全目标严格 Clippy。三语普通站点通过双前缀桌面与移动端检查。继续按此快照执行运行制品与 Rustdoc 集成。E07 沿用现有分工。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
+2026-12-28 完成 `968058847` 的 REL-V01 本机集中验收。候选包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、测试目标发现、品牌和命名。Windows x64、Rust 1.99.0 通过工作区与独立清单的格式和全目标严格 Clippy。E07 沿用现有分工。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-968058847-workspace) · [实机及发布条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 
 `968058847` 的 Linux x86_64 两套 Release 镜像已通过本机验收。轻量通过 SQLite、PostgreSQL 与 MySQL，完整通过 94 条迁移、Redis Worker、Reverb、真实 HTTP、Artisan、SIGTERM 和容器重建恢复。两个许可包、106 个 Debian 二进制包的版权及 241 个对应源码文件已复核。 [轻量制品](audits/08-04/docker.md#rel-v01-968058847-linux-default) · [完整制品](audits/08-04/docker.md#rel-v01-968058847-linux-full) · [Reverb 故障复验](audits/08-02/README.md#rel-v01-968058847-reverb)
 
@@ -18,7 +18,7 @@
 
 同候选的 39 库 Rustdoc 与三语站点通过双前缀浏览器检查，每个前缀核对 7,338 条章节锚点。两个归档与匹配许可已通过本机收件。 [文档与浏览器](audits/laravel-rust-navigation.md#rel-v01-968058847-docs) · [文档取件](audits/rel-v01-distribution.md#rel-v01-968058847-doc-downloads)
 
-当前已就绪的五组制品与匹配许可通过回环下载演练，核对 12 项摘要、八份不同 MPL 源码和 241 个 Debian 对应源码文件，五组源码可用 `dpkg-source` 解包。Windows 完整 ZIP 接续同一流程。 [五组制品本机收件](audits/rel-v01-distribution.md#rel-v01-968058847-ready-downloads)
+同候选六组制品及匹配许可通过回环下载，核对 14 项摘要、八份不同 MPL 源码和 241 个 Debian 对应源码文件，并以 `dpkg-source` 解包五个软件包复核版本。错配许可拒绝和缺失地址 404 通过。 [六组制品本机收件](audits/rel-v01-distribution.md#rel-v01-968058847-all-downloads)
 
 同候选的 Linux 制品使用两个独立容器复验 SQLite、MySQL、PostgreSQL 和 Redis Worker 的作业领取竞争，四种后端各只执行一次，队列均正常清空。 [四后端 Worker 竞争](audits/08-04/docker.md#rel-v01-968058847-worker-contention)
 

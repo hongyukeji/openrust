@@ -1,5 +1,13 @@
 # REL-V01 分发前核查
 
+## 968058847 六组制品的收件验收 {#rel-v01-968058847-all-downloads}
+
+两套 Windows x64 ZIP、两套 Linux x86_64 OCI、独立 Rustdoc 和三语站点都绑定候选 `968058847b995da88062e842cf2fd66313906ec8`。收件人通过本机回环 HTTP 入口逐一下载六组制品及匹配许可，重算 14 项摘要。OCI 镜像另核对索引、各层及镜像内许可，四套应用的 24 次 MPL 归档检查覆盖八份不同的对应源码。错配许可被拒绝，缺失地址返回 404。
+
+同一入口实际下载 75 个 Debian 对应源码版本的 241 个文件，逐份核对 SHA-256 及 `.dsc` 文件约束。对 `apt`、`coreutils`、`curl`、`libcap2`、`pcre2` 运行 `dpkg-source -x` 并确认版本。守卫 `rel-v01-windows-full-check` 用时 90.78 秒，退出 0。证据为 `target/tmp/artisan-db-sqlsrv/rc-968058847/recipient-all-platforms-current.log` 和 `recipient-all-platforms/download-rehearsal/receipt.json`。
+
+[Windows 轻量](extension-release-licenses.md#rel-v01-968058847-windows-default-zip) · [Windows 完整](extension-release-licenses.md#rel-v01-968058847-windows-full-zip) · [Linux 轻量](08-04/docker.md#rel-v01-968058847-linux-default) · [Linux 完整](08-04/docker.md#rel-v01-968058847-linux-full) · [文档制品](#rel-v01-968058847-doc-downloads) · [发布责任人与目标环境](#rel-v01-p0-12-approval)
+
 ## 968058847 已就绪的五组制品收件 {#rel-v01-968058847-ready-downloads}
 
 Windows x64 轻量 ZIP、Linux x86_64 两套 OCI、独立 Rustdoc 和三语站点均从回环 HTTP 入口实际取回，并核对各自匹配的许可。12 项摘要相符，16 次 MPL 归档校验覆盖八份不同源码。收件端确认错配许可被拒绝、缺失文件返回 404。
