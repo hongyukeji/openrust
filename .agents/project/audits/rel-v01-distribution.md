@@ -1,5 +1,18 @@
 # REL-V01 分发前核查
 
+## 968058847 文档制品与本机收件 {#rel-v01-968058847-doc-downloads}
+
+独立 Rustdoc 与三语站点绑定冻结候选 `968058847b995da88062e842cf2fd66313906ec8`。两份制品及匹配许可从回环下载页实际取回，四个摘要全数相符。错配许可被拒绝，缺失资源返回 404。Rustdoc 与站点许可证归档分别逐条核对 86 项及 201 项。 [构建与浏览器验收](laravel-rust-navigation.md#rel-v01-968058847-docs)
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `openrust-rustdoc-968058847.zip` | `2072359ed58629ccec591d81a3e6f8c4841e9685b976bcfd5deac11724131992` |
+| `rustdoc-licenses.zip` | `aec6826b792fe1fea0dfea5401b2e1fd83e68f20d5481d77d887448296228dd0` |
+| `openrust-site-968058847.zip` | `8d9bbb91f425b591e34186cd602bd00b08f1a23ca4b9e814a8bd92f8e1bc2e6e` |
+| `site-licenses.zip` | `2dd878e57ddf274859ab6e82f0a9c0aa9e3b31535bf24376456e37c4f7a2c9ba` |
+
+证据位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `doc-packages.log`、`SHA256SUMS.docs-with-licenses` 和 `doc-download-receipt.json`。正式站点来源与托管按 [正式分发条件](#rel-v01-p0-12-approval) 验收。
+
 ## 968058847 完整镜像升级与回滚 {#rel-v01-968058847-rollback}
 
 在同一个隔离 MySQL 8.4.13 和 Redis 8.12.0 的 Compose 部署中，从完整镜像 `fa485da85` 升级到 `968058847`，再通过同一部署配置切回 `fa485da85`。实际镜像索引摘要依次为 `bae813b150343cdae06ccc99317332f7ad49598dc9f9bf2d97dcfe9333a427ed`、`534146df63da8fc29367ec390d4accb285d4cda2150a9f487412d664d40a0a32` 和 `bae813b150343cdae06ccc99317332f7ad49598dc9f9bf2d97dcfe9333a427ed`。

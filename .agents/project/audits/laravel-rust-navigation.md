@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-28 候选 968058847 的文档 {#rel-v01-968058847-docs}
+
+Windows x64 使用 Rust 1.99.0 从冻结候选 `968058847b995da88062e842cf2fd66313906ec8` 导出 39 个库并核对 4,378 个源码输入指纹。Rustdoc 私有链接和失效链接检查通过。站点接入接受同源导出，拒绝错误目标、过期锁文件和库、越界路径、缺失 crate、错误 feature、变更的 README、模板、配置与新源码。站点的 4 项入口和版本测试通过，每语检查 122 个导航章节和 124 份 Markdown。
+
+Chrome 在 `/` 和 `/docs/` 下分别实测三语桌面、移动端的站点与 API 导航、源码链接和搜索。每个前缀检查 7,338 条章节锚点链接，并在每语核对 21 个支持说明页。根版和本地 `0.x` API 与独立 Rustdoc 逐文件一致。独立 Rustdoc 与站点 ZIP 分别包含 14,561 和 31,396 个文件，两组许可随附与本机收件通过。记录位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `rustdoc.log`、`rustdoc-site.log`、`doc-packages.log` 和 `doc-download-receipt.json`。 [分发与摘要](rel-v01-distribution.md#rel-v01-968058847-doc-downloads)
+
 ## 2026-12-28 候选 fa485da85 的文档 {#rel-v01-fa485da85-docs}
 
 Windows x64 使用 Rust 1.99.0 从冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 导出 39 个库并核对 4,378 个源码输入指纹。Rustdoc 的私有链接和失效链接检查通过。站点入口与版本的 4 项测试通过，每语核对 122 个导航章节和 124 份 Markdown。 [冻结源码](rel-v01-msrv.md#rel-v01-fa485da85-workspace)
