@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | P0-00 | 确认 REL-V01 范围 | 目标业务与部署要求 | 列明平台、默认与完整预设、实际 feature、驱动、外部服务和制品形态，标明排除项 | 默认及完整预设可执行，正式外部组合待确认 | [候选验收矩阵](#rel-v01-candidate-matrix) · [路线图](roadmap.md) |
 | P0-01 | 最低工具链预检 | P0-00 的候选组合 | Rust 1.99.0 用锁定依赖编译并运行对应测试，记录工具链与锁文件摘要 | 候选 `5af36abe7` 的 Windows x64 与 WSL2 Linux x86_64 两套预设编译和实际运行通过。macOS 保留既有证据，其余目标平台继续复验 | [候选最低工具链](audits/rel-v01-msrv.md#rel-v01-5af36abe7-windows) · [Windows 完整制品](audits/extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
-| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `5af36abe7` 的 Windows x64 默认启动通过同步 `Rc` 回调、跨线程启动、配置缓存、服务替换及错误传播。WSL2 默认组合复验 26 项通过，完整预设按制品组合继续验收 | [同步回调](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [当前启动回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
+| P0-02 | LR-01 启动与装配 | LR-01-E | 以捕获 Rc 的消费者验证回调，覆盖 Provider 最终配置、环境选择、失败传播及退出码 | `968058847` 的 Windows 与 Linux 轻量制品通过 36 条启动错误路径和修正后的配置缓存。`5af36abe7` 保留同步 `Rc` 回调、跨线程启动、配置缓存和服务替换证据，完整预设按制品组合继续验收 | [当前制品启动回归](audits/00-02/lr-01-macos-skeleton.md#rel-v01-968058847-startup-classification) · [同步回调](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [骨架账本](audits/00-02/lr-01-macos-skeleton.md) |
 | P0-03 | LR-03 数据库可靠性 | 隔离三库和 Unix 环境 | 验原生套接字、TLS 成功与拒绝、建库迁移及断连恢复。交付读写分离时实测主从切换 | `5af36abe7` 已通过 Windows x64 的两库 TLS、建库及快照五项用例。SQL Server IPv6 登录、拒绝和迁移也已验，WSL2 保留两库主从提升及常驻 HTTP 会话的实测，目标拓扑继续验收 | [数据库接续](#数据库与运行环境) · [候选 TLS 与快照](audits/rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server 实测](audits/rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
 | P0-04 | LR-04 Worker 关停与恢复 | P0-03 对应后端、隔离队列 | 在领取期间发关停信号，核对任务归属、释放、重试、退出及重启恢复，多节点组合验竞争 | Windows x64 与 WSL2 四后端已定向通过，跨主机与最终制品待验 | [领取记录](audits/laravel-rust-v030-delta.md#worker-关停时的数据库领取) |
 | P0-05 | LR-02 认证和会话 | P0-02、P0-03 | 真实请求验证改密和用户失效、越权拒绝、取消后会话归还、跨请求及跨用户隔离 | `5af36abe7` 的 Windows x64 默认应用复验类型化认证、账户隔离及真实 SMTP 回访。完整制品保留双账号、跨副本注销和改密失效证据，WSL2 保留会话断连恢复和三库授权证据，最终组合继续验收 | [当前认证邮件](audits/rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) · [认证任务](#2-lr-02-http认证验证与测试) |
@@ -1133,7 +1133,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 Artisan 报告启动回调的原始原因和源码位置，实测退出 1，TCP 的探活和普通响应均隐藏诊断。[控制台启动诊断](audits/00-02/lr-01-macos-skeleton.md#artisan-startup-diagnostics)
 - [x] LR-01 启动校验最终密码哈希驱动配置。实际 HTTP 和 Artisan 拒绝无效类型与未知默认名称，并核对自定义驱动惰性解析及配置缓存状态。 [开发记录](audits/00-02/lr-01-macos-skeleton.md#hashing-default-driver-startup)
 - [x] LR-01 会话管理器拒绝数组形式的配置段。实际 HTTP 内核和 Artisan 核对会话启动错误，三库复验正常存储。 [开发记录](audits/00-02/lr-01-macos-skeleton.md#session-config-object)
-- [ ] LR-01 继续核对其他启动错误的分类和传播。默认独立归档已在 Windows x64 和 WSL2 验证无效语言标签及未定义队列连接的两类错误、退出码与配置恢复。 [开发记录](audits/00-02/lr-01-macos-skeleton.md) · [最低工具链账本](audits/rel-v01-msrv.md)
+- [x] LR-01 默认独立制品的启动错误分类和传播。已有无效语言标签与未定义队列连接的实测；`968058847` 的 Windows x64 和 Linux x86_64 轻量制品另通过会话、广播、邮件和哈希的 36 条失败路径，以及修正配置后的缓存与路由恢复。 [当前制品启动回归](audits/00-02/lr-01-macos-skeleton.md#rel-v01-968058847-startup-classification) · [最低工具链账本](audits/rel-v01-msrv.md)
 - [x] LR-01 邮件校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测启动回调注册的传输。 [邮件启动校验](audits/00-02/lr-01-macos-skeleton.md#mail-final-startup-configuration)
 - [x] LR-01 广播校验读取最终启动配置。Artisan Worker 实测拒绝无效值，HTTP 实测同名连接改用回调注册的驱动。 [广播启动校验](audits/00-02/lr-01-macos-skeleton.md#broadcast-final-startup-configuration)
 - [x] LR-01 内置数据库会话在启动时校验配置表名。Artisan 实测拒绝无效值，三库复验会话存储与清理。 [会话表名](audits/00-02/lr-01-macos-skeleton.md#database-session-table-startup)

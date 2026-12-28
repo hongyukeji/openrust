@@ -10,6 +10,8 @@
 
 同候选的两个完整构建与 Rustdoc 导出触及 32 GB 停线。守卫持锁回收约 36.18 GB，可用空间恢复至约 81.12 GB。已复核冻结归档和两个轻量制品的摘要，后续构建顺序恢复。 [停线与制品核对](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
 
+同候选的 Windows 和 Linux 轻量制品补验 36 条启动错误路径。实际服务、路由表与配置缓存拒绝六类无效配置，修正后同一安装恢复配置缓存与路由读取。 [启动错误传播](audits/00-02/lr-01-macos-skeleton.md#rel-v01-968058847-startup-classification)
+
 2026-12-28 已冻结包含 Reverb 修复的 `fa485da85`。核对 Git 归档的 8,129 个常规文件、根与验收锁文件，以及完整预设的 69 项安装投影。归档摘要为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。首轮并行构建触及 32 GB 停线，守卫持锁释放约 36.43 GB，保留候选和独立制品，恢复时顺序执行。原始目录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。
 
 同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)

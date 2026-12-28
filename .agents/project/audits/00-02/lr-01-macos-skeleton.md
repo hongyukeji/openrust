@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 968058847 轻量制品的启动错误传播 {#rel-v01-968058847-startup-classification}
+
+原生 Windows x64 轻量程序和 Docker Desktop 的 Linux x86_64 轻量 OCI 都使用 Rust 1.99.0 构建。实际服务入口、`artisan route:list --json` 和 `artisan config:cache` 分别拒绝无效会话驱动、会话表名、广播队列、默认邮件器、密码哈希驱动与 bcrypt 轮数。两个平台各执行 18 条失败路径，均退出 1，标准错误保留相应配置段，未发布配置缓存。
+
+在同一带空格的 Windows 安装目录和同一 Linux 容器内修正配置，两边都成功生成配置缓存。混合大小写的 `DaTaBaSe` 落为 `database`，保留有效的限定表名 `main.test_sessions`。随后用 `route:list --json` 从该缓存读到命名首页路由。Windows 测试以 System32 为应用 PATH，Linux 夹具禁用网络并使用临时挂载。日志在 `target/tmp/artisan-db-sqlsrv/rc-968058847/{windows,linux}-startup-classification.log`。 [Windows 制品](../extension-release-licenses.md#rel-v01-968058847-windows-default-zip) · [Linux 制品](../08-04/docker.md#rel-v01-968058847-linux-default)
+
 ## 默认密码哈希驱动的启动校验 {#hashing-default-driver-startup}
 
 2026-12-27 从 `d3e03997c` 接续。固定 Laravel Rust 的密码哈希配置使用 bcrypt。OpenRust 同时公开具名内置与自定义驱动，旧版应用以未注册的默认名称仍能通过 HTTP 启动。现在应用在 `booted` 后确认 `hashing.driver` 是内置或已登记的名称，并沿用 bcrypt 轮数校验。自定义工厂在驱动首次使用时执行。旧版复现日志为 `target/tmp/artisan-db-sqlsrv/hashing-startup-driver-baseline.log`。 [固定哈希配置文档](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/hashing.md#configuration)
