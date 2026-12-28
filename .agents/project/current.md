@@ -8,7 +8,7 @@
 
 同候选在 Windows Docker Desktop WSL2 后端复验同一容器异常退出与自动拉起、PostgreSQL 待处理作业恢复、SIGTERM 排空及显式关停恢复。AMD64 和 ARM64 的 Buildx 静态构建检查无警告。 [WSL2 托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-wsl2-hosting)
 
-`968058847` 的原生 Windows x64 轻量 ZIP 通过三库、ConPTY、计划任务定时启动、自动拉起、实际 Worker 恢复和退出。制品、PE 和匹配许可均已核对，完整 ZIP 继续验收。 [轻量制品](audits/extension-release-licenses.md#rel-v01-968058847-windows-default-zip) · [原生托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-default-hosting)
+`968058847` 的原生 Windows x64 两套 ZIP 通过登录会话任务定时启动、自动拉起、实际 Worker 恢复和退出。轻量通过三库和 ConPTY，完整通过 MySQL 94 条迁移与 Redis 作业。两套制品的 PE、摘要和随附许可均已核对。 [轻量制品](audits/extension-release-licenses.md#rel-v01-968058847-windows-default-zip) · [完整制品](audits/extension-release-licenses.md#rel-v01-968058847-windows-full-zip) · [原生托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-full-hosting)
 
 同候选的两个完整构建与 Rustdoc 导出触及 32 GB 停线。守卫持锁回收约 36.18 GB，可用空间恢复至约 81.12 GB。已复核冻结归档和两个轻量制品的摘要，后续构建顺序恢复。 [停线与制品核对](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
 

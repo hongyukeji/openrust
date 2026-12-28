@@ -1,5 +1,17 @@
 # 扩展组合依赖与 SQLite 发行声明
 
+## 968058847 Windows x64 完整预设 ZIP {#rel-v01-968058847-windows-full-zip}
+
+原生 Windows x64 MSVC 与 Rust 1.99.0 按相同冻结源码及 69 项安装投影，在 32 GB 停线清理后顺序重建。守卫 `rel-v01-8e97c` 运行锁定的 `standalone` Release，2,198.33 秒退出 0。制品核对 44 项显式默认 feature、含 `standalone` 的 47 项实际 feature、46 个归档条目及 20 份应用迁移源码摘要。
+
+| 制品 | SHA-256 |
+| --- | --- |
+| `main.exe` | `1f80b2576ccb33d57388212818650b7eeb72a56db3f26ea3d805ca4af611b69a` |
+| `openrust-windows-x64-full-968058847.zip` | `47215561eb54143bfbe47c99303e224f3bc73e6e489b00053e20c2432773d6cd` |
+| `windows-full-licenses.zip` | `a5b87912403cc0be12a0bcf712cf5e23db8e9cde8bebc19974e6c537a6dc540c` |
+
+随附许可包核对 1,593 个归档条目、850 项锁定普通依赖和八份 MPL 对应源码。两套 PE 均为 AMD64 控制台程序，直接导入 VCRUNTIME140 和 UCRT。完整制品嵌入的 Pulse 看板脚本与候选源码一致。原始记录在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `windows-full-delivery-current.log`、`windows-full-artifact-contract.log` 和 `SHA256SUMS.windows-full`。 [完整 ZIP 托管](rel-v01-windows-hosting.md#rel-v01-968058847-windows-full-hosting)
+
 ## 968058847 Windows x64 轻量预设 ZIP {#rel-v01-968058847-windows-default-zip}
 
 原生 Windows x64 MSVC、Rust 1.99.0 使用冻结源码 `968058847b995da88062e842cf2fd66313906ec8`，经守卫执行 `cargo build --locked --offline --release --jobs 6 --features standalone --bin main`，877.95 秒退出 0。制品归档检查 16 项 CRC、实际内容、锁文件和应用迁移。PE 头为 AMD64 控制台程序，直接导入 VCRUNTIME140 和 UCRT。程序验证轻量预设未嵌入 Pulse 看板脚本。

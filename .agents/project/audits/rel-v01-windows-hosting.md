@@ -1,5 +1,11 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## 968058847 Windows x64 完整 ZIP 的登录会话托管 {#rel-v01-968058847-windows-full-hosting}
+
+从含空格目录解包并运行原生完整 ZIP，连接隔离 MySQL 8.4.13 和 Redis 8.12.0。包发现、Passport 密钥、安装配置验证、两次迁移、配置及路由缓存、实际 HTTP 和 Artisan 均通过。迁移账本保留 94 条记录及原批次。 [制品与随附许可](extension-release-licenses.md#rel-v01-968058847-windows-full-zip)
+
+计划任务以当前会话的受限交互令牌定时启动，应用故障后自动更换 PID 并接续 Redis 作业。两次 `CTRL_C_EVENT` 均使应用与任务退出 0，显式关停保持停止，手动恢复后处理了停机期间保留的作业。托管阶段用时 75.05 秒，退出 0，计划任务与隔离服务均已回收。原始记录在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `windows-full-delivery-current.log` 和 `windows-full-hosting/`。 [目标环境与权限](#rel-v01-p0-10-windows-external)
+
 ## 968058847 Windows x64 轻量 ZIP 的登录会话托管 {#rel-v01-968058847-windows-default-hosting}
 
 原生轻量 ZIP 从含空格目录解包。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 均通过三条迁移及空重跑、实际 HTTP、Artisan、独立 Worker 和正常关停。Windows ConPTY 实测安装向导密码隐藏、连接失败取消及已存在配置保留。 [制品与随附许可](extension-release-licenses.md#rel-v01-968058847-windows-default-zip)
