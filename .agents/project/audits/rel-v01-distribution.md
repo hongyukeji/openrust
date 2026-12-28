@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 968058847 已就绪的五组制品收件 {#rel-v01-968058847-ready-downloads}
+
+Windows x64 轻量 ZIP、Linux x86_64 两套 OCI、独立 Rustdoc 和三语站点均从回环 HTTP 入口实际取回，并核对各自匹配的许可。12 项摘要相符，16 次 MPL 归档校验覆盖八份不同源码。收件端确认错配许可被拒绝、缺失文件返回 404。
+
+在同一入口取回 75 个 Debian 版本的 241 个对应源码文件，核对大小、SHA-256 和 `.dsc` 约束，并用 `dpkg-source` 解开 `apt`、`coreutils`、`curl`、`libcap2` 和 `pcre2` 核对版本。守卫用时 117.47 秒，退出 0。证据在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `recipient-ready-platforms.log` 和 `recipient-ready-platforms/download-rehearsal/receipt.json`。当前 Windows 完整 ZIP 按同一收件流程补验。
+
 ## 968058847 文档制品与本机收件 {#rel-v01-968058847-doc-downloads}
 
 独立 Rustdoc 与三语站点绑定冻结候选 `968058847b995da88062e842cf2fd66313906ec8`。两份制品及匹配许可从回环下载页实际取回，四个摘要全数相符。错配许可被拒绝，缺失资源返回 404。Rustdoc 与站点许可证归档分别逐条核对 86 项及 201 项。 [构建与浏览器验收](laravel-rust-navigation.md#rel-v01-968058847-docs)
