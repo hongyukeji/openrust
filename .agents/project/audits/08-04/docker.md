@@ -1,5 +1,13 @@
 # Docker 开发与部署
 
+## 968058847 Linux x86_64 轻量候选 {#rel-v01-968058847-linux-default}
+
+冻结源码 `968058847b995da88062e842cf2fd66313906ec8` 经守卫 `rel-v01-linux` 使用仓内 Dockerfile、Rust 1.99.0、`--locked` 和 `standalone` 构建，790.94 秒退出 0。镜像标签和 Buildx 证明中的版本与源码一致。OCI 索引 SHA-256 为 `8bf8a28d19025e6656d224c17a2afce83190bfa58ff6b9c30d347592374c4d54`，`/app/main` SHA-256 为 `980fbf78d8bd4956668d5a4a59e601e9763cf939a543e51f457ae28a6b84cb0e`。运行层实测 `linux/amd64`、UID 10001、SIGTERM、无 Rust 工具链，随附三份许可与声明逐字节相符。
+
+SQLite 独立容器及 PostgreSQL 18.7、MySQL 8.4.13 的 Compose 均通过三条迁移及幂等重跑、实际 HTTP、Artisan、缓存、独立与常驻 Worker、SIGTERM 和恢复。SQLite 通过两次正常关停，PostgreSQL 在有数据库锁的运行作业中收到 SIGTERM，释放锁后由原 Worker 完成作业。两个 Compose 后端均通过代理 502 恢复至 200，未知 API 的 GET 与 POST 返回 404。
+
+Debian 运行层的 106 个二进制包和版权逐项与随附材料相符，匹配 75 个源码版本。已缓存的 241 个对应源码文件逐份通过大小和 SHA-256 校验。轻量许可包包含 987 项归档内容、440 个普通依赖和 4 份 MPL 对应源码，SHA-256 为 `4caf80ba93219081ca9e752d0d45e72323f962c98852bfe1effb1c92125e9d6a`。原始记录在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `linux-default-release.log`、`linux-default-runtime.log`、`linux-default.metadata.json`、`debian-input-preflight.log` 和 `SHA256SUMS.linux-licenses`。
+
 ## fa485da85 Linux x86_64 轻量与完整候选 {#rel-v01-fa485da85-linux}
 
 冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 的 8,129 个源码文件与归档逐项核对。完整构建另复用 69 个已验安装结果与 44 项显式默认 feature。Docker Desktop 的 Linux x86_64 构建使用 Rust 1.99.0、锁定依赖和 `standalone`。显式设置候选版本并用 `BUILDX_GIT_INFO=0` 禁止采集上层工作树的 Git 信息。32 GB 停线恢复后顺序执行，轻量 572.64 秒、完整 1,424.53 秒，均退出 0。
