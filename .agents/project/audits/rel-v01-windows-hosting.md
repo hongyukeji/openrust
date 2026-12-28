@@ -1,5 +1,13 @@
 # REL-V01 Windows x64 托管与 Docker 后端
 
+## 968058847 在 Docker Desktop WSL2 的自动恢复 {#rel-v01-968058847-wsl2-hosting}
+
+在 Windows x64 的 Docker Desktop WSL2 后端复用候选 `968058847` 的轻量 OCI 镜像，索引 SHA-256 为 `8bf8a28d19025e6656d224c17a2afce83190bfa58ff6b9c30d347592374c4d54`。隔离 Compose 使用 PostgreSQL 18.7 和 Redis 8.12.0。实际 HTTP、三条迁移及空重跑、Artisan、独立与常驻 Worker 均通过。 [镜像与三库](08-04/docker.md#rel-v01-968058847-linux-default)
+
+首轮探针按宿主时钟取 Docker 事件，退出码检查失败。Docker 后续事件查询证实同一容器确实以 `137` 退出并自动启动。探针改用 Docker 为同一容器报告的两次启动时间查询事件，保留退出码、容器 ID、重启计数、健康状态与业务恢复检查。复验确认 `/app/main` 被强制结束后同一容器只重启一次，HTTP 恢复并消费一条待处理作业。SIGTERM 等待另一个在途 PostgreSQL 作业完成，Compose 显式停止后保持停止，人工启动后从 502 恢复到 200。守卫用时 111.77 秒，退出 0。
+
+同一源码的 `docker buildx build --check --platform linux/amd64,linux/arm64` 无警告。原始记录位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `docker-default-hosting.log`、`docker-default-hosting-retry.log` 和 `docker-buildx-check-current.log`。Windows 原生候选 ZIP 与 ARM64 实机按对应入口验收。
+
 ## fa485da85 Windows x64 完整 ZIP 的登录会话托管 {#rel-v01-fa485da85-windows-full-hosting}
 
 完整 ZIP 从含空格路径解包并启动。Windows 原生程序连接隔离 MySQL 8.4.13 与 Redis 8.12.0，包发现、Passport 密钥、配置及路由缓存、真实 HTTP 与 Artisan 均通过。两次迁移检查确认 94 条记录与原批次一致。 [程序、归档与许可](extension-release-licenses.md#rel-v01-fa485da85-windows-full-zip) · [同候选轻量托管](#rel-v01-fa485da85-windows-default-hosting)
