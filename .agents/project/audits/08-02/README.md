@@ -1,5 +1,13 @@
 # 08-02 Reverb 与客户端协议
 
+## 968058847 的 Redis 集群和故障阶段 {#rel-v01-968058847-reverb}
+
+用候选 `968058847` 完整 Release 镜像和隔离 Redis 8.12.0 启动三个 `artisan reverb:start` 监听器。实际消费者通过订阅、成员总数、客户端事件、签名 REST 的时间边界与错误响应、节点本地缓存重放、指标临时缺失及恢复、用户终止与应用隔离。
+
+初次复验在 Redis 全局暂停后重用了普通业务阶段的在线会话，探针两次观察到该 WebSocket 被服务端关闭。源码在 Redis 续租失败时关闭对应在线连接。复验将节点缓存、指标和用户终止完整跑完，先关闭普通阶段的 WebSocket 并确认成员查询返回 404，再以独立连接执行 Redis 暂停场景。原有检查全部通过，覆盖延迟确认、`4200`、成员清理和同连接重试。另用实际 Redis 故障代理验证旧确认、旧退订和旧续租晚到，以及当前租约到期只关闭对应连接。
+
+集群探针和三项竞争复验分别用时 18.98 秒和 15.30 秒，均退出 0。证据在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `linux-full-runtime.log`、`linux-reverb-retry.log` 和 `linux-reverb-recovery.log`。 [完整制品及 Compose](../08-04/docker.md#rel-v01-968058847-linux-full)
+
 ## REL-V01 Redis 订阅与续租竞争 {#rel-v01-fa485da85-presence-races}
 
 从冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 的 Linux x86_64 完整镜像启动两个实际 `artisan reverb:start` 进程，使用同一个隔离 Redis 8.12.0 和两个 WebSocket 消费者。故障代理只接在第一个节点上，可截留指定的 Redis 帧并按需求释放，其余命令和通知由 Redis 真实处理。第二个节点直接连接 Redis。

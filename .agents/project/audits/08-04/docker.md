@@ -1,5 +1,13 @@
 # Docker 开发与部署
 
+## 968058847 Linux x86_64 完整候选 {#rel-v01-968058847-linux-full}
+
+守卫恢复后复核了冻结归档包含的 8,129 个文件共 147,289,363 字节。完整镜像用同一候选和 69 项安装投影，在 Rust 1.99.0 下以 `--locked`、`standalone` 构建，1,370.45 秒退出 0。OCI 索引 SHA-256 为 `534146df63da8fc29367ec390d4accb285d4cda2150a9f487412d664d40a0a32`，`/app/main` SHA-256 为 `d291aa4b10d55a2176fcf1941a2bcc205ab4892f40a268d99b2f35c2c97ab526`。镜像中的 Pulse 看板脚本与冻结源码逐字节相同，轻量程序保留可选扩展的默认关闭行为。
+
+隔离 Compose 在 MySQL 8.4.13 与 Redis 8.12.0 上通过 94 条迁移与幂等重跑、包发现、Passport 密钥、Artisan 安装配置验证、真实 HTTP、独立与常驻 Worker、SIGTERM 和重启。代理由 502 恢复至 200，容器重建保留业务数据和迁移账本。实际 Reverb 制品通过三个监听器的 Redis 集群、故障隔离和三类过期结果复验。 [Reverb 实测](../08-02/README.md#rel-v01-968058847-reverb)
+
+核对 11 份镜像内声明、106 个 Debian 二进制包的版权、75 个对应源码版本及 241 个源文件映射。完整许可包 1,681 个条目、831 个普通依赖和八份 MPL 源码均通过，SHA-256 为 `7b569b24cac3babe62fdcc91dab728dad397859136847cccb86f721dd1d58112`。原始记录位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `source-after-disk-stop.log`、`linux-full-release.log`、`linux-full.metadata.json`、`linux-full-runtime.log`、`linux-full-pulse-asset.log`、`linux-reverb-recovery.log`、`linux-full-license.log` 及对应摘要。 [同候选轻量制品](#rel-v01-968058847-linux-default)
+
 ## 968058847 Linux x86_64 轻量候选 {#rel-v01-968058847-linux-default}
 
 冻结源码 `968058847b995da88062e842cf2fd66313906ec8` 经守卫 `rel-v01-linux` 使用仓内 Dockerfile、Rust 1.99.0、`--locked` 和 `standalone` 构建，790.94 秒退出 0。镜像标签和 Buildx 证明中的版本与源码一致。OCI 索引 SHA-256 为 `8bf8a28d19025e6656d224c17a2afce83190bfa58ff6b9c30d347592374c4d54`，`/app/main` SHA-256 为 `980fbf78d8bd4956668d5a4a59e601e9763cf939a543e51f457ae28a6b84cb0e`。运行层实测 `linux/amd64`、UID 10001、SIGTERM、无 Rust 工具链，随附三份许可与声明逐字节相符。
