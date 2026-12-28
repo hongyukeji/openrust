@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 968058847 完整镜像升级与回滚 {#rel-v01-968058847-rollback}
+
+在同一个隔离 MySQL 8.4.13 和 Redis 8.12.0 的 Compose 部署中，从完整镜像 `fa485da85` 升级到 `968058847`，再通过同一部署配置切回 `fa485da85`。实际镜像索引摘要依次为 `bae813b150343cdae06ccc99317332f7ad49598dc9f9bf2d97dcfe9333a427ed`、`534146df63da8fc29367ec390d4accb285d4cda2150a9f487412d664d40a0a32` 和 `bae813b150343cdae06ccc99317332f7ad49598dc9f9bf2d97dcfe9333a427ed`。
+
+升级与切回均复跑 Artisan 迁移、待执行检查、首页及注册页；94 条迁移和既有 MySQL 业务记录保持一致。每次更换应用容器时保留挂载数据，Worker 接续了停机时存入 Redis 的作业。守卫用时 112.11 秒，退出 0。证据为 `target/tmp/artisan-db-sqlsrv/rc-968058847/linux-upgrade-rollback.log`。 [候选 OCI 与许可](08-04/docker.md#rel-v01-968058847-linux-full) · [正式分发条件](#rel-v01-p0-12-approval)
+
 ## fa485da85 六组制品的收件验收 {#rel-v01-fa485da85-all-downloads}
 
 将冻结候选 `fa485da8519744adf507c3b5217795a43a602a3a` 的两套 Windows x64 ZIP、两套 Linux x86_64 OCI、独立 Rustdoc 和三语站点置于回环 HTTP 下载入口。收件人逐一下载六份制品及匹配许可，复算 14 项摘要并核对 OCI 索引和层。四套应用通过 24 次 MPL 源码检查，覆盖八份不同归档。错配许可被拒绝，缺失地址返回 404。 [Windows 轻量](extension-release-licenses.md#rel-v01-fa485da85-windows-default-zip) · [Windows 完整](extension-release-licenses.md#rel-v01-fa485da85-windows-full-zip) · [Linux 两套镜像](08-04/docker.md#rel-v01-fa485da85-linux) · [文档制品](#rel-v01-fa485da85-doc-downloads)

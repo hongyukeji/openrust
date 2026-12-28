@@ -4,6 +4,8 @@
 
 `968058847` 的 Linux x86_64 两套 Release 镜像已通过本机验收。轻量通过 SQLite、PostgreSQL 与 MySQL，完整通过 94 条迁移、Redis Worker、Reverb、真实 HTTP、Artisan、SIGTERM 和容器重建恢复。两个许可包、106 个 Debian 二进制包的版权及 241 个对应源码文件已复核。 [轻量制品](audits/08-04/docker.md#rel-v01-968058847-linux-default) · [完整制品](audits/08-04/docker.md#rel-v01-968058847-linux-full) · [Reverb 故障复验](audits/08-02/README.md#rel-v01-968058847-reverb)
 
+同候选的完整镜像从 `fa485da85` 升级后切回，实际验证 94 条迁移、原有 MySQL 数据、挂载存储及停机期间 Redis 作业恢复。 [升级与回滚](audits/rel-v01-distribution.md#rel-v01-968058847-rollback)
+
 同候选在 Windows Docker Desktop WSL2 后端复验同一容器异常退出与自动拉起、PostgreSQL 待处理作业恢复、SIGTERM 排空及显式关停恢复。AMD64 和 ARM64 的 Buildx 静态构建检查无警告。 [WSL2 托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-wsl2-hosting)
 
 `968058847` 的原生 Windows x64 轻量 ZIP 通过三库、ConPTY、计划任务定时启动、自动拉起、实际 Worker 恢复和退出。制品、PE 和匹配许可均已核对，完整 ZIP 继续验收。 [轻量制品](audits/extension-release-licenses.md#rel-v01-968058847-windows-default-zip) · [原生托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-default-hosting)
