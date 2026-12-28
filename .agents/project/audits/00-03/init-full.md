@@ -1,5 +1,11 @@
 # Artisan 完整初始化验收
 
+## 968058847 的原生 Windows 安装预检 {#rel-v01-968058847-windows-install-plan}
+
+将 `968058847` 的 Git 归档解包到隔离的带空格路径，用冻结候选的原生 Windows x64 轻量程序启动 Artisan。`list` 与 `install:full --help` 声明完整安装及 `--dry-run`。只读计划列出 MySQL、用户网页、Webhook、数据库翻译与 Inertia 等实际完整预设项目。
+
+预检实测拒绝非 MySQL 连接、未确认的生产迁移、缺少现有数据库配置，以及实际回环 TCP 拒连。四次均退出 1，未生成 `.env` 或 OAuth 私钥。全部 8,129 个源码文件在只读计划和四次拒绝后逐个通过 SHA-256 核对。守卫用时 35.23 秒，证据在 `target/tmp/artisan-db-sqlsrv/rc-968058847/windows-full-preflight.log`。完整首装、真实 Redis 拒连和原位重装沿用下面的安装证据；对当前完整投影运行的制品验收单独记账。 [候选轻量程序](../extension-release-licenses.md#rel-v01-968058847-windows-default-zip)
+
 <a id="rel-v01-8e97c-windows-install"></a>
 
 ## REL-V01 候选的 Windows x64 完整安装与重装
