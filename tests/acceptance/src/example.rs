@@ -26,7 +26,7 @@ pub fn artisan(name: &str, root: &Path, args: &[&str]) -> Command {
     cmd
 }
 
-/// 由原生服务器占用随机端口，避免预先选端口到 bind 之间的竞争。
+/// 由 Artisan 绑定回环地址，端口被占用时由监听器尝试下一个端口。
 pub struct Server {
     child: Child,
     pub address: SocketAddr,
@@ -35,7 +35,8 @@ impl Server {
     pub fn launch(command: &mut Command, log: &Path, timeout: Duration) -> Self {
         let stdout = fs::File::create_new(log).unwrap();
         let child = command
-            .args(["serve", "--host=127.0.0.1", "--port=0", "--tries=0"])
+            .env_remove("SERVER_PORT")
+            .args(["serve", "--host=127.0.0.1"])
             .stdout(stdout.try_clone().unwrap())
             .stderr(stdout)
             .spawn()

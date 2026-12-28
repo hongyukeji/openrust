@@ -1,5 +1,11 @@
 # 测试迁移与工程脚本
 
+## 并行示例应用的监听端口 {#example-host-ports}
+
+从 `2ca2055a6` 接续。实际 Pulse 示例用 `artisan serve --port=0` 落到 8000，第二个同时启动的夹具因此退出。固定 Laravel PHP 的 `ServeCommand::port` 同样将零解析为默认端口。独立验收的示例启动器改用 Artisan 的回环地址和默认端口重试，隔离子进程继承的 `SERVER_PORT`。两个应用同时监听不同端口并各自返回经授权的 Pulse 页面。 [固定 ServeCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/ServeCommand.php)
+
+Windows 上的 Docker Desktop Linux x86_64、Rust 1.99.0 用 `cargo test --locked --manifest-path tests/acceptance/Cargo.toml --test pulse` 构建独立目标，复用已验的 `pulse-acceptance` 示例制品。新增端口用例在基线复现失败，修复后端口、配置缓存和请求断开三项依次执行及三线程执行均通过。Windows x64 同目标严格 Clippy 和 Rust 格式通过。证据位于 `target/tmp/artisan-db-sqlsrv/example-ports/`。
+
 ## Windows 命名检查与测试夹具发现 {#windows-rust-naming-encoding}
 
 2026-12-28 接续 `71006f3a9`。Windows x64 系统代码页 936 且关闭 Python UTF-8 模式时，命名检查按系统编码读取 Rust 源码和 Cargo 清单并发生解码错误。指定 UTF-8 后，检查定位两份用途明确的辅助源码。Unix 终端模块移到 Artisan 测试目标内，Blade 算术 HTTP 源码移到独立验收生成器使用的 `tests/fixtures/`。命名检查通过 42 个成员、三类编译拒绝和符合规则的 Rust 命名。向隔离快照新增未登记的测试时，检查返回失败并准确报告其路径。

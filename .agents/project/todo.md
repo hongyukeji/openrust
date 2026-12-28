@@ -1080,6 +1080,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] **95 · 扩展生命周期（1）**。`extension_management` 接替 `extensions/extension_management_acceptance.py`。真实 Artisan 清单核对 48 项。在隔离环境中完成本工作线的 43 项安装、停用、重装及适用的 HTTP、依赖和 Worker 验收，见[第 95 批账本](audits/testing-rust.md#testing-rust-batch-95)。
 - [x] **后台相关生命周期复跑**。`admin,admin-api,cms,blog,forum` 五项通过 Windows 原生 Rust 验收，覆盖安装、停用、原位重装、配置和数据保留。[生命周期补验](audits/testing-rust.md#testing-rust-admin-extension-lifecycle)
 - [x] **迁移收口**。以 `2906fc758` 为基线核对 142/142，应用及各包测试目录的 Python 入口归零。独立套件的 Cargo 发现、锁定编译、格式、严格 Clippy 与根工作区守卫验收通过。已更新[测试说明](../../tests/README.md)及[验收账本](audits/testing-rust.md#testing-rust-batch-95)，核对自动化调用和当前文档引用。
+- [x] **并行示例监听端口**。在两个真实 Pulse 应用上复现默认端口冲突，改用 Artisan 回环端口重试。独立目标顺序与并行各三项通过。 [端口隔离回归](audits/testing-rust.md#example-host-ports)
 
 ### 数据库与运行环境
 

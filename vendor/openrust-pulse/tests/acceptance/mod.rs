@@ -57,6 +57,45 @@ fn server_name_in_configuration_cache() {
 }
 
 #[test]
+fn example_hosts_bind_distinct_ports_while_serving_concurrently() {
+    let left = Scratch::new("pulse-port-left");
+    let right = Scratch::new("pulse-port-right");
+    let serve = |scratch: &Scratch| {
+        let root = scratch.path();
+        fs::File::create_new(root.join("database.sqlite")).unwrap();
+        assert!(
+            run(
+                &mut artisan("pulse-acceptance", root, &["migrate", "--force"]),
+                15
+            )
+            .success()
+        );
+        let mut command = artisan("pulse-acceptance", root, &[]);
+        command.env("SERVER_PORT", "8000");
+        Server::launch(
+            &mut command,
+            &root.join("server.log"),
+            Duration::from_secs(15),
+        )
+    };
+    let first = serve(&left);
+    let second = serve(&right);
+    assert_ne!(first.address, second.address);
+    for server in [&first, &second] {
+        let mut stream =
+            TcpStream::connect_timeout(&server.address, Duration::from_secs(2)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream.write_all(b"GET /operations/pulse HTTP/1.1\r\nHost: 127.0.0.1\r\nx-test-operator: operator\r\nConnection: close\r\n\r\n").unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+        assert!(response.contains("Application performance"));
+    }
+}
+
+#[test]
 fn disconnect_ends_request_once() {
     let scratch = Scratch::new("pulse-transport");
     let root = scratch.path();
