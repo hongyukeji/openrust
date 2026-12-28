@@ -20,6 +20,8 @@
 
 当前已就绪的五组制品与匹配许可通过回环下载演练，核对 12 项摘要、八份不同 MPL 源码和 241 个 Debian 对应源码文件，五组源码可用 `dpkg-source` 解包。Windows 完整 ZIP 接续同一流程。 [五组制品本机收件](audits/rel-v01-distribution.md#rel-v01-968058847-ready-downloads)
 
+同候选的 Linux 制品使用两个独立容器复验 SQLite、MySQL、PostgreSQL 和 Redis Worker 的作业领取竞争，四种后端各只执行一次，队列均正常清空。 [四后端 Worker 竞争](audits/08-04/docker.md#rel-v01-968058847-worker-contention)
+
 2026-12-28 已冻结包含 Reverb 修复的 `fa485da85`。核对 Git 归档的 8,129 个常规文件、根与验收锁文件，以及完整预设的 69 项安装投影。归档摘要为 `74d71c2c22026c75a4496bb1890046e0fd55adef2e54fa707059fbfa7b4fff2a`。首轮并行构建触及 32 GB 停线，守卫持锁释放约 36.43 GB，保留候选和独立制品，恢复时顺序执行。原始目录为 `target/tmp/artisan-db-sqlsrv/rc-fa485da85/`。
 
 同一新候选的两套 Linux x86_64 Release 已通过本机部署、关停和恢复。轻量通过三库，完整通过 94 条迁移、Redis Worker、实际 HTTP 和修复后的 Reverb。两套许可随附、Debian 对应源码清单、格式与测试目标发现已经核对。完整镜像从 `16b3311bd` 升级并切回，保留数据库、文件及队列中的业务数据。 [Linux 与 Compose](audits/08-04/docker.md#rel-v01-fa485da85-linux) · [升级与回滚](audits/rel-v01-distribution.md#rel-v01-fa485da85-rollback) · [冻结源码与格式](audits/rel-v01-msrv.md#rel-v01-fa485da85-workspace)

@@ -1,5 +1,11 @@
 # Docker 开发与部署
 
+## 968058847 的四后端 Worker 竞争 {#rel-v01-968058847-worker-contention}
+
+使用 `968058847` 的 Linux x86_64 实际 Release 制品。在同一 Docker 主机用两个独立 Worker 容器分别访问隔离 SQLite、MySQL 8.4.13、PostgreSQL 18.7 和 Redis 8.12.0。每组投递一条真实作业，均只有一次成功执行和一次尝试，队列最终清空。SQLite 和 Redis 的两个容器先到同一起跑点，再同时领取。MySQL 与 PostgreSQL 用持有行锁的夹具暂缓已领取的作业，另一个 Worker 在锁释放前退出，释放后由原 Worker 消费。首轮 Windows Compose 附着命令在容器退出后仍存活，复验改用 Docker 容器状态和退出码证实进程退出。
+
+同批复验 SQLite、MySQL 与 PostgreSQL 的迁移和真实 HTTP，以及完整预设 Redis Worker 关停恢复，全部退出 0，隔离容器已回收。MySQL、PostgreSQL、SQLite、Redis 四轮分别耗时 69.47、71.02、25.56、99.56 秒。日志位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `linux-worker-compete-two-databases.log`、`linux-sqlite-worker-compete.log` 和 `linux-redis-worker-compete.log`。独立物理主机及托管 SQS 按目标环境继续验收。
+
 ## 968058847 Linux x86_64 完整候选 {#rel-v01-968058847-linux-full}
 
 守卫恢复后复核了冻结归档包含的 8,129 个文件共 147,289,363 字节。完整镜像用同一候选和 69 项安装投影，在 Rust 1.99.0 下以 `--locked`、`standalone` 构建，1,370.45 秒退出 0。OCI 索引 SHA-256 为 `534146df63da8fc29367ec390d4accb285d4cda2150a9f487412d664d40a0a32`，`/app/main` SHA-256 为 `d291aa4b10d55a2176fcf1941a2bcc205ab4892f40a268d99b2f35c2c97ab526`。镜像中的 Pulse 看板脚本与冻结源码逐字节相同，轻量程序保留可选扩展的默认关闭行为。
