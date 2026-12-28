@@ -258,13 +258,7 @@ impl NativeWatcher {
                     "Purged By Telescope".into()
                 };
             }
-            if event
-                .response
-                .headers
-                .get("content-type")
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/plain"))
-            {
+            if plain_text_content_type(&event.response.headers) {
                 return if within {
                     text.into_owned().into()
                 } else {
@@ -624,11 +618,7 @@ impl NativeWatcher {
                             "Purged By Telescope".into()
                         }
                     }
-                    _ if event
-                        .response
-                        .header("content-type")
-                        .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/plain")) =>
-                    {
+                    _ if plain_text_content_type(event.response.headers()) => {
                         if within_limit {
                             String::from_utf8_lossy(bytes).into_owned().into()
                         } else {
@@ -770,6 +760,14 @@ fn priority(level: &str) -> u16 {
         "emergency" => 600,
         _ => 100,
     }
+}
+
+fn plain_text_content_type(headers: &http::HeaderMap) -> bool {
+    const PLAIN_TEXT: &[u8] = b"text/plain";
+    headers
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.as_bytes().get(..PLAIN_TEXT.len()))
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(PLAIN_TEXT))
 }
 #[allow(
     clippy::cast_precision_loss,

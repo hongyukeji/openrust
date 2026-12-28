@@ -489,6 +489,12 @@ Rust 前态在真实 HTTP 发送后仍把原始正文中的连续数字键和空
 
 Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状。真实回环 HTTP 与 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各验证 11 项入库，包含 40 个字符时保留、41 个字符时清除及多字节对照。默认 Provider 回归 17 项通过，独占 Redis 项按条件跳过。隔离快照全仓格式与相关严格 Clippy 通过。其他平台与 Release 继续验收。最终夹具修改后同一三库矩阵复跑通过。证据为 `target/tmp/observability-parity/{telescope-client-response-shape-macos-verified,telescope-client-response-shape-final,observability-response-restart-verified}.log`。
 
+#### 含引号参数的纯文本媒体类型 {#plain-response-media-type}
+
+以 `a8a1cce70` 所含的数据库诊断改动和 `fa485da85` 的隔离源码核对响应分类。固定 Telescope 的入站与出站观察器对 `text/plain` 使用忽略大小写的前缀判断。PHP 8.2.8 的字节探针确认带非 ASCII 引号参数仍能识别。OpenRust 旧版在实际入站请求和回环出站 HTTP 中均把这类响应记为 `HTML Response`。两侧现共享原始媒体类型前缀的比较，相关回归覆盖 JSON、HTML、重定向和正文大小上限。 [固定入站观察器](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/RequestWatcher.php) · [固定出站观察器](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/ClientRequestWatcher.php) · [HTTP 字段值与参数](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.5)
+
+Rust 1.99.0 的 Docker Desktop Linux x86_64 `openrust-telescope` Provider 目标发现 48 项。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的实际应用 HTTP、出站 TCP 和诊断仓储分别通过三项，核对入站和出站的纯文本、原有大小限制、HTML 对照及布尔上限。Windows x64 严格 Clippy、Rust 格式、三语站点和双前缀的 12 项桌面和移动浏览器检查通过。日志位于 `target/tmp/artisan-db-sqlsrv/telescope-content-type/`。
+
 ### Linux 前台调度用户
 
 以 27e4bb00c 为基线，Rust 1.95.0 在 Windows x64 Docker 的 Linux AMD64 Debian 容器通过真实 schedule:run。非交互 sudo 1.9.13p3 以 nobody 执行 /usr/bin/id，输出文件内容为 nobody，真实文件 UID 与该账户相同。定向 scheduling Clippy 和格式通过。日志位于 target/tmp/scheduler-linux-user。后台钩子、Redis、命令环境和同一进程场景下的 Telescope 持久化继续验收。

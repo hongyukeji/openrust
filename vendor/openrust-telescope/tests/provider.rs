@@ -3068,6 +3068,17 @@ fn watched_response(
                 ),
             ),
             "text-302" => Ok(text("plain".to_owned(), StatusCode::FOUND)),
+            "text-parameter" | "text-parameter-over" => {
+                let body = if kind == "text-parameter" {
+                    "plain body".to_owned()
+                } else {
+                    "界".repeat(2000)
+                };
+                Ok(text(body, StatusCode::OK).header(
+                    http::header::CONTENT_TYPE,
+                    http::HeaderValue::from_bytes(b"TeXt/PlAiN; title=\"\xc3\xa9\"").unwrap(),
+                ))
+            }
             "redirect" => Ok(openrust::support::facades::Redirect::away(
                 "/next",
                 Default::default(),
@@ -3114,6 +3125,13 @@ async fn request_watcher_applies_fixed_filters_and_buffered_response_rules() {
             Some(json!({"v":[],"visible":true})),
         ),
         ("POST", "text-302", 302, Some(json!("plain"))),
+        ("POST", "text-parameter", 200, Some(json!("plain body"))),
+        (
+            "POST",
+            "text-parameter-over",
+            200,
+            Some(json!("Purged By Telescope")),
+        ),
         ("POST", "redirect", 302, Some(json!("Redirected to /next"))),
     ] {
         let path = format!("/api/request-watcher/{case}");
@@ -4612,6 +4630,27 @@ async fn real_client_responses_preserve_php_body_shape_and_configured_size_limit
             json!("HTML Response"),
         ),
         ("plain-zero", 200, "text/plain", "0", json!("0")),
+        (
+            "plain-parameter",
+            200,
+            "TeXt/PlAiN; title=\"é\"",
+            "plain body",
+            json!("plain body"),
+        ),
+        (
+            "html-parameter",
+            200,
+            "text/html; title=\"é\"",
+            "plain body",
+            json!("HTML Response"),
+        ),
+        (
+            "plain-parameter-over",
+            200,
+            "TeXt/PlAiN; title=\"é\"",
+            "1234567890123456789012345678901234567890é",
+            json!("Purged By Telescope"),
+        ),
         (
             "json-zero",
             200,

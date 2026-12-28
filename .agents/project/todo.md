@@ -1903,6 +1903,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] Pulse 缓冲区上限接受数字文本。三库实测同一请求内的有效、无效设置和实际入库。 [开发记录](audits/pulse/README.md#numeric-ingest-buffer)
 - [x] Telescope 采集开关与面板统一读取配置。三库实测实际 HTTP 和仓储，独立 Watcher 注册复验停用。 [开发记录](audits/telescope/README.md#recording-switch-values)
 - [x] Telescope 入站与出站响应的大小比较接受布尔配置。SQLite、MySQL 和 PostgreSQL 实测零上限、默认及允许超过默认上限的情形。 [开发记录](audits/telescope/README.md#boolean-response-size-limits)
+- [x] Telescope 识别带非 ASCII 引号参数的纯文本响应。三库实测入站、回环出站、正文上限和 HTML 对照。 [媒体类型回归](audits/telescope/README.md#plain-response-media-type)
 - [x] Telescope 诊断 URL 及重定向应用请求字段脱敏。三库实测实际 HTTP、重复和嵌套查询字段，以及诊断存储。 [开发记录](audits/telescope/README.md#request-uri-query-redaction)
 - [x] Pulse 慢查询长度上限接受数字文本，三库实测完整 SQL 的忽略规则、截断和零值。 [开发记录](audits/pulse/README.md#numeric-query-length)
 - [x] Pulse 慢操作支持数字文本阈值，三库实测直接值、匹配规则和默认回退。 [开发记录](audits/pulse/README.md#numeric-thresholds)

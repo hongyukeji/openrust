@@ -42,6 +42,8 @@ To exclude requests, set `ignore_http_methods` to exact method names, which are 
 
 When you set `size_limit` directly in either HTTP watcher’s options, `false` uses a zero threshold and `true` allows buffered text or JSON at any size. The inbound watcher rounds down to whole 1,000-character units, while the outbound watcher uses fractional units. An unset or `null` option uses the default.
 
+Both HTTP watchers recognize `text/plain` case-insensitively, including when a quoted `Content-Type` parameter contains non-ASCII bytes.
+
 For rendered Blade responses, the request record includes the resolved template path and its explicit bindings, including values set by composers. View objects contribute their read-only projection. To mask a sensitive binding, use a response parameter path such as `data.token`.
 
 Request diagnostics also record buffered plain text and metadata for parsed multipart uploads. Upload entries contain the client filename and size in decimal KB.
