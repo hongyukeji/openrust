@@ -4,9 +4,9 @@
 
 冻结 `968058847b995da88062e842cf2fd66313906ec8`。Git 归档的 SHA-256 为 `5e59a7b46fe378202f8bc79bb864927aff3c75d4c34b2bc4ae7b1151884d9e22`，文件清单与该提交的 8,129 个普通文件一致。两套锁文件与 `fa485da85` 相同；完整安装投影核对 69 个生成文件和 44 个默认 feature。Windows 和 Linux 的轻量、完整预设共八组普通与构建依赖检查通过，包版本和许可字段与 `fa485da85` 一致。
 
-Windows x64 的 Rust 1.99.0 通过守卫的 879 个工作区目标格式检查。Cargo 发现 42 个工作区包的 816 个测试目标及独立验收清单的 86 个测试目标。候选源码中受 Git 跟踪的 Python 测试为零。独立 Git 索引的品牌检查通过 83 行来源、许可及外部契约，四模块台账复算 520/520。42 个包继承命名策略，实际 Rust 消费者通过三项拒绝及常规命名编译。
+Windows x64 的 Rust 1.99.0 通过守卫的 879 个工作区目标和 93 个独立验收清单目标的格式检查。`cargo clippy --workspace --all-targets --locked -- -D warnings` 用时 1,097.03 秒，独立清单的 `cargo clippy --locked --offline --manifest-path tests/acceptance/Cargo.toml --all-targets -- -D warnings` 用时 53.52 秒，均退出 0。Cargo 发现 42 个工作区包的 816 个测试目标及独立验收清单的 86 个测试目标。候选源码中受 Git 跟踪的 Python 测试为零。独立 Git 索引的品牌检查通过 83 行来源、许可及外部契约，四模块台账复算 520/520。42 个包继承命名策略，实际 Rust 消费者通过三项拒绝及常规命名编译。
 
-三语普通站点在锁定 npm 依赖下构建成功。Chromium 实测根路径和 `/docs/` 下各三语、桌面与移动端 API 导航，覆盖未接入 Rustdoc 时的菜单与链接状态。原始证据位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `snapshot.json`、`full-projection.json`、`candidate-graphs-discovery.log`、`brand-and-module-current.log`、`windows-workspace-final.log`、`docs-ordinary.log` 和 `docs-ordinary-browser.log`。制品、严格 Clippy 和 Rustdoc 集成分别记录实际结果。
+三语普通站点在锁定 npm 依赖下构建成功。Chromium 实测根路径和 `/docs/` 下各三语、桌面与移动端 API 导航，覆盖未接入 Rustdoc 时的菜单与链接状态。原始证据位于 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `snapshot.json`、`full-projection.json`、`candidate-graphs-discovery.log`、`brand-and-module-current.log`、`windows-workspace-final.log`、`windows-independent-{format,final}.log`、`docs-ordinary.log` 和 `docs-ordinary-browser.log`。制品与 Rustdoc 集成分别记录实际结果。
 
 ## fa485da85 的冻结源码与格式检查 {#rel-v01-fa485da85-workspace}
 

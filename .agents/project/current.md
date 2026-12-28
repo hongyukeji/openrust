@@ -1,6 +1,6 @@
 # 当前交接
 
-2026-12-28 集中验收冻结 `968058847`，包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、工作区格式、测试目标发现、品牌和命名。三语普通站点通过双前缀桌面与移动端检查。继续按此快照执行严格 Clippy、运行制品与 Rustdoc 集成。E07 沿用现有分工。 [候选预检](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
+2026-12-28 集中验收冻结 `968058847`，包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、测试目标发现、品牌和命名。Windows x64、Rust 1.99.0 通过工作区与独立清单的格式和全目标严格 Clippy。三语普通站点通过双前缀桌面与移动端检查。继续按此快照执行运行制品与 Rustdoc 集成。E07 沿用现有分工。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-968058847-workspace)
 
 `968058847` 的 Linux x86_64 轻量 Release 已通过 SQLite、PostgreSQL 和 MySQL 的迁移、真实 HTTP、Artisan、Worker、SIGTERM 和恢复。镜像许可、106 个 Debian 二进制包的版权与 241 个对应源码文件已复核。同一候选的完整镜像继续验收。 [轻量制品与三库](audits/08-04/docker.md#rel-v01-968058847-linux-default)
 
