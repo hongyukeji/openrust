@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语容器、上下文与实际入口示例 {#lr06-container-and-entry-examples}
+
+与冻结候选 `968058847` 相同的 Windows x64 默认框架和 Rust 1.99.0。从三语正文提取 `architecture-concepts/container.md` 的全部 29 个 Rust 代码块，执行 87 项。验证绑定、作用域、异步工厂、构造注入、接口投影、参数与上下文属性。Storage 和 CurrentUser 的两个示例构造了公开参数定义；真实磁盘与守卫注入行为继续复用各自专项证据。守卫 `rel-v01-api` 用时 18.02 秒，退出 0，日志 `target/tmp/lr06-contracts/wiring-first.log`。
+
+另执行 51 项三语示例。Context 跨任务、隔离和缓存正常，队列钩子通过应用作用域的注册，传输行为沿用已有 Worker 证据。Prelude 的真实 HTTP 处理器及 `data!` 渲染、Artisan 有效和未知命令、固定额度耗尽与清空、URL 路径编码、包资产回退及具名 `Uri` 通过。实际 Windows Git 子进程在临时仓中回报分支，三个进程替身示例核对结果、输出和信号记录。每语四个 Unix Shell、TTY 和信号示例通过 Rust 类型检查；本批的运行计数只统计上述 Windows 消费者。守卫用时 11.28 秒，退出 0，日志 `target/tmp/lr06-contracts/chapters-final.log`。 [固定上游容器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/container.md) · [固定上游进程](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/processes.md)
+
 ## 2026-12-30 三语字符串、日期和测试替身示例 {#lr06-utilities-examples}
 
 主线 `f2cb31d0f` 同步后，复用冻结候选 `968058847` 的 Windows x64 默认框架制品和锁定依赖。对照固定 v0.3.0 字符串、时间与任务入口，直接从三语 `strings.md`、`helpers.md`、`concurrency.md` 和 `testing/mocking.md` 提取正文 Rust 示例，交给 Rust 1.99.0 `rustc --test --edition=2024` 编译并运行。每语 36 项通过，覆盖字符计数、Markdown、正则、类型化数组、日期与时区、计时、重试、JSON Schema、同步任务、Facade spy 和测试时钟。需要应用状态的示例在独立消费者中执行；延迟回调的文件写入示例另验。

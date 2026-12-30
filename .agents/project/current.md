@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 同一冻结框架补验容器全部三语示例 87 项，以及 Context、Prelude、Artisan、限流、URL 与进程 51 项。Unix Shell、TTY 和信号正文在 Windows 完成类型检查，原生运行范围继续单列。 [容器与入口示例](audits/laravel-rust-navigation.md#lr06-container-and-entry-examples)
+
 2026-12-30 从三语正文抽取字符串、辅助函数、并发和测试替身示例，在 `968058847` 默认框架上执行 108 项，另通过两项时区与会话抽样顺序探针。修正文档中的借用临时对象、显式时区及会话清理抽样顺序。三语构建和双前缀浏览器验收通过。 [示例与故障证据](audits/laravel-rust-navigation.md#lr06-utilities-examples)
 
 2026-12-30 从 `968058847` 的干净源码在 Windows x64 完成安装预检、完整首装、故障恢复和原位重装。44 项默认 feature、根锁文件和生成清单与冻结发布投影相符，应用定制保持，关闭默认 feature 的锁定检查通过。 [首装和重装](audits/00-03/init-full.md#rel-v01-968058847-windows-install-reinstall)
