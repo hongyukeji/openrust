@@ -172,7 +172,7 @@ async fn configured_application(app: Application) {
 
 ### 可复现的测试数据 {#test-faker-seed}
 
-应用测试属性宏根据完整测试名称初始化 Faker 的随机种子。输入与调用顺序相同时，重复运行同一测试会产生相同的随机序列。每个应用和语言使用各自的生成器。夹具需要独立于测试名称的固定序列时，可显式设置种子。
+应用测试属性宏根据完整测试名称初始化 Faker 的随机种子。输入与调用顺序相同时，重复运行同一测试会产生相同的随机序列。每个应用和语言使用各自的生成器。夹具需要独立于测试名称的固定序列时，在 Faker 实例上调用 `reseed`。
 
 ```rust
 use openrust::{Application, database::eloquent::factories::fake};
@@ -180,9 +180,9 @@ use openrust::{Application, database::eloquent::factories::fake};
 #[openrust::test]
 fn same_seed_repeats_the_sequence(_app: Application) {
     let faker = fake(Some("en")).unwrap();
-    faker.seed(42);
+    faker.reseed(42);
     let first = faker.uuid();
-    faker.seed(42);
+    faker.reseed(42);
     assert_eq!(faker.uuid(), first);
 }
 ```

@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语应用测试与 Faker 示例 {#lr06-application-test-examples}
+
+用 `cargo build --locked --offline --lib -p openrust --no-default-features` 取得 `968058847` 实际应用骨架和对应框架库。Windows x64、Rust 1.99.0 从三语 `testing/getting-started.md`、`testing/database-testing.md` 和 `testing/http-tests.md` 提取用例，直接编译 `#[openrust::test]`、`#[tokio::test]`、`#[seeder]` 原写法。每语 15 项通过，在实际骨架上验证默认 SQLite 迁移、文件夹具、事务播种、重复播种去重、HTTP GET／HEAD、测试环境以及可重复的 Faker 序列。未在本批重跑 MySQL 与 PostgreSQL 的独立教程组合。
+
+三语原例对 `Arc<Faker>` 调用关联函数 `seed`，复现 `E0599`。改用实例方法 `reseed` 后，使用同一实例和种子两次生成相同的 UUID，公开 API 保持原样。守卫 `rel-v01-api` 运行 45 项，零失败和忽略，用时 13.75 秒。锁定站点构建和双前缀三语桌面、移动浏览器通过。日志 `target/tmp/lr06-contracts/app-tests-fixed.log` 和 `site-faker.log`。
+
 ## 2026-12-30 三语 HTTP 客户端示例 {#lr06-http-client-examples}
 
 从三语 `digging-deeper/http-client.md` 提取全部 9 个 Rust 示例，在 Windows x64、Rust 1.99.0 与锁定依赖的冻结框架 `968058847` 上运行，共 27 项通过。实际回环服务覆盖 Digest 成功挑战、带编码路径的模板参数、401 后修改重放请求、拒绝未允许地址、批处理的 404、重定向及拒连事件、网络统计和分块流。替身使用 503 后重试成功并核对实际调用计数。

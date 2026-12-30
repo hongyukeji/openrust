@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 用 `968058847` 的实际应用骨架运行 45 项三语应用测试示例。SQLite 自动迁移、事务播种、HTTP 与测试宏通过。Faker 示例已同步改用实例的 `reseed`，并复验相同种子的序列与三语站点。 [应用测试示例](audits/laravel-rust-navigation.md#lr06-application-test-examples)
+
 2026-12-30 HTTP 客户端三语正文的 27 项示例在冻结 `968058847` 上通过。回环实测 Digest、HTTP 重试和事件、分块流、自签名 HTTPS 的验证边界及 WebSocket 帧。正式 `wss://` 目标继续按部署条件验收。 [HTTP 客户端示例](audits/laravel-rust-navigation.md#lr06-http-client-examples)
 
 2026-12-30 同一冻结框架补验容器全部三语示例 87 项，以及 Context、Prelude、Artisan、限流、URL 与进程 51 项。Unix Shell、TTY 和信号正文在 Windows 完成类型检查，原生运行范围继续单列。 [容器与入口示例](audits/laravel-rust-navigation.md#lr06-container-and-entry-examples)

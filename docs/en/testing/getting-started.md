@@ -172,7 +172,7 @@ async fn configured_application(app: Application) {
 
 ### Repeatable test data {#test-faker-seed}
 
-The application test macro seeds Faker from the fully qualified test name. Repeating the same test with the same inputs and call order produces the same random sequence. Each application and locale keeps its own generator. Set an explicit seed for a fixture that needs a fixed sequence independent of the test name.
+The application test macro seeds Faker from the fully qualified test name. Repeating the same test with the same inputs and call order produces the same random sequence. Each application and locale keeps its own generator. Call `reseed` on the Faker instance when a fixture needs a fixed sequence independent of the test name.
 
 ```rust
 use openrust::{Application, database::eloquent::factories::fake};
@@ -180,9 +180,9 @@ use openrust::{Application, database::eloquent::factories::fake};
 #[openrust::test]
 fn same_seed_repeats_the_sequence(_app: Application) {
     let faker = fake(Some("en")).unwrap();
-    faker.seed(42);
+    faker.reseed(42);
     let first = faker.uuid();
-    faker.seed(42);
+    faker.reseed(42);
     assert_eq!(faker.uuid(), first);
 }
 ```

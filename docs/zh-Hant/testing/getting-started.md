@@ -172,7 +172,7 @@ async fn configured_application(app: Application) {
 
 ### 可重現的測試資料 {#test-faker-seed}
 
-應用程式測試屬性巨集依完整測試名稱初始化 Faker 的亂數種子。輸入與呼叫順序相同時，重複執行同一測試會產生相同的亂數序列。每個應用程式與語言使用各自的產生器。測試資料需要獨立於測試名稱的固定序列時，可明確設定種子。
+應用程式測試屬性巨集依完整測試名稱初始化 Faker 的亂數種子。輸入與呼叫順序相同時，重複執行同一測試會產生相同的亂數序列。每個應用程式與語言使用各自的產生器。測試資料需要獨立於測試名稱的固定序列時，在 Faker 實例上呼叫 `reseed`。
 
 ```rust
 use openrust::{Application, database::eloquent::factories::fake};
@@ -180,9 +180,9 @@ use openrust::{Application, database::eloquent::factories::fake};
 #[openrust::test]
 fn same_seed_repeats_the_sequence(_app: Application) {
     let faker = fake(Some("en")).unwrap();
-    faker.seed(42);
+    faker.reseed(42);
     let first = faker.uuid();
-    faker.seed(42);
+    faker.reseed(42);
     assert_eq!(faker.uuid(), first);
 }
 ```
