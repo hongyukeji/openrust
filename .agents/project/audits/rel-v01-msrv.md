@@ -1,5 +1,11 @@
 # REL-V01 最低工具链
 
+## 968058847 建库超时与重跑 {#rel-v01-968058847-database-creation-deadline}
+
+Windows x64 使用 `968058847` 轻量 ZIP 的实际程序。隔离 MySQL 8.4.13 持有全局读锁，隔离 PostgreSQL 18.7 持有数据库目录的共享锁。两库均确认目标库初始不存在。指定 `acquire_timeout=2` 后执行 `artisan migrate --force --no-interaction`，两条路径均在 2.06 秒退出 1，诊断指向建库操作且未显示夹具凭据。锁仍持有时目录中没有目标库。
+
+释放锁后，两台数据库均完成此前提交的建库请求。重跑 Artisan 成功写入三条迁移，待执行检查返回空。部署端收到建库超时后应先核对服务器目录，再重跑迁移。守卫 `rel-v01-db-create` 用时 16.72 秒，退出 0。日志为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-create-timeout.log`。
+
 ## 968058847 数据库 TLS、快照及主备切换 {#rel-v01-968058847-database-consumers}
 
 Windows x64／Rust 1.99.0 对冻结源码执行 `cargo test --locked --offline --no-fail-fast --manifest-path tests/acceptance/Cargo.toml --test database_tls -- --test-threads=1 --nocapture`。两个 Rust 入口调用五项框架用例，均通过。隔离 MySQL 8.4.13 实测证书链和服务器身份的区分、双向 TLS 查询、两种 Artisan 建库配置以及 SQL 快照擦除与恢复。隔离 PostgreSQL 18.7 实测传输模式、客户端身份、启动参数、建库，以及 SQL 与归档快照恢复。错误证书和拒连按预期失败，失败转储无遗留文件。Windows 客户端复用此前核验的 MySQL 8.4.13 和 PostgreSQL 18.7。守卫 `rel-v01-api` 用时 695.66 秒，退出 0。

@@ -1089,7 +1089,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] P0-01 以 Rust 1.99.0 锁定构建复核 AI 的 `conversations` 与 `tools`，WSL2 共 39 项通过。见[最低工具链账本](audits/rel-v01-msrv.md)与[历史工具链记录](audits/todo-2026-12-16.md#旧工具链与平台背景)。
 - [x] P0-03 / LR-03 SQL Server 原生 IPv6。Windows x64 候选已在实际 SQL Server 2022 上验证三种配置、TLS 登录、错误拒绝、迁移、重跑及早期断连回归。 [开发记录](audits/02-04/README.md#sqlsrv-ipv6) · [SQL Server 实例证据](audits/rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls)
 - [x] P0-03 / LR-03 冻结候选 `968058847` 通过 TCP TLS、MySQL 双向 TLS、两个后端的快照和主备提升、MySQL 原生 Unix 套接字，以及 MariaDB 事务冲突、明文回退和迁移。另验三库连接池的过期、卡死换出、初始化期限和会话复用 11 项。 [当前候选数据库证据](audits/rel-v01-msrv.md#rel-v01-968058847-database-consumers)
-- [ ] P0-03 / LR-03 继续按候选组合核对建库超时及实际目标拓扑。Docker Desktop 的 MySQL 和 PostgreSQL IPv6 字面地址、WSL2 的受管测试库和原生 Unix 套接字保留历史证据。 [最低工具链账本](audits/rel-v01-msrv.md) · [镜像验收账本](audits/08-04/docker.md)
+- [x] P0-03 / LR-03 `968058847` 在 MySQL 和 PostgreSQL 实际持锁时按期限退出。释放锁后服务器完成建库，Artisan 重跑成功。 [建库超时与重跑](audits/rel-v01-msrv.md#rel-v01-968058847-database-creation-deadline)
+- [ ] P0-03 / LR-03 正式数据库连接、TLS 和主备拓扑按选定目标环境复核。Docker Desktop 的 MySQL 和 PostgreSQL IPv6 字面地址、WSL2 的受管测试库和原生 Unix 套接字保留历史证据。 [最低工具链账本](audits/rel-v01-msrv.md) · [镜像验收账本](audits/08-04/docker.md)
 - [ ] P0-04 / LR-04 SQLite、MySQL、PostgreSQL 与 Redis 的独立 Worker 已在 WSL2 通过领取期间关停、同主机竞争及重启接续。`968058847` 的最终 Linux 制品通过四后端双容器竞争，各只消费一次。继续原生平台跨主机组合及外部托管服务验收。 [当前制品四后端竞争](audits/08-04/docker.md#rel-v01-968058847-worker-contention) · [Windows x64 四后端证据及 WSL2 结果](audits/rel-v01-msrv.md) · [本地领取交接](audits/todo-2026-12-16.md#记录-1129)
 - [x] P0-07 / P0-10 Windows x64 完整 ZIP 在 MySQL 和 Redis 上通过双副本会话、头像异步清理、双因素恢复码消费及重用拒绝、动态口令挑战。数据库和 Redis 的实际 Worker 亦通过。 [当前完整制品双副本](audits/00-03/init-full.md#rel-v01-968058847-windows-full-accounts)
 - [ ] P0-07 / P0-10 Windows 在选定目标与独立无工具链宿主上复验默认空 feature 安装。两套 ZIP 的本机托管、真实作业、关停和恢复继续复用同候选记录。 [本机托管与外部条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
