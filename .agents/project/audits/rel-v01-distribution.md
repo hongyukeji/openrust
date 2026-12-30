@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 968058847 Windows x64 SQLite 升级与回滚 {#rel-v01-968058847-windows-sqlite-rollback}
+
+用 `fa485da85` 和 `968058847` 的实际 Windows x64 轻量 ZIP，先核对两份归档及解包程序的 SHA-256。在同一个带空格的部署路径与独立工作目录中依次运行旧程序、新程序及切回的旧程序。每步执行两次 SQLite 迁移和待执行检查，三条迁移与批次一致。每步通过配置与路由缓存、首页、健康页、静态文件、未知 API 的 GET／POST JSON 404，以及 Windows Ctrl+C 正常退出。部署配置的摘要保持一致。
+
+在旧程序下建立隔离测试账号及 SQLite 备份。升级、切回和备份恢复后，账号和迁移账本保持一致，`PRAGMA integrity_check` 返回 `ok`。本批更换应用程序并复用部署数据，验证两个相同迁移版本之间的兼容性。守卫 `rel-v01-windows-full-check` 用时 25.94 秒，退出 0。证据为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-windows-sqlite-rollback.log`。 [完整 Linux 镜像回滚](#rel-v01-968058847-rollback)
+
 ## 968058847 六组制品的收件验收 {#rel-v01-968058847-all-downloads}
 
 两套 Windows x64 ZIP、两套 Linux x86_64 OCI、独立 Rustdoc 和三语站点都绑定候选 `968058847b995da88062e842cf2fd66313906ec8`。收件人通过本机回环 HTTP 入口逐一下载六组制品及匹配许可，重算 14 项摘要。OCI 镜像另核对索引、各层及镜像内许可，四套应用的 24 次 MPL 归档检查覆盖八份不同的对应源码。错配许可被拒绝，缺失地址返回 404。
