@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 独立归档版本切换 {#rel-v01-968058847-independent-versions}
+
+在 Windows x64 用 `968058847` 的站点源码和 Rustdoc 构建 `main`，经 `DOCS_SNAPSHOTS` 接入 `fa485da85` 已归档的三语站点作为本机 `0.x` 输入。旧站点 ZIP 的 SHA-256 为 `d09ba740d8ee1728c9928645aed667a422d75701c0a291fbce1bbf96446e19e0`。两版 API 清单绑定不同源码 SHA，各包含 39 个库。
+
+Chrome 在 `/` 和 `/docs/` 下分别对英语、简体中文、繁体中文逐一切换 `main` → `0.x` → `main`，核对章节、查询参数和锚点保留。两个前缀均实测 API 搜索、对应版本源码链接和缺失页面的 HTTP 404。站点命令入口和版本的 4 项测试通过，三语各 122 章导航和 124 份 Markdown 通过内容检查。VitePress 用时 144.55 秒，保留包分块大小提示。守卫 `todo-development-docs` 用时 187.88 秒，退出 0。日志为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-versions.log`。 [正式站点条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-28 候选 968058847 的文档 {#rel-v01-968058847-docs}
 
 Windows x64 使用 Rust 1.99.0 从冻结候选 `968058847b995da88062e842cf2fd66313906ec8` 导出 39 个库并核对 4,378 个源码输入指纹。Rustdoc 私有链接和失效链接检查通过。站点接入接受同源导出，拒绝错误目标、过期锁文件和库、越界路径、缺失 crate、错误 feature、变更的 README、模板、配置与新源码。站点的 4 项入口和版本测试通过，每语检查 122 个导航章节和 124 份 Markdown。

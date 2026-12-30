@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 用 `968058847` 构建三语文档，接入已归档的独立 `fa485da85` 站点作为本机 `0.x`。Chrome 在双前缀逐语实测版本来回切换、路径保留、两版 API 搜索、源码链接及 404。正式版本来源、域名、TLS 和部署权限继续单独跟踪。 [独立版本演练](audits/laravel-rust-navigation.md#rel-v01-968058847-independent-versions)
+
 2026-12-30 用 `fa485da85` 与 `968058847` 的原生 Windows x64 轻量制品补验 SQLite 升级、回滚及备份恢复。三条迁移、隔离账号和部署配置保持一致，每步通过实际 HTTP、Artisan 和 Ctrl+C。 [Windows SQLite 回滚](audits/rel-v01-distribution.md#rel-v01-968058847-windows-sqlite-rollback)
 
 2026-12-28 完成 `968058847` 的 REL-V01 本机集中验收。候选包含本轮数据库查询调用位置、MySQL BLOB 默认值、Telescope 媒体类型、Pulse 明细表及独立验收应用端口修复。已核对源码、两份锁文件、八组依赖图、完整安装投影、测试目标发现、品牌和命名。Windows x64、Rust 1.99.0 通过工作区与独立清单的格式和全目标严格 Clippy。E07 沿用现有分工。 [候选门禁](audits/rel-v01-msrv.md#rel-v01-968058847-workspace) · [实机及发布条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
