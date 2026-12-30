@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 三语 Unix 进程示例在 Docker Desktop 的 Linux x86_64 实测 12 项，Windows 延迟回调和 Artisan 交互提示另验六项。修订后的九份指南与 `968058847` 的 39 库 Rustdoc 联合构建，在双前缀通过三语浏览器和源码搜索。本轮直接执行 386 项，涉及 16 个文档页面。 [进程生命周期与站点集成](audits/laravel-rust-navigation.md#lr06-process-lifecycle-and-rustdoc)
+
 2026-12-30 从三语响应章节提取 48 个正文示例，在 `968058847` 实测实际 HTTP 处理器、Blade、失败状态、HEAD、流式 JSON 及 SSE 结束行为。 [HTTP 响应示例](audits/laravel-rust-navigation.md#lr06-http-response-examples)
 
 2026-12-30 用 `968058847` 的实际应用骨架运行 45 项三语应用测试示例。SQLite 自动迁移、事务播种、HTTP 与测试宏通过。Faker 示例已同步改用实例的 `reseed`，并复验相同种子的序列与三语站点。 [应用测试示例](audits/laravel-rust-navigation.md#lr06-application-test-examples)

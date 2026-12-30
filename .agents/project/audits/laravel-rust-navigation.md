@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语进程生命周期与修订指南集成 {#lr06-process-lifecycle-and-rustdoc}
+
+从每语 `digging-deeper/processes.md` 提取四个 Unix 专用示例，通过 Docker Desktop 的 Linux x86_64 Bookworm 环境用 Rust 1.99.0 编译。锁定 `968058847` 的原始依赖，执行 `cargo test --locked --offline -p openrust-framework --test lr06_process_docs -- --test-threads=1 --nocapture`。真实 `/bin/sh` 核对环境与输出、等待标准错误标记、伪终端的三个标准流和附着时不留缓冲，以及 SIGUSR1 触发的退出码和终止前输出。共 12 项通过，零忽略。守卫 `lr06-linux-examples` 用时 984.06 秒，退出 0，日志 `target/tmp/lr06-contracts/unix-examples.log`。独立原生 Linux 发布主机按平台账本继续验收。
+
+Windows x64 另执行 `helpers.md` 的延迟回调和 `testing/console-tests.md` 的交互命令，各语言均通过。HTTP 例使用临时目录内的输出文件，成功请求结束后产生文件，400 请求跳过普通回调。Artisan 实际读取问题及确认脚本。守卫 `rel-v01-api` 六项通过，8.64 秒退出 0。日志 `target/tmp/lr06-contracts/lifecycle-first.log`。
+
+将截至 `1e248b7ee` 的九份修订指南接入 `968058847` 已验的 Rustdoc 导出。锁定依赖的 VitePress 构建通过。在 `/` 和 `/docs/` 用 Chrome 逐语检查三个修订页面的示例和 API 清单，并验证桌面及移动导航、39 库的源码链接与真实搜索。守卫 `todo-development-docs` 的构建、指南与 API 集成命令分别为 111.94、10.08、39.53 秒，全部退出 0。日志 `target/tmp/lr06-contracts/site-integrated.log`。 [正式托管与发布条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-30 三语 HTTP 响应示例 {#lr06-http-response-examples}
 
 从三语 `the-basics/responses.md` 提取响应构造和流式响应各节的 16 个代码块，链接 `968058847` 默认框架，以 Windows x64、Rust 1.99.0 在独立 HTTP 应用中注册并请求示例处理器。验证文本、二进制、JSON、201／202／204、HEAD 无正文、原生 `http::Response` 和读取请求参数的 `Responsable`。自定义响应的非法路由参数返回 404。Blade 验证普通值转义、受信 HTML 和响应头，流式消费者验了文本顺序、JSON 数组／对象以及 SSE 的默认和关闭结束事件。
