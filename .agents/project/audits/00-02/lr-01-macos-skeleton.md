@@ -1,5 +1,11 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 968058847 完整制品的启动错误传播 {#rel-v01-968058847-full-startup-classification}
+
+用冻结候选的原生 Windows x64 完整 ZIP 和 Linux x86_64 完整 Release 镜像实测。两种制品在设备管理启用时拒绝不受支持的会话驱动，错误指出 `UserServiceProvider` 及原生数据库／Redis 会话要求。对显式关闭设备管理的应用，继续验证框架拒绝未知会话驱动和不合法的会话表名。其余拒绝覆盖未知广播队列连接、邮件传输、哈希驱动与 bcrypt 轮数。
+
+每个平台以真实服务器、`route:list --json` 及 `config:cache` 各运行七条拒绝路径，共 42 次。均退出 1，标准输出为空，且未写配置快照。修正后同一安装成功缓存 `database` 驱动与 `main.test_sessions`，再从缓存读取命名首页。Windows 应用 PATH 只含 System32，Linux 夹具禁用网络。守卫 `rel-v01-full-startup` 两项用时 1.55 秒和 6.91 秒，退出 0。日志为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-full-startup-final.log`。 [轻量制品对照](#rel-v01-968058847-startup-classification)
+
 ## 968058847 轻量制品的启动错误传播 {#rel-v01-968058847-startup-classification}
 
 原生 Windows x64 轻量程序和 Docker Desktop 的 Linux x86_64 轻量 OCI 都使用 Rust 1.99.0 构建。实际服务入口、`artisan route:list --json` 和 `artisan config:cache` 分别拒绝无效会话驱动、会话表名、广播队列、默认邮件器、密码哈希驱动与 bcrypt 轮数。两个平台各执行 18 条失败路径，均退出 1，标准错误保留相应配置段，未发布配置缓存。

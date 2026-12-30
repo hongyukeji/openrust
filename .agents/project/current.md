@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 用 `968058847` 的 Windows x64 与 Linux x86_64 完整制品补验 42 次启动拒绝，覆盖用户设备 Provider、框架会话、广播、邮件和哈希。错误安全退出且未写缓存，修正后实际 Artisan 成功生成缓存并读出路由。 [完整制品启动证据](audits/00-02/lr-01-macos-skeleton.md#rel-v01-968058847-full-startup-classification)
+
 2026-12-30 用 `968058847` 的原生 Windows x64 完整 ZIP，在隔离 MySQL 和 Redis 上补验两副本会话、双账号隔离、改密失效、头像异步清理、动态口令及单次恢复码。实际数据库与 Redis Worker 均消费对应作业。 [双副本实测](audits/00-03/init-full.md#rel-v01-968058847-windows-full-accounts)
 
 2026-12-30 用 `968058847` 构建三语文档，接入已归档的独立 `fa485da85` 站点作为本机 `0.x`。Chrome 在双前缀逐语实测版本来回切换、路径保留、两版 API 搜索、源码链接及 404。正式版本来源、域名、TLS 和部署权限继续单独跟踪。 [独立版本演练](audits/laravel-rust-navigation.md#rel-v01-968058847-independent-versions)
