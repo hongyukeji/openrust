@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语 HTTP 客户端示例 {#lr06-http-client-examples}
+
+从三语 `digging-deeper/http-client.md` 提取全部 9 个 Rust 示例，在 Windows x64、Rust 1.99.0 与锁定依赖的冻结框架 `968058847` 上运行，共 27 项通过。实际回环服务覆盖 Digest 成功挑战、带编码路径的模板参数、401 后修改重放请求、拒绝未允许地址、批处理的 404、重定向及拒连事件、网络统计和分块流。替身使用 503 后重试成功并核对实际调用计数。
+
+用临时自签名回环 HTTPS 实测默认拒绝，只允许该请求显式关闭验证，并确认后续默认请求仍拒绝。WebSocket 将示例地址换成本机 `ws://` 后实测 Bearer 握手、101 和接收文本帧，正式 `wss://` 服务继续按目标部署验收。守卫 `rel-v01-docs-http` 用时 18.08 秒，退出 0，日志 `target/tmp/lr06-contracts/http-cargo.log`。 [现有正式目标条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-30 三语容器、上下文与实际入口示例 {#lr06-container-and-entry-examples}
 
 与冻结候选 `968058847` 相同的 Windows x64 默认框架和 Rust 1.99.0。从三语正文提取 `architecture-concepts/container.md` 的全部 29 个 Rust 代码块，执行 87 项。验证绑定、作用域、异步工厂、构造注入、接口投影、参数与上下文属性。Storage 和 CurrentUser 的两个示例构造了公开参数定义；真实磁盘与守卫注入行为继续复用各自专项证据。守卫 `rel-v01-api` 用时 18.02 秒，退出 0，日志 `target/tmp/lr06-contracts/wiring-first.log`。
