@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 在 `968058847` 补验两库 TLS 与快照五项、Windows 轻量程序的两库主备提升与原会话恢复、Linux 轻量镜像的 MySQL 原生 Unix 套接字，以及 MariaDB 11.8.10 的事务重试和迁移重跑。另有三库连接池 11 项通过。 [数据库消费者](audits/rel-v01-msrv.md#rel-v01-968058847-database-consumers)
+
 2026-12-30 Docker Desktop 的 Linux x86_64 轻量镜像 `fa485da85` → `968058847` → `fa485da85` 实测通过。PostgreSQL 三条迁移、业务记录和挂载文件保留，升级和切回各接续一个停机期间入队的任务。实机、SCM、正式文档和分发权限继续分项跟踪。 [Linux 轻量回滚](audits/rel-v01-distribution.md#rel-v01-968058847-linux-postgres-rollback) · [外部条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)
 
 2026-12-30 用 `968058847` 的 Windows x64 与 Linux x86_64 完整制品补验 42 次启动拒绝，覆盖用户设备 Provider、框架会话、广播、邮件和哈希。错误安全退出且未写缓存，修正后实际 Artisan 成功生成缓存并读出路由。 [完整制品启动证据](audits/00-02/lr-01-macos-skeleton.md#rel-v01-968058847-full-startup-classification)

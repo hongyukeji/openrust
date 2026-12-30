@@ -1,5 +1,19 @@
 # REL-V01 最低工具链
 
+## 968058847 数据库 TLS、快照及主备切换 {#rel-v01-968058847-database-consumers}
+
+Windows x64／Rust 1.99.0 对冻结源码执行 `cargo test --locked --offline --no-fail-fast --manifest-path tests/acceptance/Cargo.toml --test database_tls -- --test-threads=1 --nocapture`。两个 Rust 入口调用五项框架用例，均通过。隔离 MySQL 8.4.13 实测证书链和服务器身份的区分、双向 TLS 查询、两种 Artisan 建库配置以及 SQL 快照擦除与恢复。隔离 PostgreSQL 18.7 实测传输模式、客户端身份、启动参数、建库，以及 SQL 与归档快照恢复。错误证书和拒连按预期失败，失败转储无遗留文件。Windows 客户端复用此前核验的 MySQL 8.4.13 和 PostgreSQL 18.7。守卫 `rel-v01-api` 用时 695.66 秒，退出 0。
+
+以 `database_promotion` 夹具启动已核对摘要的 `968058847` 原生 Windows x64 轻量程序，分别在隔离 MySQL 8.4.13 和 PostgreSQL 18.7 搭建主备。主节点停止、备节点实际提升后，原应用进程通过同一地址恢复，迁移状态及探针数据一致，同一 Cookie 延续原数据库会话。两库均真实撤销并重跑最后一条迁移，应用进程保持运行。守卫 `rel-v01-8e97c` 两项通过，用时 41.52 秒，退出 0。
+
+Docker Desktop 的 Linux x86_64 轻量镜像通过原生 MySQL Unix 套接字。两容器共享临时套接字，网络被禁用，MySQL 报告 `skip_networking=1`，应用 TCP 配置指向回环端口 1。三条迁移、幂等重跑、首页和健康页通过，错误套接字与在套接字上强制 TLS 均退出 1。守卫 `rel-v01-unix-socket` 用时 18.19 秒，退出 0。
+
+隔离 MariaDB 11.8.10 复用冻结框架的两个 Rust 用例，验证首选 TLS 仅在不可用时回退、强制 TLS 拒绝明文及快照冲突只重试外层事务。用同候选 Windows 轻量程序执行三条迁移，重跑无待执行项。明文夹具显式设置 `ssl-mode=disabled`。守卫 `rel-v01-api` 用时 8.25 秒，退出 0。
+
+同一冻结源码执行 `cargo test --locked --offline -p openrust-framework --test database_pool_health -- --test-threads=1 --nocapture`，对真实 MySQL 8.4.13、PostgreSQL 18.7 和 SQLite 共通过 11 项。验证服务端空闲连接卡死时并发换出、连接寿命与过期回收、连接初始化共享获取期限，以及 SQLite 会话复用和文件池重开。守卫 `rel-v01-api` 用时 101.67 秒，退出 0。
+
+原始记录在 `target/tmp/artisan-db-sqlsrv/rc-968058847/` 的 `exact-database-tls.log`、`exact-database-promotion.log`、`exact-linux-unix-socket.log`、`exact-mariadb-retry.log`、`exact-database-pool.log`。服务端数据库均为本机隔离 Docker 夹具。 [目标平台与部署条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 968058847 的冻结候选与预检 {#rel-v01-968058847-workspace}
 
 冻结 `968058847b995da88062e842cf2fd66313906ec8`。Git 归档的 SHA-256 为 `5e59a7b46fe378202f8bc79bb864927aff3c75d4c34b2bc4ae7b1151884d9e22`，文件清单与该提交的 8,129 个普通文件一致。两套锁文件与 `fa485da85` 相同；完整安装投影核对 69 个生成文件和 44 个默认 feature。Windows 和 Linux 的轻量、完整预设共八组普通与构建依赖检查通过，包版本和许可字段与 `fa485da85` 一致。
