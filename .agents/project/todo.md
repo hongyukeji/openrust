@@ -1686,6 +1686,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 直接执行容器全部 87 个三语示例及 Context、Prelude、Artisan、限流、URL 和进程的 51 个示例。Unix 专用示例的实际 TTY 与信号运行仍按目标平台记账。 [容器与入口示例](audits/laravel-rust-navigation.md#lr06-container-and-entry-examples)
 - [x] HTTP 客户端三语各九个 Rust 示例通过回环 HTTP、HTTPS、WebSocket 或替身消费者。正式 `wss://` 地址按部署范围单独验收。 [HTTP 客户端示例](audits/laravel-rust-navigation.md#lr06-http-client-examples)
 - [x] 使用冻结应用骨架执行三语应用测试、SQLite 和 HTTP 正文示例，共 45 项。Faker 实例的 `reseed` 已在三语修正并复验。 [应用测试示例](audits/laravel-rust-navigation.md#lr06-application-test-examples)
+- [x] 三语 HTTP 响应章节中的构造、原生及自定义响应、Blade、HEAD、流式 JSON 与 SSE 共 48 项通过真实 HTTP 内核。 [HTTP 响应示例](audits/laravel-rust-navigation.md#lr06-http-response-examples)
 - [x] 核对固定版的上游发行记录、升级指南、CI 客户端和骨架依赖变更。现行路径依赖与三语升级沿用已有消费者证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)
 - [x] 核对骨架的模型排序、测试身份及模型填充示例。Windows x64 默认组合与真实 MySQL、PostgreSQL 的消费者通过。 [集中验收](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers)
 - [x] Windows x64 通过三语的 255 个 Artisan 示例、表单请求及自定义规则生成发布和实际 HTTP 消费者。 [教程验收](audits/testing-rust.md#windows-artisan-tutorials)

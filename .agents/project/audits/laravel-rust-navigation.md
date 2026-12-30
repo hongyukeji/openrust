@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语 HTTP 响应示例 {#lr06-http-response-examples}
+
+从三语 `the-basics/responses.md` 提取响应构造和流式响应各节的 16 个代码块，链接 `968058847` 默认框架，以 Windows x64、Rust 1.99.0 在独立 HTTP 应用中注册并请求示例处理器。验证文本、二进制、JSON、201／202／204、HEAD 无正文、原生 `http::Response` 和读取请求参数的 `Responsable`。自定义响应的非法路由参数返回 404。Blade 验证普通值转义、受信 HTML 和响应头，流式消费者验了文本顺序、JSON 数组／对象以及 SSE 的默认和关闭结束事件。
+
+每语 16 项通过，共 48 项，零失败和忽略。守卫 `rel-v01-api` 用时 11.69 秒，日志 `target/tmp/lr06-contracts/responses-retry.log`。文件下载、Cookie 和会话闪存的其余示例继续沿各节已有消费者及后续验收记录。 [冻结候选 HTTP 基线](rel-v01-msrv.md#rel-v01-968058847-workspace)
+
 ## 2026-12-30 三语应用测试与 Faker 示例 {#lr06-application-test-examples}
 
 用 `cargo build --locked --offline --lib -p openrust --no-default-features` 取得 `968058847` 实际应用骨架和对应框架库。Windows x64、Rust 1.99.0 从三语 `testing/getting-started.md`、`testing/database-testing.md` 和 `testing/http-tests.md` 提取用例，直接编译 `#[openrust::test]`、`#[tokio::test]`、`#[seeder]` 原写法。每语 15 项通过，在实际骨架上验证默认 SQLite 迁移、文件夹具、事务播种、重复播种去重、HTTP GET／HEAD、测试环境以及可重复的 Faker 序列。未在本批重跑 MySQL 与 PostgreSQL 的独立教程组合。
