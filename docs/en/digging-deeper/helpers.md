@@ -130,7 +130,7 @@ For civil dates, relative formatting uses calendar arithmetic across the full `c
 
 Use `openrust::time::ExactDuration` for a nonnegative elapsed duration. It accepts a `std::time::Duration` or a Jiff span and resolves calendar units from the current UTC clock. A representable negative span becomes `Duration::ZERO`. A span that moves the clock outside the supported range becomes `Duration::MAX`. Use `openrust::time::Moment` for relative delays or absolute timestamps. Convert it into a queue `Delay` with `.into()`.
 
-`now` and `today` read the application timezone when passed `None`. Pass a `DateTimezone` to choose an IANA timezone explicitly. `today` starts at local midnight.
+`openrust::support::now(None)` and `today(None)` read the timezone from the current application scope. Outside that scope, pass an explicit `DateTimezone`. `today` starts at local midnight.
 
 Use `plus` or `minus` with a signed `DateInterval`. `MonthOverflow::Carry` carries extra days into the next month and `Clamp` stops at the last day. Helpers from `microseconds` to `years` construct intervals.
 
@@ -368,7 +368,7 @@ Serialization returns a `Result`: non-finite numbers fail. `from_array` supports
 
 ## Lottery {#lottery}
 
-Use `openrust::lottery::Lottery` for a boolean draw. `Lottery::odds(1, 100).draw()` selects a fresh result each call. Zero total always loses under normal sampling. In an application test call `app.scope(async { Lottery::fix([true, false]) }).await` to set the next draws across that application. Session cleanup draws before the handler. `always_win`, `always_lose`, and `determine_results_normally` control or restore application-wide draws. The callback-oriented `openrust::support::Lottery` remains available for typed branch results.
+Use `openrust::lottery::Lottery` for a boolean draw. `Lottery::odds(1, 100).draw()` selects a fresh result each call. Zero total always loses under normal sampling. In an application test call `app.scope(async { Lottery::fix([true, false]) }).await` to set the next draws across that application. For a normal web request, the session cleanup draw occurs after the handler and after the session is saved. `always_win`, `always_lose`, and `determine_results_normally` control or restore application-wide draws. The callback-oriented `openrust::support::Lottery` remains available for typed branch results.
 
 ## Probability callbacks
 

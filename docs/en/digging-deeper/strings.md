@@ -27,6 +27,8 @@ The module also provides `uuid` and `ulid`. Passwords of at least three characte
 
 Import `Str` from `openrust::support`. `Str::of` creates a chainable `Stringable`. Length, indexing, slicing, and reversal operate on Unicode scalar values. A combined grapheme can span several positions. Negative offsets count from the end.
 
+`value()` and `to_string()` borrow the text. Use `into_string()` to keep an owned `String` after a temporary chain ends.
+
 ```rust
 use openrust::support::Str;
 
@@ -118,7 +120,7 @@ Pass an `InflectionLanguage` to `plural_in`, `singular_in`, `plural_studly_in`, 
 ```rust
 use openrust::support::{InflectionLanguage, Str};
 
-let french = Str::of("cheval").plural_in(2, InflectionLanguage::French).to_string();
+let french = Str::of("cheval").plural_in(2, InflectionLanguage::French).into_string();
 let turkish = Str::plural_in("araba", 2, InflectionLanguage::Turkish);
 assert_eq!(french, "chevaux");
 assert_eq!(turkish, "arabalar");
@@ -153,7 +155,7 @@ use openrust::support::Str;
 let title = Str::of("helloWorld__École")
     .when_contains(&["World"], false, |value| value.headline())
     .swap(&[("World", "世界")])
-    .to_string();
+    .into_string();
 
 assert_eq!(title, "Hello 世界 École");
 assert_eq!(Str::pad_both("中", 6, "é🙂"), "é🙂中é🙂é");

@@ -130,7 +130,7 @@ assert_eq!(Arr::flatten(&json!([1,[2,[3]]]), Some(1))?, [json!(1),json!(2),json!
 
 用 `openrust::time::ExactDuration` 表示非負精確時長，可從 `std::time::Duration` 或 Jiff 區間轉換，日曆單位依目前 UTC 時鐘計算。可表示的負區間會轉換為 `Duration::ZERO`，使時鐘超出支援範圍的區間會轉換為 `Duration::MAX`。用 `openrust::time::Moment` 表示相對延遲或絕對時間點，可透過 `.into()` 轉換為佇列 `Delay`。
 
-`now` 和 `today` 傳入 `None` 時讀取應用時區。傳入 `DateTimezone` 可明確選擇 IANA 時區。`today` 取當地零點。
+`openrust::support::now(None)` 和 `today(None)` 從目前的應用程式作用域讀取時區。在作用域外須明確傳入 `DateTimezone`。`today` 取當地零點。
 
 `plus` 和 `minus` 接收有號的 `DateInterval`。`MonthOverflow::Carry` 將多出的天數進位到下個月，`Clamp` 則取月底。使用 `microseconds` 至 `years` 建立區間。
 
@@ -368,7 +368,7 @@ assert!(JsonSchema::from_array(json!({"type": "unknown"})).is_err());
 
 ## 機率抽樣 {#lottery}
 
-使用 `openrust::lottery::Lottery` 進行布林抽樣。`Lottery::odds(1, 100).draw()` 每次產生一次新結果。正常抽樣時分母為零永遠不中。在應用程式測試中，呼叫 `app.scope(async { Lottery::fix([true, false]) }).await` 設定該應用程式後續的抽樣結果。工作階段清理先於處理器抽樣。透過 `always_win`、`always_lose` 和 `determine_results_normally` 控制或恢復整個應用程式的抽樣。需要型別化分支回呼時可使用 `openrust::support::Lottery`。
+使用 `openrust::lottery::Lottery` 進行布林抽樣。`Lottery::odds(1, 100).draw()` 每次產生一次新結果。正常抽樣時分母為零永遠不中。在應用程式測試中，呼叫 `app.scope(async { Lottery::fix([true, false]) }).await` 設定該應用程式後續的抽樣結果。一般的 Web 請求會在處理器回傳且工作階段儲存後，為工作階段清理抽樣。透過 `always_win`、`always_lose` 和 `determine_results_normally` 控制或恢復整個應用程式的抽樣。需要型別化分支回呼時可使用 `openrust::support::Lottery`。
 
 ## 機率回呼
 

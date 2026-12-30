@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-30 三语字符串、日期和测试替身示例 {#lr06-utilities-examples}
+
+主线 `f2cb31d0f` 同步后，复用冻结候选 `968058847` 的 Windows x64 默认框架制品和锁定依赖。对照固定 v0.3.0 字符串、时间与任务入口，直接从三语 `strings.md`、`helpers.md`、`concurrency.md` 和 `testing/mocking.md` 提取正文 Rust 示例，交给 Rust 1.99.0 `rustc --test --edition=2024` 编译并运行。每语 36 项通过，覆盖字符计数、Markdown、正则、类型化数组、日期与时区、计时、重试、JSON Schema、同步任务、Facade spy 和测试时钟。需要应用状态的示例在独立消费者中执行；延迟回调的文件写入示例另验。
+
+两处字符串示例原先把 `Stringable::to_string()` 对临时值的借用保存到下一条语句，三语各两处复现 `E0716`。改用返回有所有权的 `String` 的 `into_string()`，已有公开签名不变。另用配置为 `Asia/Taipei` 的应用核对隐式时区和作用域外的显式 UTC。HTTP 会话测试使用可区分顺序的固定抽样，验证处理器先抽样，随后会话保存和清理，并纠正三语正文的原顺序。包含两个补充消费者在内共 110 项通过，零忽略。守卫 `rel-v01-api` 用时 10.98 秒，日志 `target/tmp/lr06-contracts/utilities-final.log`。
+
+同一三语改动通过锁定 npm 依赖、站点构建及 Chrome 在 `/` 和 `/docs/` 的桌面与移动导航。每语 122 章导航和 124 份 Markdown 通过内容检查，两个前缀各核对 7,338 条章节锚点。继续沿用冻结候选既有 Rustdoc 与制品证据。记录位于 `target/tmp/lr06-contracts/site-utilities.log`。 [固定上游字符串](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/strings.md) · [冻结文档制品](#rel-v01-968058847-docs)
+
 ## 2026-12-30 独立归档版本切换 {#rel-v01-968058847-independent-versions}
 
 在 Windows x64 用 `968058847` 的站点源码和 Rustdoc 构建 `main`，经 `DOCS_SNAPSHOTS` 接入 `fa485da85` 已归档的三语站点作为本机 `0.x` 输入。旧站点 ZIP 的 SHA-256 为 `d09ba740d8ee1728c9928645aed667a422d75701c0a291fbce1bbf96446e19e0`。两版 API 清单绑定不同源码 SHA，各包含 39 个库。

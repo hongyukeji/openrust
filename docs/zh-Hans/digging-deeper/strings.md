@@ -27,6 +27,8 @@ let id = openrust::str::uuid7();
 
 从 `openrust::support` 导入 `Str`。`Str::of` 返回可链式操作的 `Stringable`。长度、索引、截取和反转以 Unicode 标量值为单位。一个组合字素可能占多个位置。负偏移从末尾计算。
 
+`value()` 和 `to_string()` 借用内部文本。需要在临时对象的链式调用结束后继续使用结果时，用 `into_string()` 取得有所有权的 `String`。
+
 ```rust
 use openrust::support::Str;
 
@@ -118,7 +120,7 @@ assert_eq!(
 ```rust
 use openrust::support::{InflectionLanguage, Str};
 
-let french = Str::of("cheval").plural_in(2, InflectionLanguage::French).to_string();
+let french = Str::of("cheval").plural_in(2, InflectionLanguage::French).into_string();
 let turkish = Str::plural_in("araba", 2, InflectionLanguage::Turkish);
 assert_eq!(french, "chevaux");
 assert_eq!(turkish, "arabalar");
@@ -153,7 +155,7 @@ use openrust::support::Str;
 let title = Str::of("helloWorld__École")
     .when_contains(&["World"], false, |value| value.headline())
     .swap(&[("World", "世界")])
-    .to_string();
+    .into_string();
 
 assert_eq!(title, "Hello 世界 École");
 assert_eq!(Str::pad_both("中", 6, "é🙂"), "é🙂中é🙂é");
