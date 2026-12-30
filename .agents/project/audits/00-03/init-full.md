@@ -1,5 +1,13 @@
 # Artisan 完整初始化验收
 
+## 968058847 原生 Windows 完整制品双副本认证 {#rel-v01-968058847-windows-full-accounts}
+
+核对原生 Windows x64 完整 ZIP 与解包程序的 SHA-256，分别为 `47215561eb54143bfbe47c99303e224f3bc73e6e489b00053e20c2432773d6cd` 与 `1f80b2576ccb33d57388212818650b7eeb72a56db3f26ea3d805ca4af611b69a`。在隔离 MySQL 8.4.13 和 Redis 8.12.0 上执行 `package:discover`、`migrate`，由两个实际应用进程提供 HTTP 服务。以相互独立的 Cookie 容器核对双账号隔离、跨副本注销和登录。副本一改密返回 200，另一个旧会话在副本二返回 401，旧密码返回 422，新密码可重新登录，另一账号保持有效。
+
+头像验过非法输入拒绝、上传和跨副本读取，删除返回 202，实际数据库 Worker 消费作业后文件消失且 HTTP 返回 404。独立 Redis Worker 也完成初始化自检作业。双因素流程验证未确认密码返回 423、错误动态口令返回 422、正确口令通过。八个恢复码唯一，成功消费后被替换，其余七个保持一致。另一会话在另一副本重用旧恢复码返回 422，仍无法访问资料。关闭双因素后恢复码列表清空。
+
+本机探针复用 `install_full` 的 HTTP、进程及 Docker 夹具，并从完整 ZIP 直接启动冻结程序。守卫 `rel-v01-8e97c` 运行 `cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --features delivery --test install_full -- --exact frozen_windows_full_accounts --nocapture`，定向一项通过，退出 0，用时 79.00 秒。前次探针复用同一账号触发共享登录限流，最终改用独立改密账号并保留限流。日志为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-windows-full-auth-final.log`。 [冻结完整 ZIP](../extension-release-licenses.md#rel-v01-968058847-windows-full-zip)
+
 ## 968058847 的原生 Windows 安装预检 {#rel-v01-968058847-windows-install-plan}
 
 将 `968058847` 的 Git 归档解包到隔离的带空格路径，用冻结候选的原生 Windows x64 轻量程序启动 Artisan。`list` 与 `install:full --help` 声明完整安装及 `--dry-run`。只读计划列出 MySQL、用户网页、Webhook、数据库翻译与 Inertia 等实际完整预设项目。

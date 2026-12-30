@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 用 `968058847` 的原生 Windows x64 完整 ZIP，在隔离 MySQL 和 Redis 上补验两副本会话、双账号隔离、改密失效、头像异步清理、动态口令及单次恢复码。实际数据库与 Redis Worker 均消费对应作业。 [双副本实测](audits/00-03/init-full.md#rel-v01-968058847-windows-full-accounts)
+
 2026-12-30 用 `968058847` 构建三语文档，接入已归档的独立 `fa485da85` 站点作为本机 `0.x`。Chrome 在双前缀逐语实测版本来回切换、路径保留、两版 API 搜索、源码链接及 404。正式版本来源、域名、TLS 和部署权限继续单独跟踪。 [独立版本演练](audits/laravel-rust-navigation.md#rel-v01-968058847-independent-versions)
 
 2026-12-30 用 `fa485da85` 与 `968058847` 的原生 Windows x64 轻量制品补验 SQLite 升级、回滚及备份恢复。三条迁移、隔离账号和部署配置保持一致，每步通过实际 HTTP、Artisan 和 Ctrl+C。 [Windows SQLite 回滚](audits/rel-v01-distribution.md#rel-v01-968058847-windows-sqlite-rollback)
