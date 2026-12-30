@@ -1840,7 +1840,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [x] **P0-10 本机 Windows x64 登录会话托管**。`968058847` 的两套 ZIP 实测定时拉起、应用异常退出后的自动换进程、正常关停退出 0、重启后 HTTP 与实际 Worker 恢复。 [轻量托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-default-hosting) · [完整托管](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-full-hosting)
 - [x] **P0-11 本机 Rustdoc 与三语站点子项**。`968058847` 的 39 库独立 Rustdoc 和集成站点通过双前缀验收。接入独立旧站点归档后，根路径和 `/docs/` 均用 Chrome 实测三语来回切版、保留定位及两版 API 搜索和源码页。 [快照与验收](audits/laravel-rust-navigation.md#rel-v01-968058847-docs) · [独立版本演练](audits/laravel-rust-navigation.md#rel-v01-968058847-independent-versions)
 - [x] **P0-12 本机制品与摘要核查**。三套构建输入及来源与主线对应。两套 Windows ZIP、两套 Linux OCI 镜像、Rustdoc 和三语站点 ZIP 摘要已复算。[分发前候选账本](audits/rel-v01-distribution.md#rel-v01-p0-12-artifacts)
-- [x] **P0-12 本机升级及回滚演练**。`968058847` 完整 Linux 镜像通过 MySQL 迁移重跑、业务数据与 Redis 作业恢复。Windows x64 轻量 ZIP 已在同一候选补验 SQLite 升级、切回、备份恢复及真实 HTTP。Linux 轻量镜像配 PostgreSQL 保留此前实测。 [当前 Windows 回滚](audits/rel-v01-distribution.md#rel-v01-968058847-windows-sqlite-rollback) · [当前 Linux 回滚](audits/rel-v01-distribution.md#rel-v01-968058847-rollback) · [历史演练](audits/rel-v01-distribution.md#rel-v01-p0-12-rollback)
+- [x] **P0-12 本机升级及回滚演练**。`968058847` 完整 Linux 镜像配 MySQL 和 Redis，轻量 Linux 镜像配 PostgreSQL，轻量 Windows x64 ZIP 配 SQLite，分别实测从旧版升级并切回。验证迁移与业务数据保留、实际 HTTP 和适用的队列恢复或 SQLite 备份恢复。 [Windows 轻量](audits/rel-v01-distribution.md#rel-v01-968058847-windows-sqlite-rollback) · [Linux 轻量](audits/rel-v01-distribution.md#rel-v01-968058847-linux-postgres-rollback) · [Linux 完整](audits/rel-v01-distribution.md#rel-v01-968058847-rollback)
 - [x] **P0-12 本机依赖许可盘点**。四套 Cargo 图、实际 Debian 运行包和文档依赖均已核对，补充许可与 MPL 对应源包已校验。需确认的原声明和正式随附条件单独登记。[依赖许可与证据包](audits/rel-v01-distribution.md#rel-v01-p0-12-licenses)
 - [x] **P0-12 本机许可随附及源码取件**。补入维护者原文和仓内嵌套声明。六份候选的许可随附包、四套应用的离线 MPL 源码获取及全部制品摘要通过。[随附材料与摘要](audits/rel-v01-distribution.md#rel-v01-p0-12-attachments)
 - [x] **P0-12 本机下载入口**。`968058847` 的两套 Windows ZIP、两套 Linux OCI、Rustdoc、三语站点和六份匹配许可通过回环下载、错配拒绝和 14 项摘要校验。八份不同 MPL 源码、75 个 Debian 源版本和 241 个文件均已复核。 [同候选六组取件](audits/rel-v01-distribution.md#rel-v01-968058847-all-downloads)
@@ -1848,7 +1848,7 @@ macOS 做本地开发与安装回归。Linux x86_64 原生环境验证 Release �
 - [ ] **候选现场环境**。原生 Linux x86_64 需要隔离主机及非交互 Docker 权限。Windows 需要 ARM64 目标机、无 Rust 工具链的独立环境，以及已选定的服务托管方式和 SCM 权限。macOS 目标机、正式 TLS、真实服务与分发授权分别按平台和专项账本接续。
 - [ ] **P0-11 正式文档托管**。需要确认用于分发的独立 `0.x` 版本来源及目标域名、部署前缀、TLS 和获准的部署权限。条件具备后，在实际托管地址复验版本切换、三语入口、Rustdoc 源码页与搜索、资源路径和 404 行为。
 - [ ] **REL-V01 最终交付快照与项目生产回归**。按 P0-08、P0-09 在原生 Linux 环境记录各组合的提交、依赖、工具链、制品、命令和结果。[历史回归](audits/project-validation-2026-11-23.md)仅覆盖当时 21 包、403 目标。
-- [ ] **最终 Windows 矩阵**。`fa485da85` 的两套 ZIP 与登录会话托管通过，Windows x64 Docker Desktop WSL2 后端已有同版本实测。系统级 SCM、开机拉起、正式服务账号、独立无工具链主机、ARM64 和纳入交付的其他 Docker 后端继续待验。 [本机两套制品](audits/rel-v01-windows-hosting.md#rel-v01-fa485da85-windows-full-hosting) · [恢复条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
+- [ ] **最终 Windows 矩阵**。`968058847` 的两套 ZIP 与登录会话托管通过，Windows x64 Docker Desktop WSL2 后端已有同版本实测。系统级 SCM、开机拉起、正式服务账号、独立无工具链主机、ARM64 和纳入交付的其他 Docker 后端继续待验。 [本机两套制品](audits/rel-v01-windows-hosting.md#rel-v01-968058847-windows-full-hosting) · [恢复条件](audits/rel-v01-windows-hosting.md#rel-v01-p0-10-windows-external)
 - [ ] **最终分发批准**：确定发布版本与目标硬件、复核实际交付物的依赖许可和升级说明，完成用户验收后，再按明确授权改版本、打 tag、推送、创建 Release 或部署。当前 `0.0.0` 仍为开发版本，本地验收不代表已发布。
 
 <a id="webhook-recovery-handoff"></a>

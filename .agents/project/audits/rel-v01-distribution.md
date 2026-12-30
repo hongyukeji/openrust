@@ -1,5 +1,11 @@
 # REL-V01 分发前核查
 
+## 968058847 Linux x86_64 轻量镜像与 PostgreSQL 回滚 {#rel-v01-968058847-linux-postgres-rollback}
+
+在 Windows Docker Desktop 的 Linux x86_64 后端，用同一个 Nginx 和 PostgreSQL 18.7 隔离 Compose 环境，从轻量镜像 `fa485da85` 升级到 `968058847`，再切回原镜像。实际 OCI 索引摘要依次为 `676ab69c6a78f858ac844e59bcf93f4c6075cb31bce1b96edfb2b8b6619f517a`、`8bf8a28d19025e6656d224c17a2afce83190bfa58ff6b9c30d347592374c4d54` 和 `676ab69c6a78f858ac844e59bcf93f4c6075cb31bce1b96edfb2b8b6619f517a`。
+
+切版时实际更换应用容器并保留数据库和挂载目录。两个方向各跑两次迁移，三条迁移及批次、预置业务记录和静态文件均保持一致。两次关停期间入库的作业都由恢复后的常驻 Worker 消费，队列与失败账本为空。代理首页、健康页、静态资源及未知 API 的 GET／POST 404 均通过。初始版本还验证持锁作业在 SIGTERM 后继续跑完。守卫 `rel-v01-pg-fresh` 用时 96.88 秒，退出 0。日志为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-linux-light-rollback-final.log`。 [当前轻量制品](08-04/docker.md#rel-v01-968058847-linux-default) · [完整镜像演练](#rel-v01-968058847-rollback)
+
 ## 968058847 Windows x64 SQLite 升级与回滚 {#rel-v01-968058847-windows-sqlite-rollback}
 
 用 `fa485da85` 和 `968058847` 的实际 Windows x64 轻量 ZIP，先核对两份归档及解包程序的 SHA-256。在同一个带空格的部署路径与独立工作目录中依次运行旧程序、新程序及切回的旧程序。每步执行两次 SQLite 迁移和待执行检查，三条迁移与批次一致。每步通过配置与路由缓存、首页、健康页、静态文件、未知 API 的 GET／POST JSON 404，以及 Windows Ctrl+C 正常退出。部署配置的摘要保持一致。
@@ -281,6 +287,8 @@ Rust 1.99.0 按根锁文件重算 Windows x86_64 和 Linux x86_64 的轻量与�
 <a id="rel-v01-p0-12-approval"></a>
 
 ## 目标环境与正式分发批准
+
+2026-12-30 核对当前可用环境。主机为 Windows x64，当前进程无提升的管理员权限，Docker 当前后端为 Desktop 的 Linux x86_64。该机已保留两套 ZIP 的登录会话托管、Docker 后端及回环文档和下载证据。下表各项保留独立恢复条件。 [本机文档版本演练](laravel-rust-navigation.md#rel-v01-968058847-independent-versions)
 
 | 待验范围 | 恢复条件 |
 | --- | --- |
