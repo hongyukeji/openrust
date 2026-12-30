@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-30 从 `968058847` 的干净源码在 Windows x64 完成安装预检、完整首装、故障恢复和原位重装。44 项默认 feature、根锁文件和生成清单与冻结发布投影相符，应用定制保持，关闭默认 feature 的锁定检查通过。 [首装和重装](audits/00-03/init-full.md#rel-v01-968058847-windows-install-reinstall)
+
 2026-12-30 用 `968058847` 的 Windows 轻量程序在两库实际持锁时验证建库超时。MySQL 和 PostgreSQL 均在约两秒返回错误，释放锁后数据库服务器完成原建库请求，重跑迁移通过。 [建库超时与恢复](audits/rel-v01-msrv.md#rel-v01-968058847-database-creation-deadline)
 
 2026-12-30 在 `968058847` 补验两库 TLS 与快照五项、Windows 轻量程序的两库主备提升与原会话恢复、Linux 轻量镜像的 MySQL 原生 Unix 套接字，以及 MariaDB 11.8.10 的事务重试和迁移重跑。另有三库连接池 11 项通过。 [数据库消费者](audits/rel-v01-msrv.md#rel-v01-968058847-database-consumers)

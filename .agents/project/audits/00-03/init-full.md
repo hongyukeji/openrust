@@ -1,5 +1,13 @@
 # Artisan 完整初始化验收
 
+## 968058847 原生 Windows 完整首装与原位重装 {#rel-v01-968058847-windows-install-reinstall}
+
+从冻结候选 `968058847b995da88062e842cf2fd66313906ec8` 的干净归档，使用 Windows x64、Rust 1.99.0、隔离 MySQL 8.4.13 和 Redis 8.12.0 执行 `install_full` 的 `installation`。守卫 `rel-v01-api` 先执行 `cargo build --locked --offline --bin main --no-default-features`，397.78 秒退出 0。再执行 `cargo test --locked --offline --manifest-path tests/acceptance/Cargo.toml --test install_full -- --exact installation --test-threads=1 --nocapture`，1 项通过、5 项未选入，1,580.38 秒退出 0。测试只在临时副本加入验收命令和路由定制标记。
+
+完整安装计划和五条实际拒绝路径通过。首装实际发布资源、重编、迁移并启动应用。通过 HTTP 双副本会话、头像队列清理及双因素流程，实际 Redis Worker 完成自检。模拟 Cargo 不可用、迁移锁竞争及 Worker 强制退出后，原位重装成功，原环境文件、定制路由、清单和迁移文件集合保持一致。生成应用随后通过关闭默认 feature 的锁定检查。
+
+从重装完成后的临时应用核对 44 项默认 feature。生成的 `Cargo.toml` SHA-256 为 `79889182489e3293f411a479dd7d3f543aa4ac80aeef254de01538941c067e5d`，与冻结发布投影一致。根 `Cargo.lock` 的 SHA-256 为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e`，安装前后及发布投影一致。原始证据为 `target/tmp/artisan-db-sqlsrv/rc-968058847/exact-windows-install-reinstall.log` 和 `exact-windows-install-reinstall-locks.json`。 [冻结完整 ZIP](../extension-release-licenses.md#rel-v01-968058847-windows-full-zip) · [完整制品双副本](#rel-v01-968058847-windows-full-accounts)
+
 ## 968058847 原生 Windows 完整制品双副本认证 {#rel-v01-968058847-windows-full-accounts}
 
 核对原生 Windows x64 完整 ZIP 与解包程序的 SHA-256，分别为 `47215561eb54143bfbe47c99303e224f3bc73e6e489b00053e20c2432773d6cd` 与 `1f80b2576ccb33d57388212818650b7eeb72a56db3f26ea3d805ca4af611b69a`。在隔离 MySQL 8.4.13 和 Redis 8.12.0 上执行 `package:discover`、`migrate`，由两个实际应用进程提供 HTTP 服务。以相互独立的 Cookie 容器核对双账号隔离、跨副本注销和登录。副本一改密返回 200，另一个旧会话在副本二返回 401，旧密码返回 422，新密码可重新登录，另一账号保持有效。
