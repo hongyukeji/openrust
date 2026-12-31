@@ -110,6 +110,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 ## 工作階段快取 {#session-cache}
 
+應用程式骨架已在 `config/cache.rs` 中定義 `session` 快取儲存庫。若自行替換快取設定，請保留 `cache.stores.session`，並將其 `driver` 設為 `session`。
+
 在已啟動工作階段的路由中呼叫 `request.session()?.cache()?`。它與 `Cache::store(Some("session"))` 取得相同的儲存庫。快取項目隨目前的工作階段保存，支援常用快取操作和到期時間。`flush()` 只清除目前的快取命名空間，保留一般工作階段屬性與其他快取命名空間。重新產生工作階段 ID 會保留快取，使工作階段失效則會清空快取。
 
 ```rust

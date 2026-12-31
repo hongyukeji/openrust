@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语响应、会话与请求伪造防护示例 {#lr06-response-and-session-followup}
+
+同步 `26bf89cc4` 后复用 `968058847` 的默认框架、原始锁文件和 Windows x64 Rust 1.99.0。三语 `the-basics/responses.md` 剩余 25 个 Rust 代码块各自通过 HTTP 内核，共 75 项。覆盖两种缓存中间件及条件 304、JSON 业务信封和定制字段、Cookie 密文回传与按路径到期、下一请求闪存、具名处理器重定向、文件字节范围及 416、下载后删除和 HEAD 保留、Blade SSE 片段、下载流与响应宏错误。此前 48 项响应示例复用，本章三语全部 123 个 Rust 示例已有运行证据。
+
+三语 `session.md` 六个 Rust 示例和 `csrf.md` 的配置示例共 21 项通过。通过同一会话 Cookie 验证普通属性持久化、闪存到期、类型化抽取失败、阻塞请求逐次提交、自定义驱动注册和跨会话缓存隔离。精简配置缺少命名 `session` 缓存仓库时实测返回 500；保留该配置后读写通过，已在三语指南补明前提。当前候选的默认 CSRF 后备在缺令牌或令牌错配时返回 403，正确表单字段和请求头、排除目录及加密 XSRF Cookie 的属性通过。历史部署和其他会话后端的证据仍按原账本追溯。
+
+守卫 `rel-v01-api` 的两组独立消费者零失败、零忽略，日志和提取清单位于 `target/tmp/lr06-contracts/followup-final.log`、`session-passed.log`。修订指南接入冻结的 Rustdoc，经同一锁定依赖构建，三语各 122 个导航章节和 124 份 Markdown 通过。Chromium 的 `/` 与 `/docs/` 桌面和移动导航通过，每前缀复查 7,338 条章节锚点。守卫 `todo-development-docs` 三步均退出 0，日志 `target/tmp/lr06-contracts/followup-site-final.log`。 [上一批响应示例](#lr06-http-response-examples) · [正式托管条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-30 三语进程生命周期与修订指南集成 {#lr06-process-lifecycle-and-rustdoc}
 
 从每语 `digging-deeper/processes.md` 提取四个 Unix 专用示例，通过 Docker Desktop 的 Linux x86_64 Bookworm 环境用 Rust 1.99.0 编译。锁定 `968058847` 的原始依赖，执行 `cargo test --locked --offline -p openrust-framework --test lr06_process_docs -- --test-threads=1 --nocapture`。真实 `/bin/sh` 核对环境与输出、等待标准错误标记、伪终端的三个标准流和附着时不留缓冲，以及 SIGUSR1 触发的退出码和终止前输出。共 12 项通过，零忽略。守卫 `lr06-linux-examples` 用时 984.06 秒，退出 0，日志 `target/tmp/lr06-contracts/unix-examples.log`。独立原生 Linux 发布主机按平台账本继续验收。
@@ -177,11 +185,11 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `middleware.md` | `the-basics/middleware.md` | 已实测 CORS 预检、错误响应和应用隔离，以及流式响应结束后的中间件顺序。代理、主机边界和限流按各自账本跟踪。 [HTTP 中间件回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | The Basics | `requests.md` | `the-basics/requests.md` | 已实测 JSON、表单、独立查询字符串及原生 Axum 部件。文件上传和头部的各环境边界继续核对。 [原生请求往返](00-02/lr-02-routing.md#原生-request-往返与读取) · [文件上传](00-02/lr-02-routing.md#上传文件元数据与字节读取) |
 | The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 [类型化验证消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
-| The Basics | `responses.md` | `the-basics/responses.md` | 已实测 JSON、流式正文、Cookie 到期、下载文件名、视图及重定向。其余响应构造示例继续核对。 [响应 API 消费者](00-02/lr-02-routing.md#响应头构造与应用异常) · [流式正文](00-02/lr-02-routing.md#streamed-分块响应与生产者) |
+| The Basics | `responses.md` | `the-basics/responses.md` | 三语全部 123 个 Rust 示例已有 HTTP 内核运行证据，覆盖 JSON、流式正文、条件缓存、Cookie、文件、视图及重定向。 [本章示例及消费者](#lr06-response-and-session-followup) · [此前响应构造与流式示例](#lr06-http-response-examples) |
 | The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 [按处理器生成链接](00-02/lr-02-routing.md#按处理器生成-url) · [签名 HTTP 回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
-| The Basics | `session.md` | `the-basics/session.md` | HTTP 和 Artisan 已验应用时钟、真实三库会话的到期及垃圾清理，另验文件、数组和 Cookie。数据库会话覆盖并发、登出后条件保存及加密。自定义驱动和最终部署按会话账本接续。 [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
+| The Basics | `session.md` | `the-basics/session.md` | 三语正文 18 个 Rust 示例在当前候选通过 HTTP，会话缓存、按会话阻塞和自定义驱动均有实际消费者。真实三库会话到期、并发和加密沿用专项证据。 [三语会话示例](#lr06-response-and-session-followup) · [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
-| The Basics | `csrf.md` | `the-basics/csrf.md` | 真实 TCP 已验默认 Web 无令牌返回 419、同一会话提交有效令牌、排除组和单路由，以及路由缓存后的同样边界。子域、代理和完整交付组合按原账本继续核对。 [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) · [默认后备保护](00-02/lr-02-routing.md#默认后备方法) |
+| The Basics | `csrf.md` | `the-basics/csrf.md` | 当前候选的三语配置示例通过，默认 Web 缺令牌或令牌错配返回 403，正确令牌和排除路径通过。历史路由缓存、子域和代理继续按各自账本与源码版本跟踪。 [当前三语 CSRF 实测](#lr06-response-and-session-followup) · [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) |
 | The Basics | `errors.md` | `the-basics/errors.md` | 真实 HTTP 与三语示例已验非法响应头进入应用异常处理、仅执行一次、自定义渲染失败后的回落和 JSON 500。定向处理器另验超时、异常报告与独立请求。其他错误页和自定义处理链按专项复核。 [响应头与应用异常](00-02/lr-02-routing.md#响应头构造与应用异常) · [处理器超时](00-02/lr-02-routing.md#处理器超时及异常报告) |
 | The Basics | `logging.md` | `the-basics/logging.md` | 实际 HTTP 与独立 Artisan 已验日志渠道、格式器、请求上下文、异常报告及 Pail 输出。网络渠道以对应本机协议消费者实测。正式供应商和交付组合按观测专项核对。 [日志教程各批](logging-tutorial/README.md) |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 实际 HTTP、数据库、队列和 Artisan 已验框架跨度、错误及结束阶段。OTLP 本地消费者覆盖记录及跨进程任务关联，托管收集器和其他目标制品按各自条件核对。 [跨度与 OTLP](laravel-rust-v030-delta.md#日志与-otlp-输出) · [独立 Worker 观测](06-04/lr-04-queue-dispatch.md) |

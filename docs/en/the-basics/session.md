@@ -110,6 +110,8 @@ When a request loads a session from the database, file, array, or Redis driver, 
 
 ## Session Cache {#session-cache}
 
+The application skeleton already defines the `session` store in `config/cache.rs`. If you replace the cache configuration, keep a `cache.stores.session` entry with `driver: "session"`.
+
 Use `request.session()?.cache()?` on a route that starts a session. It resolves the same repository as `Cache::store(Some("session"))`. Entries follow the active session and support the usual cache operations and TTLs. `flush()` clears that cache namespace while preserving ordinary session attributes and other cache namespaces. Regenerating the ID preserves cached values, and invalidating the session clears them.
 
 ```rust

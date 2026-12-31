@@ -110,6 +110,8 @@ pub async fn show(session: Session) -> Result<String, HttpError> {
 
 ## 会话缓存 {#session-cache}
 
+应用骨架已在 `config/cache.rs` 中定义 `session` 缓存仓库。若自行替换缓存配置，请保留 `cache.stores.session`，并将其 `driver` 设为 `session`。
+
 在已启动会话的路由中调用 `request.session()?.cache()?`。它与 `Cache::store(Some("session"))` 取得同一个仓库。缓存条目随当前会话保存，支持常用缓存操作和过期时间。`flush()` 只清除当前缓存命名空间，保留普通会话属性和其他缓存命名空间。重新生成会话 ID 会保留缓存，使会话失效则会清空缓存。
 
 ```rust
