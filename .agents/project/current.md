@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 跨请求写后读取通过五项真实 HTTP 和 SQLite 主副本验收，另验证数据库会话清理不会改变业务读库选择。生产数据库的 TLS 和主备仍由 P0-03 跟踪。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-session-read-after-write)
+
 2026-12-31 补验动态代理、可信主机字面规则及提前响应的安全头，六项实际 HTTP 通过，复用全局栈位置与类型替换的定向结果。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
 
 2026-12-31 实际 TCP 验证路由缓存前后的重定向模板，静态双斜杠、可选段、通配符及绝对地址均通过。 [缓存前后证据](audits/00-02/lr-02-routing.md#rel-v01-redirect-templates-cache)

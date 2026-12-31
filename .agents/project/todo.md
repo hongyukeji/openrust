@@ -1280,7 +1280,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 实测临时签名链接的 Moment、同名 expires 占位符、重复过期参数和到期拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
 - [ ] 验证处理器查询参数的空值、重复键、空格及加号编码，实际请求覆盖签名校验与篡改拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
 - [ ] 验证处理器 URL 的自定义标量多层引用、可选参数、声明式模型引用和手写模型字段选择，覆盖签名链接及重定向。 [开发记录](audits/00-02/lr-02-routing.md)
-- [ ] 跨请求写后读取已接入默认数据库连接与会话，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#跨请求写后读取)
+- [x] 默认连接和数据库会话的跨请求写后读取通过本机 HTTP 与 SQLite 主副本实测，覆盖隔离会话、窗口到期、会话清理及失败路径。生产主备单列 P0-03。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-session-read-after-write)
 - [x] 动态可信代理名单与非可信转发头清理通过本机 HTTP，覆盖坏配置回退、地址族、空名单、通配符和缺少对端。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
 - [x] 可信主机字面名单与全局栈编辑通过本机 HTTP，覆盖正常和提前响应、拒绝、替换、移除与开发测试环境。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
 - [x] 全局 SecurityHeaders 已在本机实际 HTTP 验证正常和提前响应、显式覆盖、移除及 Web 组独用。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
