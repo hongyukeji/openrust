@@ -1275,7 +1275,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 验证嵌套映射的 UUID、ULID、IP 等键的规范化、碰撞和原始错误路径，以及 NonZero 整数列表和映射值。 [开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 验证外层 Vec 和内层 IndexSet 的稀疏下标、重复成员投影与错误位置。 [开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 验证集合嵌套数组及映射的大小写转换、去重成员查找、原始映射键和稀疏表单错误下标。 [开发记录](audits/00-02/lr-02-validation.md)
-- [ ] 路由缓存前后验证重定向模板中的静态双斜杠、省略可选段、通配符和完整绝对地址。 [开发记录](audits/00-02/lr-02-routing.md)
+- [x] 重定向模板中的静态双斜杠、省略可选段、通配符和完整绝对地址通过缓存前后的实际 TCP 验收。 [缓存前后证据](audits/00-02/lr-02-routing.md#rel-v01-redirect-templates-cache)
 - [ ] 处理器通配符 URL 覆盖连续斜杠、尾斜杠、普通和签名链接及按名路由回归。 [开发记录](audits/00-02/lr-02-routing.md)
 - [ ] 实测临时签名链接的 Moment、同名 expires 占位符、重复过期参数和到期拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
 - [ ] 验证处理器查询参数的空值、重复键、空格及加号编码，实际请求覆盖签名校验与篡改拒绝。 [开发记录](audits/00-02/lr-02-routing.md)

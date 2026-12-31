@@ -1,5 +1,11 @@
 # LR-02 路由公开契约
 
+## 2026-12-31 重定向模板缓存前后实测 {#rel-v01-redirect-templates-cache}
+
+Windows x64、Rust 1.99.0。冻结 `968058847` 通过 `cargo test --locked --offline -p openrust-framework --test wildcard_routes` 中生成 Artisan 路由缓存后重启的真实 TCP 消费者。同锁、路由源码未变的视图修复快照执行相同消费者的未缓存组合，并断言启动后的路由表确实没有读入缓存。两组分别通过四项，涵盖静态双斜杠、可选段省略、通配符、查询和片段编解码、绝对地址及非法注册拒绝。保留原应用的既有路由缓存证据。
+
+缓存组合在 `target/tmp/lr06-contracts/lr02-routing-regression.log`，未缓存组合在 `target/tmp/lr06-contracts/route-todo-fixed.log`。正式反向代理及目标平台按发布账本接续。 [三语路由案例](../laravel-rust-navigation.md#lr06-requests-and-routing)
+
 Windows x64 上以 `0078fbab0` 的隔离快照和本批测试修正，用 Rust 1.99.0 锁定依赖运行 `request_body_limits`、`routing_literal_patterns`、`url_defaults_tutorial` 和 `urls`，分别通过 14、3、1、8 项。首轮 multipart 测试在等待目录项元数据时超时，改为直接读取暂存文件并匹配请求结束前写入的 1,024 字节后通过。验收覆盖真实 HTTP、路由缓存、受信 Host、签名上传限额和文件保留。定向 rustfmt 与稳定版严格 Clippy 通过。守卫 `rel-win-http-0078fbab0`，日志位于 `target/tmp/rel-win-http-0078fbab0/`。
 
 ## 2026-12-17 按值中间件和独立 Axum

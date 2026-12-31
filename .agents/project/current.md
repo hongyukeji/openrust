@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 实际 TCP 验证路由缓存前后的重定向模板，静态双斜杠、可选段、通配符及绝对地址均通过。 [缓存前后证据](audits/00-02/lr-02-routing.md#rel-v01-redirect-templates-cache)
+
 2026-12-31 三语事件全部 18 个 Rust 示例通过。用冻结程序生成事件与四种监听器，并在显式清单中实际编译及通过 Artisan 列出。 [事件与生成清单](audits/laravel-rust-navigation.md#lr06-event-examples)
 
 2026-12-31 三语日志 36 项在冻结候选 Windows x64 通过，覆盖应用日志、文件格式器、真实回环 UDP 及容器注册。Unix Datagram 和 Pail 沿用专项证据。 [三语日志消费者](audits/laravel-rust-navigation.md#lr06-logging-examples)
