@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 三语事件全部 18 个 Rust 示例通过。用冻结程序生成事件与四种监听器，并在显式清单中实际编译及通过 Artisan 列出。 [事件与生成清单](audits/laravel-rust-navigation.md#lr06-event-examples)
+
 2026-12-31 三语日志 36 项在冻结候选 Windows x64 通过，覆盖应用日志、文件格式器、真实回环 UDP 及容器注册。Unix Datagram 和 Pail 沿用专项证据。 [三语日志消费者](audits/laravel-rust-navigation.md#lr06-logging-examples)
 
 2026-12-31 三语缓存 60 项、验证 51 项、LR-02 的 17 个 Cargo 目标共 110 项实测通过。首次回归触及磁盘保护，守卫释放约 40.3 GB 后在原工作流完成。四模块现有 520 项独立功能通过的账本复算一致，E07 按原分工。 [验证与缓存消费者](audits/laravel-rust-navigation.md#lr06-cache-and-validation) · [外部条件](audits/rel-v01-distribution.md#rel-v01-p0-12-approval)

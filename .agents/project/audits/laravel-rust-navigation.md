@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语事件示例与生成清单 {#lr06-event-examples}
+
+使用冻结 `968058847` 的原生 Windows x64 程序生成三语教程中的事件和四个监听器，带 `--test` 的入口另外生成测试源。使用 Rust 1.99.0 从三语正文抽取全部 18 个 Rust 示例，编译实际生成源，实测 Artisan `event:list --json` 列出四种监听器。用 HTTP 核对具名私有广播消息、载荷、请求 Socket 排除和队列标记。类型化发现分别验证生产注册、其他环境排除、原生事件记录和谓词选择。运行使用含视图启动修复的同锁源码，事件和生成器源码与冻结候选一致。
+
+生成器和正文独立消费者分别见 `target/tmp/lr06-contracts/events-generation.log` 和 `events-fixed.log`，正文零失败和忽略。真实跨进程投递和 Worker 事务／重试继续复用各自专项。 [事件和 Worker 契约](06-04/lr-04-workflows.md)
+
 ## 2026-12-31 三语日志示例 {#lr06-logging-examples}
 
 从三语 `the-basics/logging.md` 各提取 12 个适用于默认 Windows x64 框架的 Rust 示例，使用 Rust 1.99.0 和冻结 `968058847` 执行。36 项通过，零失败和忽略。验证文件写入、上下文占位替换、自定义渠道和栈、缓冲后触发、JSON 异常原因、请求标识、请求日志、原生句柄、容器工厂与自定义格式器。使用临时回环 UDP 端口检查实际 Syslog 报文标识和文本，另核对自注册处理器的标准错误输出。
@@ -231,7 +237,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `cache.md` | `digging-deeper/cache.md` | Windows 实际 HTTP 已验晚注册自定义默认存储的写后读和无效默认项的 Artisan 启动拒绝。隔离 Redis 已验命令互斥，三库已验批量清理，三库和 Redis 通过 `flexible` 刷新。其余自定义驱动和最终组合继续核对。 [默认存储与缓存消费者](06-04/lr-04-cache-native.md#default-cache-startup-check) |
 | Digging Deeper | `tasks.md` | `digging-deeper/concurrency.md` | 实际 HTTP 已验并发上限、超时 504、错误取消、后台异常及关停拒绝。HTTP、Worker 和独立 Artisan 进程覆盖 Ticks 登记、运行和关停回调。阻塞任务与剩余平台继续按专项核对。 [并发与超时](06-04/lr-04-workflows.md#task-进程内并发与超时) · [后台任务](06-04/lr-04-workflows.md#task-后台任务) · [独立进程 Ticks](06-04/lr-04-workflows.md#worker-与长运行命令的-ticks) |
 | Digging Deeper | `console.md` | `digging-deeper/artisan.md` | 独立 Artisan 已验命令注册、参数、交互、信号和退出状态，Windows 标准 Release 已验可选 Tinker。固定 Rust 章节的其余适用示例继续逐项核对。 [Artisan 教程消费者](artisan-tutorial/README.md) · [Windows Tinker](../plans/tinker-native-repl.md#windows-standard-release-lockfile) |
-| Digging Deeper | `events.md` | `digging-deeper/events.md` | WSL2 的 HTTP 和 Artisan 实测类型化事件同步、后台派发、替身记录及应用隔离。队列监听器在独立 Worker 上的事务与失败路径按专项逐项核对。 [类型化事件消费者](06-04/lr-04-workflows.md#类型化事件替身的-http-与-artisan-消费者) |
+| Digging Deeper | `events.md` | `digging-deeper/events.md` | 三语全部 18 个 Rust 示例在框架容器、HTTP 和 Artisan 通过。生成源实际装配并注册，独立 Worker 和事务路径复用专项证据。 [事件正文实测](#lr06-event-examples) · [跨进程事件](06-04/lr-04-workflows.md) |
 | Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 实际 HTTP、Blade 与独立 Worker 已验类型化特性、作用域缓存和应用隔离。三库验证持久化及并发，外部存储验证排序去重的批量读取和缺值停用。最终功能组合按包账本接续。 [批量读取](pennant/README.md#external-feature-batch) · [包消费者](pennant/README.md#最终单包验收2026-11-21) |
 | Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 两个实际应用已验默认与具名盘的隔离、并发解析、旧句柄拒绝、签名上传及下载。Windows 实测本地盘和外部驱动边界，WSL2 实测自定义／读穿盘及失败报告。托管 S3 和最终部署按实际凭据与范围核对。 [磁盘归属与签名](03-01/README.md#storage-signed-disk-owner) · [自定义与读穿盘](06-04/lr-04-storage.md) |
 | Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 已实测原生与构建器的重试条件、最终状态、文件上传和正文重放。其他扩展消费者及最终组合继续核对。 [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |

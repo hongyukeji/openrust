@@ -1692,6 +1692,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语 HTTP 请求、路由全部 144 个 Rust 示例及额外主机契约通过。修正请求头与显式 HEAD 示例并通过双前缀页面验收。 [请求与路由实测](audits/laravel-rust-navigation.md#lr06-requests-and-routing)
 - [x] 三语缓存 60 个 Rust 示例及 51 个类型化验证示例通过。关联 LR-02 的 17 个 Cargo 目标通过 110 项。 [缓存和验证消费者](audits/laravel-rust-navigation.md#lr06-cache-and-validation)
 - [x] 三语日志 36 个 Windows 适用的正文示例通过，含实际文件、HTTP 和回环 UDP。Unix Datagram 和 Pail 沿用专项证据。 [日志示例](audits/laravel-rust-navigation.md#lr06-logging-examples)
+- [x] 三语事件全部 18 个 Rust 示例通过，实际生成的监听器编译后从 Artisan 列出。具名广播与事件替身通过。 [事件示例](audits/laravel-rust-navigation.md#lr06-event-examples)
 - [x] 三语 Unix Shell、伪终端和信号的 12 个例子在 Linux x86_64 容器实际运行。Windows 延迟回调和 Artisan 交互提示另验六项。九份修订指南接入冻结 39 库 Rustdoc，双前缀三语浏览器通过。 [生命周期与 Rustdoc 集成](audits/laravel-rust-navigation.md#lr06-process-lifecycle-and-rustdoc)
 - [x] 核对固定版的上游发行记录、升级指南、CI 客户端和骨架依赖变更。现行路径依赖与三语升级沿用已有消费者证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)
 - [x] 核对骨架的模型排序、测试身份及模型填充示例。Windows x64 默认组合与真实 MySQL、PostgreSQL 的消费者通过。 [集中验收](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers)
