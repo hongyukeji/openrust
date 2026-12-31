@@ -378,9 +378,12 @@ use openrust::{http::HttpError, testing::TestApp};
 
 async fn check_reports(app: &mut TestApp) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let exceptions = app.fake_exceptions(&[]).await?;
-    let _response = app.get("/failure").await?;
+    let response = app.get("/failure").await?;
+    response.assert_status(500);
     exceptions.assert_reported::<HttpError>();
-    exceptions.assert_reported_where::<HttpError>(|error| error.to_string().contains("failure"));
+    exceptions.assert_reported_where::<HttpError>(|error| {
+        matches!(error, HttpError::Internal { source } if source.to_string().contains("failure"))
+    });
     exceptions.assert_reported_count(1);
     Ok(())
 }

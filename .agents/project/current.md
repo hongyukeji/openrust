@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 三语中间件和异常处理的 87 个 Rust 示例通过实际 HTTP 内核、应用报告和会话消费者。三语异常替身示例改为检查原始错误来源并断言 HTTP 500，站点双前缀通过。 [中间件与异常示例](audits/laravel-rust-navigation.md#lr06-middleware-and-errors)
+
 2026-12-31 三语响应剩余 75 项、会话和 CSRF 21 项在冻结候选 HTTP 内核通过。补明自定义缓存配置的会话仓库要求，并通过联合 Rustdoc 的三语站点构建及双前缀浏览器回归。 [本机示例与站点证据](audits/laravel-rust-navigation.md#lr06-response-and-session-followup)
 
 2026-12-30 三语 Unix 进程示例在 Docker Desktop 的 Linux x86_64 实测 12 项，Windows 延迟回调和 Artisan 交互提示另验六项。修订后的九份指南与 `968058847` 的 39 库 Rustdoc 联合构建，在双前缀通过三语浏览器和源码搜索。本轮直接执行 386 项，涉及 16 个文档页面。 [进程生命周期与站点集成](audits/laravel-rust-navigation.md#lr06-process-lifecycle-and-rustdoc)
