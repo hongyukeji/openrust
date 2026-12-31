@@ -93,8 +93,7 @@ impl MaintenanceMode for Backend {
                         std::fs::create_dir_all(directory)?;
                         let mut file = tempfile::NamedTempFile::new_in(directory)?;
                         file.write_all(&payload)?;
-                        file.persist(path).map_err(|error| error.error)?;
-                        Ok::<(), io::Error>(())
+                        persist_state(file, &path)
                     })
                     .await
                     .map_err(|error| MaintenanceError::Io(io::Error::other(error)))?
@@ -194,6 +193,35 @@ impl MaintenanceMode for Backend {
                     .clone()),
             }
         })
+    }
+}
+
+#[cfg(not(windows))]
+fn persist_state(file: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
+    file.persist(path).map(drop).map_err(|error| error.error)
+}
+
+#[cfg(windows)]
+fn persist_state(file: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
+    use std::time::{Duration, Instant};
+    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+
+    // Windows 在并发替换时可能暂时拒绝操作。保留已写完的临时文件，
+    // 重试同一次原子替换，并将持续的权限或共享错误返回给调用方。
+    let mut temporary = file.into_temp_path();
+    let deadline = Instant::now() + Duration::from_millis(100);
+    loop {
+        let Err(error) = temporary.persist(path) else {
+            return Ok(());
+        };
+        let code = error.error.raw_os_error().map(|code| code as u32);
+        if !matches!(code, Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION))
+            || Instant::now() >= deadline
+        {
+            return Err(error.error);
+        }
+        temporary = error.path;
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 

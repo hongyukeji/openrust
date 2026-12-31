@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 2026-12-31 Windows 维护状态的并发更新 {#rel-v01-windows-maintenance-file}
+
+Windows x64、Rust 1.99.0。在 `8f6709137` 基线，两个处于同一存储根的应用同时覆盖 `storage/framework/down`，其中一个 `activate` 返回 Windows `PermissionDenied`。32 组并发回归复现。原子文件操作探针也确认只提前关闭临时文件句柄仍会竞争。Windows 现在对暂时的拒绝访问或共享冲突在 100 毫秒内重试同一次原子替换，持续失败继续返回 I/O 错误，旧的完整状态留在原路径。 [原子移动接口](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) · [Laravel 文件维护模式契约](https://laravel.com/php/docs/13.x/configuration#maintenance-mode)
+
+原生守卫的 11 个定向 Cargo 测试目标直接通过 66 项，包含两个应用并发写入、占用文件时保留原状态、解除占用后再次更新、HTTP 与维护响应、预渲染及缓存驱动。另由独立子进程实际调用 `Application::handle_command`，跑 12 对同时执行的 Artisan `down`，各对均成功且只读到完整 502 或 503 状态。独立 `up` 清除了维护标记。工作区 879 个 Cargo 目标格式和全目标严格 Clippy 通过。
+
+证据为 `target/tmp/lr06-contracts/maintenance-{baseline,strategies,artisan}.log` 与 `target/tmp/lr06-view/maintenance-{fixed-contracts,final-checks}.log`。已冻结制品保留原 SHA。含修复的 Windows 制品需重新冻结并复验。 [三语配置验收](../laravel-rust-navigation.md#lr06-configuration-and-handler-urls)
+
 ## 968058847 完整制品的启动错误传播 {#rel-v01-968058847-full-startup-classification}
 
 用冻结候选的原生 Windows x64 完整 ZIP 和 Linux x86_64 完整 Release 镜像实测。两种制品在设备管理启用时拒绝不受支持的会话驱动，错误指出 `UserServiceProvider` 及原生数据库／Redis 会话要求。对显式关闭设备管理的应用，继续验证框架拒绝未知会话驱动和不合法的会话表名。其余拒绝覆盖未知广播队列连接、邮件传输、哈希驱动与 bcrypt 轮数。

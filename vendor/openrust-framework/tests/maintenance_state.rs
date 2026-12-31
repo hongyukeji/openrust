@@ -27,17 +27,46 @@ async fn file_maintenance_is_atomic_shared_by_root_and_reports_invalid_payload()
 
     let next = Map::from_iter([("status".into(), json!(503)), ("retry".into(), json!(20))]);
     let alternate = Map::from_iter([("status".into(), json!(502)), ("retry".into(), json!(30))]);
-    let (one, two) = tokio::join!(first_mode.activate(&next), second_mode.activate(&alternate));
-    one.unwrap();
-    two.unwrap();
-    let current = first_mode.data().await.unwrap().unwrap();
-    assert!(current == next || current == alternate);
+    for _ in 0..32 {
+        let (one, two) = tokio::join!(first_mode.activate(&next), second_mode.activate(&alternate));
+        one.unwrap();
+        two.unwrap();
+        let current = first_mode.data().await.unwrap().unwrap();
+        assert!(current == next || current == alternate);
+    }
 
     std::fs::write(root.path().join("storage/framework/down"), b"{").unwrap();
     assert!(second.is_down_for_maintenance().await.unwrap());
     assert!(second_mode.data().await.is_err());
     first_mode.deactivate().await.unwrap();
     assert!(!second.is_down_for_maintenance().await.unwrap());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn file_maintenance_reports_a_persistent_sharing_error_and_keeps_the_previous_payload() {
+    use openrust::foundation::maintenance::MaintenanceError;
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    let root = tempfile::tempdir().unwrap();
+    let app = file_application(root.path()).await;
+    let mode = app.maintenance_mode().unwrap();
+    let previous = Map::from_iter([("status".into(), json!(503))]);
+    let update = Map::from_iter([("status".into(), json!(502))]);
+    mode.activate(&previous).await.unwrap();
+
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(root.path().join("storage/framework/down"))
+        .unwrap();
+    let error = mode.activate(&update).await.unwrap_err();
+    assert!(matches!(error, MaintenanceError::Io(_)), "{error:?}");
+    drop(held);
+
+    assert_eq!(mode.data().await.unwrap(), Some(previous));
+    mode.activate(&update).await.unwrap();
+    assert_eq!(mode.data().await.unwrap(), Some(update));
 }
 
 #[tokio::test]

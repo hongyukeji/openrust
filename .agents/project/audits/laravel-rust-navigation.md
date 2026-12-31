@@ -2,7 +2,7 @@
 
 ## 2026-12-31 三语配置与处理器 URL 契约 {#lr06-configuration-and-handler-urls}
 
-在 Windows x64、Rust 1.99.0 上运行三语配置章节的 36 个 Rust 示例，零失败和忽略。实际应用核对框架版本、当前仓库、类型化默认值与错误、宏和环境名选择。对隔离环境文件核对 BOM、CRLF、字面量与表达式、过期编辑器冲突、通配符插入与重复操作。实际 HTTP 和 Artisan 核对维护开关、排除路径、默认文件驱动和 facade。配置缓存和无效快照恢复复用原候选证据。文件驱动并发写入的专项回归独立跟踪。
+在 Windows x64、Rust 1.99.0 上运行三语配置章节的 36 个 Rust 示例，零失败和忽略。实际应用核对框架版本、当前仓库、类型化默认值与错误、宏和环境名选择。对隔离环境文件核对 BOM、CRLF、字面量与表达式、过期编辑器冲突、通配符插入与重复操作。实际 HTTP 和 Artisan 核对维护开关、排除路径、默认文件驱动和 facade。配置缓存和无效快照恢复复用原候选证据。 [文件驱动的并发更新回归](00-02/lr-01-macos-skeleton.md#rel-v01-windows-maintenance-file)
 
 三语配置补齐独立示例的导入，URL 指南记录两种路由入口的尾斜杠规则。正文与冻结 `968058847` 的 39 库 Rustdoc 联合构建，Chrome 在 `/` 与 `/docs/` 的三语页面各通过。消费者源码与冻结候选的配置、维护模式及路由源码一致。证据为 `target/tmp/lr06-contracts/{configuration-final,configuration-url-site}.log`。 [配置缓存与恢复](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [路由和签名 HTTP 消费者](00-02/lr-02-routing.md#rel-v01-handler-links)
 

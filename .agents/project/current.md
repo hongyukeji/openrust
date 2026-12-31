@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 修复 Windows 文件维护模式并发替换时的暂时拒绝访问。原生回归、12 对独立 Artisan 更新及完整格式和严格 Clippy 通过，交付制品按新源码重新冻结。 [维护状态验收](audits/00-02/lr-01-macos-skeleton.md#rel-v01-windows-maintenance-file)
+
 2026-12-31 三语配置全部 36 项通过，在双站点前缀复验配置与 URL 的修订内容。连续斜杠、临时签名、查询参数及模型链接四项待办已按真实 TCP 和 Artisan 证据关闭。 [配置及站点](audits/laravel-rust-navigation.md#lr06-configuration-and-handler-urls) · [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
 
 2026-12-31 三语视图全部 18 项通过，修复 Provider 启动共享数据在首个请求丢失的问题，验证请求和应用隔离。三语修订已与冻结 Rustdoc 集成，含框架修复的发布候选需重新冻结。 [视图消费者与回归](audits/laravel-rust-navigation.md#lr06-view-examples)
