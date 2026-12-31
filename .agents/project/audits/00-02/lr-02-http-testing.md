@@ -1,5 +1,13 @@
 # LR-02 HTTP 测试应用与响应
 
+## 2026-12-31 可信地址策略与默认安全响应头 {#rel-v01-host-proxy-security-headers}
+
+Windows x64、Rust 1.99.0、与冻结 `968058847` 相同的代理、中间件和签名 HTTP 源码。含视图启动修复的快照经真实 HTTP 内核补验六项，全部通过，无忽略。生产式主机配置覆盖字面名与大小写、显式端口、仅限子域的匹配、重复 Host、空名单、替换与移除、提前探活及测试环境旁路。配套的全局栈位置和类型替换复用四个既有 Cargo 目标的 39 项结果。
+
+同一入口核对动态代理配置解析失败保留旧策略、IPv4、IPv6、空名单及通配符。无对端与未受信对端不能用转发头改写地址，处理器读不到已清除的六个头。安全响应头覆盖正常页、404、非法 Host、探活与静态文件，保留显式 DENY，验证全局移除后只在 Web 组启用。
+
+证据为 `target/tmp/lr06-contracts/host-todo-final.log` 与 `lr02-routing-regression.log`。独立实际代理、TLS 和最终网络拓扑按 [正式目标条件](../rel-v01-distribution.md#rel-v01-p0-12-approval) 接续。
+
 ## CORS 在转交请求前判断来源 {#cors-incoming-origin}
 
 2026-12-28 从 `46a21378a` 接续。固定 Laravel Rust 在转交普通请求前判断 `Origin`，在返回时将结果应用于响应。OpenRust 基线在处理器规范化请求头后才判断，实际 TCP 返回 HTTP 200 却缺少允许来源。现在全局中间件在调用后续处理前取得允许来源，返回时继续按现有顺序合并 `Vary`、凭据及公开响应头。预检仍由中间件直接应答。 [固定 HTTP 热路径与 CORS](https://github.com/laravel/rust-framework/commit/5052144da8c2ac5f82e7d390dce1e54e129cfa74)
