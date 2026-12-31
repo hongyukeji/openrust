@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 三语视图全部 18 项通过，修复 Provider 启动共享数据在首个请求丢失的问题，验证请求和应用隔离。三语修订已与冻结 Rustdoc 集成，含框架修复的发布候选需重新冻结。 [视图消费者与回归](audits/laravel-rust-navigation.md#lr06-view-examples)
+
 2026-12-31 跨请求写后读取通过五项真实 HTTP 和 SQLite 主副本验收，另验证数据库会话清理不会改变业务读库选择。生产数据库的 TLS 和主备仍由 P0-03 跟踪。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-session-read-after-write)
 
 2026-12-31 补验动态代理、可信主机字面规则及提前响应的安全头，六项实际 HTTP 通过，复用全局栈位置与类型替换的定向结果。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)

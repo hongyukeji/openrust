@@ -413,26 +413,48 @@ fn scoped_view() -> openrust::view::View {
 fn default_view() -> openrust::view::View {
     openrust::view::view("row", ())
 }
-#[tokio::test]
-async fn shared_view_data_reaches_blocking_renderer_and_does_not_leak_to_next_request() {
-    use openrust::contracts::{container::Container as _, foundation::Application as _};
-    let mut app = TestApp::create(|builder| {
-        builder.with_route_files(Routing::default().api(|| {
-            Route::get("/one", scoped_view)?;
-            Route::get("/default", default_view)?;
+
+struct SharedViewDefaults(&'static str);
+
+impl openrust::support::ServiceProvider for SharedViewDefaults {
+    fn boot<'a>(
+        &'a mut self,
+        _: &'a openrust::foundation::Application,
+    ) -> HttpFuture<'a, openrust::support::ProviderResult> {
+        Box::pin(async move {
+            openrust::support::facades::View::share("shared", self.0)?;
             Ok(())
-        }))
-    })
-    .unwrap();
+        })
+    }
+}
+
+#[tokio::test]
+async fn shared_view_data_preserves_provider_defaults_and_request_isolation() {
+    let fixture = |label| {
+        let app = TestApp::create(|builder| {
+            builder
+                .with_providers(vec![Box::new(SharedViewDefaults(label))])
+                .with_route_files(Routing::default().api(|| {
+                    Route::get("/one", scoped_view)?;
+                    Route::get("/default", default_view)?;
+                    Ok(())
+                }))
+        })
+        .unwrap();
+        let views = app.root().join("resources/views");
+        std::fs::create_dir_all(&views).unwrap();
+        std::fs::write(views.join("row.blade.html"), "{{ $shared }}").unwrap();
+        app
+    };
+    let mut app = fixture("boot");
     app.boot().await.unwrap();
-    let root = app.app().base_path();
-    std::fs::create_dir_all(root.join("resources/views")).unwrap();
-    std::fs::write(root.join("resources/views/row.blade.html"), "{{ $shared }}").unwrap();
-    app.app()
-        .container()
-        .make::<openrust::view::Factory>()
+    let mut another = fixture("other application");
+    another
+        .get("http://example.test/api/default")
+        .await
         .unwrap()
-        .share("shared", "boot");
+        .assert_ok()
+        .assert_content("other application");
     app.get("http://example.test/api/one")
         .await
         .unwrap()

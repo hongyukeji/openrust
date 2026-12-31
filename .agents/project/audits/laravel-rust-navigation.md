@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语视图示例与启动共享数据 {#lr06-view-examples}
+
+从三语 `the-basics/views.md` 各提取六个 Rust 示例，在 Windows x64、Rust 1.99.0 上使用与 `968058847` 同锁并含视图修复的源码运行。18 项通过，零失败和忽略。实际 Blade 与 HTTP 验证选取片段、变量转义、注册路由、包名前缀、编排器及应用默认数据。将三语路由示例以 `?` 传播注册失败，配合函数的 `Result<(), RoutingError>` 签名。
+
+三语示例复现 `ServiceProvider::boot` 调用 `View::share` 后首个实际页面返回 500。Provider 的启动作用域此前把共享数据写入随启动结束而销毁的作用域存储。视图工厂现在在启动时保留应用默认数据，普通请求仍按生命周期隔离。回归覆盖独立应用各自启动、请求级覆盖及下次请求恢复，各用实际 Blade HTTP 响应验证。`alignment_http`、`cache_facade` 与 `routing_shortcuts` 共直接通过 21 项，根缓存的子进程探针由其外层测试实际执行。固定 Laravel Rust 用应用视图配置声明共享数据，Laravel PHP 用 Provider 的 `boot` 注册 facade 共享值。 [固定 Laravel Rust 视图配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/views.md#sharing-data-with-all-views) · [Laravel PHP 视图](https://laravel.com/php/docs/13.x/views#sharing-data-with-all-views)
+
+视图修订与冻结的 39 库 Rustdoc 集成，在 `/` 和 `/docs/` 通过 Chrome。`rel-v01-api` 的 `--final-checks` 校验 879 个 Cargo 目标的格式，全工作区 `cargo clippy --workspace --all-targets --locked -- -D warnings` 退出 0。日志位于 `target/tmp/lr06-contracts/{views-fixed,views-site}.log` 及 `target/tmp/lr06-view/{provider-view-baseline,provider-view-fixed,provider-view-final-checks}.log`。`968058847` 的归档仍按原源码和摘要登记，包含该修复的下一候选需重新冻结并核对适用的视图行为。 [冻结文档制品](#rel-v01-968058847-docs)
+
 ## 2026-12-31 三语事件示例与生成清单 {#lr06-event-examples}
 
 使用冻结 `968058847` 的原生 Windows x64 程序生成三语教程中的事件和四个监听器，带 `--test` 的入口另外生成测试源。使用 Rust 1.99.0 从三语正文抽取全部 18 个 Rust 示例，编译实际生成源，实测 Artisan `event:list --json` 列出四种监听器。用 HTTP 核对具名私有广播消息、载荷、请求 Socket 排除和队列标记。类型化发现分别验证生产注册、其他环境排除、原生事件记录和谓词选择。运行使用含视图启动修复的同锁源码，事件和生成器源码与冻结候选一致。
@@ -230,7 +238,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `logging.md` | `the-basics/logging.md` | 实际 HTTP 与独立 Artisan 已验日志渠道、格式器、请求上下文、异常报告及 Pail 输出。网络渠道以对应本机协议消费者实测。正式供应商和交付组合按观测专项核对。 [日志教程各批](logging-tutorial/README.md) |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 实际 HTTP、数据库、队列和 Artisan 已验框架跨度、错误及结束阶段。OTLP 本地消费者覆盖记录及跨进程任务关联，托管收集器和其他目标制品按各自条件核对。 [跨度与 OTLP](laravel-rust-v030-delta.md#日志与-otlp-输出) · [独立 Worker 观测](06-04/lr-04-queue-dispatch.md) |
 | Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
-| Frontend | `views.md` | `the-basics/views.md` | 真实 HTTP、三语示例和 Artisan 已验视图数据、具名片段、缺失及条件回退、子视图和并发应用隔离。包视图和可选模板引擎的装配按路由账本逐项核对。 [视图片段](03-08/README.md#blade-片段) · [套件视图配置](00-02/lr-02-routing.md#应用与套件的视图配置) |
+| Frontend | `views.md` | `the-basics/views.md` | 三语全部 18 个 Rust 示例通过，真实 Blade HTTP 核对启动共享数据、请求覆盖与多应用隔离。具名片段、缺失和条件回退、子视图复用已有消费者。包视图和可选模板引擎的装配按路由账本核对。 [三语视图示例](#lr06-view-examples) · [视图片段](03-08/README.md#blade-片段) · [套件视图配置](00-02/lr-02-routing.md#应用与套件的视图配置) |
 | Frontend | `templates.md` | `the-basics/blade.md` | OpenRust 默认使用 Blade。实际 HTTP 与 Artisan 已验布局、子视图、组件属性、默认转义、算术、模板错误和缓存。固定章节中的 MiniJinja 宏和过滤器按可选引擎及具体示例继续对照。 [布局栈](03-08/README.md#布局栈和单次渲染) · [Blade 算术与启动器](testing-rust.md#windows-rust-naming-encoding) |
 | Frontend | `head.md` | `packages/head.md` | 实际 HTTP 在路由缓存前后渲染标题、描述和 canonical 链接。三语 Artisan 示例和 HTML 断言已验，Inertia 首屏、局部重载和标签去重有独立证据。 [路由与 Blade Head](00-02/lr-02-http-testing.md#路由配置与-blade-页面头部) · [Inertia 局部重载](00-02/lr-02-http-testing.md#inertia-head-标签与局部重载) |
 | Digging Deeper | `broadcasting.md` | `digging-deeper/broadcasting.md` | 本机 Reverb 和 Pusher 协议消费者已验私有频道授权、无效订阅拒绝及 HTTP 批量发布。类型化事件验证路由键及驱动失败，SQLite Artisan Worker 验证发布重试。正式托管集群和组合制品按专项核对。 [频道授权](06-04/README.md#lr-0205-reverb-授权边界) · [发布批次](06-04/README.md#lr-0405-广播消息与发布批次) · [广播失败](06-04/lr-04-workflows.md#类型化广播条件及失败路径) |

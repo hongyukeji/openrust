@@ -233,10 +233,9 @@ impl Factory {
     }
 
     fn shared_data(&self) -> Option<Arc<std::sync::Mutex<ViewData>>> {
-        let owner = self
-            .owner
-            .upgrade()
-            .filter(|owner| owner.has_active_scope())?;
+        let owner = self.owner.upgrade().filter(|owner| {
+            owner.has_active_scope() && !crate::foundation::Application::is_bootstrapping(owner)
+        })?;
         let state = owner.make::<SharedViewData>().ok()?;
         let mut entries = state.0.lock().unwrap();
         Some(

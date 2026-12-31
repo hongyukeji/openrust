@@ -67,7 +67,8 @@ Pass data with `with`. The [Blade template](./blade.md) can read this value as `
 use openrust::{routing::RoutingError, support::facades::Route, view::view};
 
 fn register() -> Result<(), RoutingError> {
-    Route::get("/hello", || view("greeting", ()).with("name", "James"))
+    Route::get("/hello", || view("greeting", ()).with("name", "James"))?;
+    Ok(())
 }
 ```
 

@@ -1681,6 +1681,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 6. LR-06 三语文档与交付准备
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
+- [x] 三语视图的全部 Rust 示例及 Provider 启动共享数据通过本机实测。包含框架修复的候选按 REL-V01 重新冻结并复验。 [本机视图消费者](audits/laravel-rust-navigation.md#lr06-view-examples)
 - [x] 核对固定索引的全部 68 个章节，222 个三语目标和 113 条本地消费者证据链接通过。各章其余示例和目标部署按原账本跟踪。 [完整三语导航账本](audits/laravel-rust-navigation.md)
 - [x] 从三语正文执行字符串、辅助函数、并发和测试替身的 108 项示例及两项补充契约探针，修正借用、应用时区与会话清理抽样说明。站点双前缀通过。 [实测示例账本](audits/laravel-rust-navigation.md#lr06-utilities-examples)
 - [x] 直接执行容器全部 87 个三语示例及 Context、Prelude、Artisan、限流、URL 和进程的 51 个示例。 [容器与入口示例](audits/laravel-rust-navigation.md#lr06-container-and-entry-examples)

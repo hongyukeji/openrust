@@ -67,7 +67,8 @@ async fn receipt_total() -> Result<Html, HttpError> {
 use openrust::{routing::RoutingError, support::facades::Route, view::view};
 
 fn register() -> Result<(), RoutingError> {
-    Route::get("/hello", || view("greeting", ()).with("name", "James"))
+    Route::get("/hello", || view("greeting", ()).with("name", "James"))?;
+    Ok(())
 }
 ```
 
