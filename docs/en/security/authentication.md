@@ -70,6 +70,8 @@ After verifying a user, middleware can call `RequestUser::insert(request.extensi
 
 Route injection and `Auth::<U>::of(request.parts()).await?` share the current request's guard handle. When holding a mutable request, use `request.with_container(auth.id()).await?` to read the identity. Parts from a different request are rejected.
 
+Within an OpenRust HTTP request, `AxumParts` can extract `Auth<U>`, `EmailVerification<U>`, and `Passwords<U>`. These extractors use the same request scope as native route injection, including the active session and matched verification route.
+
 `check_password` uses the model's `auth_password()` and returns false for a guest or a user without a password. For dynamic users, migrate to `check_legacy_password` to preserve hash driver errors.
 
 For a route that also accepts guests, call `request.user_as::<User>(None).await?` on the current request. It returns `None` for guests. Pass a guard name to use that guard explicitly.

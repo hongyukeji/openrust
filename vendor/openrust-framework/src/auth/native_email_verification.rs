@@ -112,10 +112,14 @@ impl<U: MustVerifyEmail> std::fmt::Debug for EmailVerification<U> {
 
 impl<U: MustVerifyEmail> EmailVerification<U> {
     pub(crate) fn current() -> Result<Self, HttpError> {
-        Ok(Self {
-            request: RequestHandle::for_current_request()?,
+        Ok(Self::for_request(RequestHandle::for_current_request()?))
+    }
+
+    pub(super) fn for_request(request: Arc<RequestHandle>) -> Self {
+        Self {
+            request,
             user: PhantomData,
-        })
+        }
     }
 
     /// 向尚未验证的用户发送验证邮件，使用应用的默认邮件队列。

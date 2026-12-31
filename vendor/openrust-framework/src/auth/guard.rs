@@ -51,6 +51,24 @@ impl AuthCache {
     pub(crate) fn same_request(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
+
+    pub(super) fn request_for_parts(
+        parts: &http::request::Parts,
+    ) -> Result<(Arc<crate::container::Container>, Arc<RequestHandle>), HttpError> {
+        let cache = parts
+            .extensions
+            .get::<Self>()
+            .filter(|cache| crate::http::request_context::owns_auth_cache(cache))
+            .ok_or(AuthError::Configuration("认证请求部件不属于当前请求"))?;
+        let container = current_container().ok_or(AuthError::Configuration("缺少请求容器"))?;
+        let identity = crate::http::request_context::identity(&container)
+            .ok_or(AuthError::Configuration("缺少请求作用域"))?;
+        let request = cache
+            .0
+            .get_or_init(|| Arc::new(RequestHandle::scoped(identity)))
+            .clone();
+        Ok((container, request))
+    }
 }
 
 /// 异步路由处理器的认证参数，复用当前请求的守卫和会话。
@@ -69,14 +87,7 @@ impl<U> std::fmt::Debug for Auth<U> {
 impl<U: Clone + Send + Sync + 'static> Auth<U> {
     #[doc(hidden)]
     pub async fn of(parts: &http::request::Parts) -> Result<Self, HttpError> {
-        let cache = parts
-            .extensions
-            .get::<AuthCache>()
-            .filter(|cache| crate::http::request_context::owns_auth_cache(cache))
-            .ok_or(AuthError::Configuration("认证请求部件不属于当前请求"))?;
-        let container = current_container().ok_or(AuthError::Configuration("缺少请求容器"))?;
-        let identity = crate::http::request_context::identity(&container)
-            .ok_or(AuthError::Configuration("缺少请求作用域"))?;
+        let (container, request) = AuthCache::request_for_parts(parts)?;
         if container.bound::<SessionConfigured>() {
             let session = container.make::<SessionConfigured>()?;
             let preset = parts.extensions.get::<RequestUser<U>>().is_some();
@@ -94,10 +105,7 @@ impl<U: Clone + Send + Sync + 'static> Auth<U> {
             }
         }
         Ok(Self {
-            request: cache
-                .0
-                .get_or_init(|| Arc::new(RequestHandle::scoped(identity)))
-                .clone(),
+            request,
             user: PhantomData,
         })
     }

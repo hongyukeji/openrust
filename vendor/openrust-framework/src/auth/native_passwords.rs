@@ -62,6 +62,13 @@ fn now() -> Timestamp {
 impl<U: Authenticatable> Passwords<U> {
     pub(crate) async fn current() -> Result<Self, HttpError> {
         let owner = current_container().ok_or(AuthError::Configuration("密码重置需要应用容器"))?;
+        Self::for_request(&owner, RequestHandle::for_current_request()?)
+    }
+
+    pub(super) fn for_request(
+        owner: &crate::container::Container,
+        request: Arc<RequestHandle>,
+    ) -> Result<Self, HttpError> {
         let manager = owner.make::<AuthManager>()?;
         let provider = manager.password_reset_provider()?;
         let user_type = match provider.get_model() {
@@ -83,7 +90,7 @@ impl<U: Authenticatable> Passwords<U> {
                 .store(None)
                 .map_err(AuthError::from)?,
             encrypter: owner.make::<Encrypter>()?,
-            request: RequestHandle::for_current_request()?,
+            request,
         })
     }
 

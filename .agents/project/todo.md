@@ -1259,10 +1259,10 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] CacheHeaders：验证日历跨度、负时长、条件请求快照、普通及 Inertia 响应 304。[路由账本](audits/00-02/lr-02-routing.md)
 - [x] 输入转换：验证 TrimStrings::except、追加例外、Unicode 空白与 NUL、默认密码字段和按需解析。[路由账本](audits/00-02/lr-02-routing.md)
 - [x] 请求来源：验证 IPv6、主机字符、端口边界和可信代理处理。[路由账本](audits/00-02/lr-02-routing.md)
-- [ ] 认证请求提取：验证守卫、邮箱验证、密码重置的 AxumParts 入口及请求隔离。[认证账本](audits/00-02/lr-02-authentication.md)
-- [ ] 类型化密码重置：分别验证骨架 Eloquent 和自定义提供器下 Passwords<U> 路由注入、并发单次消费、回读哈希、旧指纹回收、新登录与多守卫保留和 ResetPasswordEmail 实际投递。[认证账本](audits/00-02/lr-02-authentication.md)
+- [x] 认证请求提取的守卫、邮箱验证、密码重置 `AxumParts` 入口及请求隔离通过本机 HTTP。 [认证消费者](audits/00-02/lr-02-authentication.md#rel-v01-axum-authentication)
+- [ ] 类型化密码重置。自定义提供器的 `Passwords<U>` 注入、并发单次消费、回读和新登录已通过本机 HTTP，Eloquent 和正式投递组合继续按原矩阵核对。 [本机提取和重置](audits/00-02/lr-02-authentication.md#rel-v01-axum-authentication) · [认证账本](audits/00-02/lr-02-authentication.md)
 - [x] `auth::user_id` 已验证混合守卫、动态主键列、访客和三库唯一性排除。[认证账本](audits/00-02/lr-02-authentication.md)
-- [ ] 类型化邮箱验证：待验证 auth::id_string 的序列化、重复签名拒绝且无写入、签名链接及刷新后身份一致性。[认证账本](audits/00-02/lr-02-authentication.md)
+- [x] 类型化邮箱验证的 `auth::id_string` 序列化、重复签名拒绝且无写入、有效链接及刷新后的身份一致性通过本机消费者。 [签名链接与身份](audits/00-02/lr-02-authentication.md#rel-v01-axum-authentication)
 - [x] 工作流恢复链接已通过内存和三库 HTTP 验收，覆盖默认和自定义入口、表单编码、来源规范化、全局忽略配置冲突、重复参数及失败后令牌可用性。[路由账本](audits/00-02/lr-02-routing.md#工作流恢复链接)
 - [x] 处理器签名重定向。`5af36abe7` 的 Windows x64 使用实际 HTTP 内核核对重复签名拒绝、应用时钟到期、相对地址及查询顺序。真实 TCP 与 Artisan 复验已登记处理器的签名链接。 [当前回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [测试响应账本](audits/00-02/lr-02-http-testing.md#处理器签名重定向契约)
 

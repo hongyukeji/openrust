@@ -6,7 +6,9 @@ use crate::{
     support::facades::RequestHandle,
 };
 
-use super::{AuthError, AuthResult, EmailVerification, MustVerifyEmail, Passwords, guard::Auth};
+use super::{
+    AuthCache, AuthError, AuthResult, EmailVerification, MustVerifyEmail, Passwords, guard::Auth,
+};
 
 /// 通过当前请求的守卫提取登录用户。访客走应用的未认证响应。
 #[derive(Clone, Debug)]
@@ -60,13 +62,6 @@ impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromReques
     }
 }
 
-async fn extract_dependency<T: crate::routing::RouteDependency>(
-    parts: &mut ::http::request::Parts,
-) -> Result<T, HttpError> {
-    let mut guard = RequestPartsGuard::new(parts);
-    T::resolve(guard.request()).await
-}
-
 impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromRequestParts<S>
     for Auth<U>
 {
@@ -76,7 +71,7 @@ impl<S: Send + Sync, U: Clone + Send + Sync + 'static> axum::extract::FromReques
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await.map_err(native_rejection)
+        Self::of(parts).await.map_err(native_rejection)
     }
 }
 
@@ -89,7 +84,8 @@ impl<S: Send + Sync, U: MustVerifyEmail> axum::extract::FromRequestParts<S>
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await.map_err(native_rejection)
+        let (_, request) = AuthCache::request_for_parts(parts).map_err(native_rejection)?;
+        Ok(Self::for_request(request))
     }
 }
 
@@ -102,7 +98,8 @@ impl<S: Send + Sync, U: super::Authenticatable> axum::extract::FromRequestParts<
         parts: &mut ::http::request::Parts,
         _: &S,
     ) -> Result<Self, Self::Rejection> {
-        extract_dependency(parts).await.map_err(native_rejection)
+        let (owner, request) = AuthCache::request_for_parts(parts).map_err(native_rejection)?;
+        Self::for_request(&owner, request).map_err(native_rejection)
     }
 }
 

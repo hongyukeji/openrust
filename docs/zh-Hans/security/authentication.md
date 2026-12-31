@@ -70,6 +70,8 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 路由注入与 `Auth::<U>::of(request.parts()).await?` 共享当前请求的守卫句柄。持有可变请求时，通过 `request.with_container(auth.id()).await?` 读取身份。其他请求的部件会被拒绝。
 
+在 OpenRust 的 HTTP 请求内，可用 `AxumParts` 提取 `Auth<U>`、`EmailVerification<U>` 和 `Passwords<U>`。这些提取器与原生路由注入共享请求作用域，包括当前会话和已匹配的验证路由。
+
 `check_password` 使用模型的 `auth_password()`，访客和无密码用户返回 false。仅实现动态契约的用户改用 `check_legacy_password`，保留哈希驱动错误。
 
 允许访客访问时，在当前请求上调用 `request.user_as::<User>(None).await?`，访客返回 `None`。传入守卫名称可以显式选择守卫。

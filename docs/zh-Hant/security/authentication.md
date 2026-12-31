@@ -70,6 +70,8 @@ async fn profile(Authenticated(user): Authenticated<User>) -> String {
 
 路由注入與 `Auth::<U>::of(request.parts()).await?` 共用目前請求的守衛控制代碼。持有可變請求時，透過 `request.with_container(auth.id()).await?` 讀取身分。其他請求的部件會被拒絕。
 
+在 OpenRust 的 HTTP 請求中，可用 `AxumParts` 擷取 `Auth<U>`、`EmailVerification<U>` 和 `Passwords<U>`。這些擷取器與原生路由注入共用請求範圍，包括目前工作階段和已符合的驗證路由。
+
 `check_password` 使用模型的 `auth_password()`，訪客和無密碼使用者回傳 false。僅實作動態契約的使用者改用 `check_legacy_password`，保留雜湊驅動程式錯誤。
 
 允許訪客存取時，在目前的請求上呼叫 `request.user_as::<User>(None).await?`，訪客回傳 `None`。傳入守衛名稱可以明確指定守衛。

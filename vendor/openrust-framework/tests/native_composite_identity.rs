@@ -1,8 +1,10 @@
 use openrust::{
-    auth::{Authenticatable, MustVerifyEmail, Passwords, UserProvider, guard::Auth},
+    auth::{
+        Authenticatable, EmailVerification, MustVerifyEmail, Passwords, UserProvider, guard::Auth,
+    },
     foundation::configuration::Routing,
     hash::{Password, PasswordHash},
-    http::{HttpError, Json},
+    http::{AxumParts, HttpError, Json},
     routing::Router,
     testing::{MakesHttpRequests, TestApp},
 };
@@ -69,16 +71,37 @@ impl UserProvider for Members {
     async fn update_remember_token(&self, _: &Member, _: &str) -> openrust::Result<()> {
         panic!("重置密码不应签发记住登录令牌")
     }
+
+    async fn mark_email_as_verified(&self, user: &Member) -> openrust::Result<()> {
+        let mut users = self.0.lock().unwrap();
+        let stored = users
+            .iter_mut()
+            .find(|stored| stored.auth_id() == user.auth_id() && stored.email == user.email)
+            .ok_or(HttpError::Unauthenticated)?;
+        assert!(!stored.email_verified_at);
+        stored.email_verified_at = true;
+        Ok(())
+    }
 }
 
 #[openrust::auth::page(verify_email)]
 async fn verify(
-    verification: openrust::auth::EmailVerification<Member>,
+    AxumParts(verification): AxumParts<EmailVerification<Member>>,
 ) -> Result<Json<(u64, u64)>, HttpError> {
     Ok(Json(verification.verify().await?.auth_id()))
 }
 
-async fn issue(passwords: Passwords<Member>) -> openrust::Result<Json<String>> {
+async fn verification_link(
+    auth: Auth<Member>,
+    verification: EmailVerification<Member>,
+) -> Result<Json<String>, HttpError> {
+    let user = auth.user().await?.ok_or(HttpError::Unauthenticated)?;
+    Ok(Json(verification.url(&user)?))
+}
+
+async fn issue(
+    AxumParts(passwords): AxumParts<Passwords<Member>>,
+) -> openrust::Result<Json<String>> {
     let mut issued = None;
     passwords
         .send_reset_link_with("one@example.test", |user, token| {
@@ -91,7 +114,7 @@ async fn issue(passwords: Passwords<Member>) -> openrust::Result<Json<String>> {
 }
 
 async fn reset(
-    passwords: Passwords<Member>,
+    AxumParts(passwords): AxumParts<Passwords<Member>>,
     Json((email, token)): Json<(String, String)>,
 ) -> openrust::Result<Json<(u64, u64)>> {
     let user = passwords
@@ -136,6 +159,7 @@ async fn wrapped_members_keep_tenant_identity_for_verification_and_password_rese
             })
             .with_route_files(Routing::default().web(|router: &mut Router| {
                 router.get("/verify/{id}/{hash}", verify);
+                router.get("/verification-link", verification_link);
                 router
                     .get("/protected", |auth: Auth<Member>| async move {
                         Ok::<_, HttpError>(Json(auth.id().await?))
@@ -152,14 +176,17 @@ async fn wrapped_members_keep_tenant_identity_for_verification_and_password_rese
                         Ok::<_, HttpError>(Json(user.auth_id()))
                     },
                 );
-                router.get("/identity", |auth: Auth<Member>| async move {
-                    Ok::<_, HttpError>(Json(
-                        auth.user()
-                            .await?
-                            .ok_or(HttpError::Unauthenticated)?
-                            .auth_id(),
-                    ))
-                });
+                router.get(
+                    "/identity",
+                    |AxumParts(auth): AxumParts<Auth<Member>>| async move {
+                        Ok::<_, HttpError>(Json(
+                            auth.user()
+                                .await?
+                                .ok_or(HttpError::Unauthenticated)?
+                                .auth_id(),
+                        ))
+                    },
+                );
                 Ok(())
             }))
     })
@@ -186,15 +213,27 @@ async fn wrapped_members_keep_tenant_identity_for_verification_and_password_rese
         .await
         .assert_status(422)
         .assert_json_validation_errors(&["email"]);
-    change(&first)
-        .await
-        .assert_ok()
-        .assert_exact_json(json!([1, 7]));
+    let (first_reset, second_reset) = tokio::join!(async { change(&first).await }, async {
+        change(&first).await
+    });
+    let (accepted, rejected) = if first_reset.status().is_success() {
+        (first_reset, second_reset)
+    } else {
+        (second_reset, first_reset)
+    };
+    accepted.assert_ok().assert_exact_json(json!([1, 7]));
+    rejected
+        .assert_status(422)
+        .assert_json_validation_errors(&["email"]);
     change(&first)
         .await
         .assert_status(422)
         .assert_json_validation_errors(&["email"]);
     post("/login").json(&second.email).await.assert_status(422);
+    MakesHttpRequests::get(app, "/identity")
+        .header("accept", "application/json")
+        .await
+        .assert_status(401);
     let signed_in = post("/login").json(&first.email).await;
     signed_in.assert_ok().assert_exact_json(json!([1, 7]));
     MakesHttpRequests::get(app, "/identity")
@@ -206,4 +245,32 @@ async fn wrapped_members_keep_tenant_identity_for_verification_and_password_rese
         .with_cookies_from(&signed_in)
         .await
         .assert_status(403);
+
+    let issued = MakesHttpRequests::get(app, "/verification-link")
+        .with_cookies_from(&signed_in)
+        .await;
+    let link: String = serde_json::from_value(issued.assert_ok().json()).unwrap();
+    let get = |path: &str| {
+        MakesHttpRequests::get(app, path)
+            .header("accept", "application/json")
+            .with_cookies_from(&signed_in)
+    };
+    get(&format!("{link}&signature=duplicate"))
+        .await
+        .assert_status(403);
+    protected()
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_status(403);
+    for _ in 0..2 {
+        get(&link)
+            .await
+            .assert_ok()
+            .assert_exact_json(json!([1, 7]));
+    }
+    protected()
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!([1, 7]));
 }

@@ -1,5 +1,13 @@
 # LR-02 认证契约验收
 
+## 2027-01-01 Axum 请求提取与类型化验证链接 {#rel-v01-axum-authentication}
+
+在 `f7dbc5c29` 的原生 Windows x64、Rust 1.99.0 上，使用普通认证参数的处理器可以核验类型化链接，改用 `AxumParts<EmailVerification<U>>` 时，重复签名的同会话请求返回 500。原提取器以请求部件构造临时请求，再从该请求进入容器作用域，导致应用的请求元数据被临时对象覆盖。三个认证提取器现在先确认部件属于当前请求，再共用关联到真实请求的受限句柄。密码重置仍按当前应用的 Web 守卫配置解析提供器。 [固定 Laravel Rust 认证守卫](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/auth/guard.rs#L229) · [固定邮箱验证](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/verification.md)
+
+实际 HTTP 内核用 `AxumParts` 核对访客 401、登录后读取正确复合标识、重复签名 403 且未写入、有效链接验证和幂等回访、已验证会话继续通过保护路由。自定义提供器通过 `AxumParts<Passwords<U>>` 核对跨账户拒绝、并发令牌仅成功一次、消费后的拒绝、重新读取哈希后的登录。独立消费者核对 `auth::id_string` 的数字、保留前导零的字符串、复合 ID 与序列化失败，并用独立登录的第二个账户复验跨账户链接拒绝。正式邮件投递和完整部署组合仍按原认证记录验收。
+
+本轮七个 Cargo 目标 25 项通过，更新后的并发密码重置与提取器夹具单独通过。工作区 879 个 Cargo 目标通过格式检查和全目标严格 Clippy，三语正文各通过 122 章和 124 份 Markdown 的检查。证据位于 `target/tmp/lr06-view/{auth-native-final-tests,auth-axum-and-continuous-final,auth-native-final-checks}.log` 和 `target/tmp/lr06-contracts/{auth-native-axum-parts,auth-native-third,auth-terms-docs}.log`。
+
 ## 2026-12-19 数据库密码重置身份隔离
 
 MySQL 8.4.13 修复前在 `DatabaseTokenRepository` 复现大小写变体身份通过原令牌校验。查询保留邮箱索引条件并复核原文；领取和结算精确匹配哈希。创建改为插入冲突后仅更新相同地址，PostgreSQL 使用冲突忽略，其他驱动只处理唯一约束错误。清理包含已失效的截止秒。`password_reset` 在 SQLite、MySQL 和 PostgreSQL 18.7 启用真实数据库的组合中 7 项通过，过滤 Redis 项。覆盖并发签发与领取、变体地址拒绝、删除隔离、旧结算与过期清理。未推断默认 HTTP 提供器会将邮箱变体解析为不同账户。
