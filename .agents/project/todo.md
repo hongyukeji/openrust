@@ -1271,7 +1271,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 类型化 confirmed 和 distinct：待验证金额精度与嵌套集合顺序、密码隐藏。[开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 集合成员比较：待验证严格字符串、原始 JSON、等值金额和自定义类型回退。[开发记录](audits/00-02/lr-02-validation.md)
 - [ ] Decimal 条件与候选值比较：待验证 JSON 和表单输入及普通字符串对照。[开发记录](audits/00-02/lr-02-validation.md)
-- [ ] 嵌套时间值和类型化条件比较：实现已写入，待集中验证 HTTP 正反路径。见[开发记录](audits/00-02/lr-02-validation.md)。
+- [ ] 嵌套时间值和类型化条件比较。冻结候选的 Date／Timestamp、f32、条件和别名已核对实际 HTTP 成功与拒绝。SignedDuration、ExactDuration、原始 ULID 与嵌套映射组合按原专项跟踪。 [本机实测](audits/00-02/lr-02-validation.md#rel-v01-lr02-validation-consumers)
 - [ ] 验证嵌套映射的 UUID、ULID、IP 等键的规范化、碰撞和原始错误路径，以及 NonZero 整数列表和映射值。 [开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 验证外层 Vec 和内层 IndexSet 的稀疏下标、重复成员投影与错误位置。 [开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 验证集合嵌套数组及映射的大小写转换、去重成员查找、原始映射键和稀疏表单错误下标。 [开发记录](audits/00-02/lr-02-validation.md)
@@ -1288,7 +1288,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 逐次恢复限流与多周期 Throttle 已接入缓存 CAS，待集中验收并发重试、有效期和额度归还。 [开发记录](audits/00-02/lr-02-http-testing.md#逐次恢复限流)
 - [ ] 请求身份已接入表单授权、当前密码、数字限流和数据库唯一性排除，待集中验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 - [ ] Rust 视图资源函数和开发重启通知已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#开发服务重启通知)
-- [ ] 开发优先：集合键规则、确认密码诊断、视图和重定向表单错误入口已修改，最后集中验收。 [开发记录](audits/00-02/lr-02-validation.md#集合键规则与确认诊断)
+- [x] 集合键规则、确认密码诊断、视图及重定向表单错误入口通过候选 HTTP 回归。三语正文复验允许、必需与拒绝键，其他映射键种类按独立条目跟踪。 [本机实测](audits/00-02/lr-02-validation.md#rel-v01-lr02-validation-consumers)
 
 #### 公开契约及平台复验
 
@@ -1690,6 +1690,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语响应余下 75 项及会话与 CSRF 21 项通过 HTTP 内核，响应章节全部 123 个 Rust 示例已有运行证据。会话缓存前置配置已补充，修订站点通过双前缀验收。 [响应与会话实测](audits/laravel-rust-navigation.md#lr06-response-and-session-followup)
 - [x] 三语中间件与异常全部 87 个 Rust 示例实测通过。异常替身直接核对原始错误，超时取消沿用专项证据。 [中间件与异常正文示例](audits/laravel-rust-navigation.md#lr06-middleware-and-errors)
 - [x] 三语 HTTP 请求、路由全部 144 个 Rust 示例及额外主机契约通过。修正请求头与显式 HEAD 示例并通过双前缀页面验收。 [请求与路由实测](audits/laravel-rust-navigation.md#lr06-requests-and-routing)
+- [x] 三语缓存 60 个 Rust 示例及 51 个类型化验证示例通过。关联 LR-02 的 17 个 Cargo 目标通过 110 项。 [缓存和验证消费者](audits/laravel-rust-navigation.md#lr06-cache-and-validation)
 - [x] 三语 Unix Shell、伪终端和信号的 12 个例子在 Linux x86_64 容器实际运行。Windows 延迟回调和 Artisan 交互提示另验六项。九份修订指南接入冻结 39 库 Rustdoc，双前缀三语浏览器通过。 [生命周期与 Rustdoc 集成](audits/laravel-rust-navigation.md#lr06-process-lifecycle-and-rustdoc)
 - [x] 核对固定版的上游发行记录、升级指南、CI 客户端和骨架依赖变更。现行路径依赖与三语升级沿用已有消费者证据。 [固定版差异账本](audits/laravel-rust-v030-delta.md#框架发布差异)
 - [x] 核对骨架的模型排序、测试身份及模型填充示例。Windows x64 默认组合与真实 MySQL、PostgreSQL 的消费者通过。 [集中验收](audits/rel-v01-msrv.md#rel-v01-16b3311bd-windows-consumers)

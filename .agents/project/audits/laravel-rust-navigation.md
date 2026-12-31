@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语缓存、类型化验证与 LR-02 回归 {#lr06-cache-and-validation}
+
+在 Windows x64、Rust 1.99.0 和冻结 `968058847` 的默认框架上执行三语缓存全部 60 个 Rust 示例。实际应用容器及 Provider 验证类型化读写、缺失项、缓存温度、本机锁和限并发、标签、故障切换仓库配置、宏、命中事件及自定义驱动。名为 `redis` 的两个示例使用隔离数组仓库核对方法；真实 Redis 行为沿用专项账本。 [真实缓存驱动记录](06-04/lr-04-cache-native.md)
+
+三语验证选取 17 组 Rust 示例，共 51 项。HTTP 同时验证成功响应和 422 错误路径，覆盖 Serde 别名、自定义解码、嵌套输入、集合键和成员、数据库存在规则、精确 Decimal、日期时间条件和错误袋。另在同候选对 LR-02 的 17 个 Cargo 目标执行 110 项回归，包含真实 TCP、Artisan 路由缓存、表单错误、应用时钟下的签名 URL、原生 JSON 和密码诊断，零失败和忽略。
+
+日志在 `target/tmp/lr06-contracts/`。原生回归为 `lr02-regression-lean.log`、`lr02-routing-regression.log`、`lr02-focused-regression.log`，守卫用时 526.09、36.67、31.48 秒并退出 0。三语示例为 `cache-real-fifth.log` 和 `validation-real-third.log`。首次编译触及 32 GB 硬停线，守卫退出 75 并持锁释放 40,313,237,504 字节。重跑沿用原工作流并精简调试信息。 [验证细项](00-02/lr-02-validation.md#rel-v01-lr02-validation-consumers) · [实机与正式部署](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-31 三语 HTTP 请求与路由示例 {#lr06-requests-and-routing}
 
 用 Windows x64、Rust 1.99.0 和冻结候选 `968058847` 的默认框架运行 `the-basics/requests.md` 全部三语 54 个 Rust 示例，另验一项主机契约。HTTP 内核覆盖查询默认值、语言协商、原生 Axum 往返、精确 Decimal、未信任及信任代理的地址顺序、主机限制、输入变换、真实 multipart 上传和本机两磁盘落盘。主机契约检查原始大小写与端口、标准化名、IPv6 方括号和缺失地址回退。原三语请求头代码块误包含主机名正文，Rust 1.99.0 解析拒绝；将原段落移到代码块外，保留其说明和处理器行为。

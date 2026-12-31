@@ -1,5 +1,11 @@
 # LR-02 类型化验证
 
+## 2026-12-31 冻结候选验证消费者 {#rel-v01-lr02-validation-consumers}
+
+Windows x64、Rust 1.99.0、冻结 `968058847`。八个已登记测试目标通过 30 项，涉及类型化条件、集合和映射、JSON 与查询抽取、投影、转换、密码确认脱敏及默认和具名表单错误袋。另执行五个标量、精确数字、类型化凭据、处理器 URL 和请求签名目标，41 项通过。三语的集合键、别名及精确数字等 51 项覆盖成功和拒绝。 [本批日志与范围](../laravel-rust-navigation.md#lr06-cache-and-validation)
+
+旧开发段落保留当时状态。类型化 Date／Timestamp、f32 与按瞬间比较在本批通过实际请求。其余时间类型、映射键组合和畸形输入按各自证据关闭。
+
 ## 2026-12-18 映射错误路径与表单回跳
 
 macOS、Rust 1.100.0 默认功能，使用 `tests/build_guard.py` 执行 `cargo test --locked -p openrust-framework`，以下测试名通过 `--test` 传入。工作区格式和严格 Clippy 通过。
