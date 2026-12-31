@@ -1547,7 +1547,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：验证 Slack OAuth 安装链接编码、回调 state、表单、令牌脱敏、拒绝与缺字段；实际安装需授权工作区。
 - [ ] LR-04：验证 Slack 配置加载、调试脱敏、无效配置及 Bot/Webhook 超时。
 - [ ] LR-04：通过 Worker 验证 Slack Bot 和 Webhook 的临时错误、永久拒绝、脱敏、令牌优先级及显式重试覆盖。
-- [ ] LR-04：真实 Worker 验证邮件和通知邮件的永久拒绝、408/409/429、5xx、附件超限、失败记录及通知重试配置覆盖。
+- [x] LR-04：独立 Artisan Worker 验证邮件和通知邮件的永久拒绝、408/409/429/503、失败记录及通知重试配置覆盖。附件超限沿用 25 MiB 实测，正式供应商按真实服务范围验收。 [重试矩阵](audits/06-06/README.md#rel-v01-mail-worker-retry) · [附件限额](audits/06-06/README.md#remote-attachment-size-limit)
 - [x] LR-04：修复远程邮件附件超限仍重试。独立 Artisan Worker 验证 25 MiB 边界、两种超限响应和 503 恢复。[开发记录](audits/06-06/README.md#remote-attachment-size-limit)
 - [x] LR-04：保留纯文本直发及托管模板的附件 Content-ID。回环 HTTP 和独立 Artisan Worker 验证 Resend 负载和普通 MIME 分组。[开发记录](audits/06-06/README.md#resend-content-id)
 - [x] LR-04：异步邮件预览读取 HTML 实际引用的统一内嵌附件。真实 HTTP 验证路径、URL、重复 ID、缺文件和纯文本。[开发记录](audits/06-06/README.md#deferred-inline-preview)

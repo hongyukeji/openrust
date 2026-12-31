@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 用独立 Artisan Worker、SQLite 和回环 Resend 完成邮件与通知邮件重试十一组。永久拒绝、暂时失败、投递键及通知的单次尝试覆盖均有实际队列和失败表证据。 [邮件重试分类](audits/06-06/README.md#rel-v01-mail-worker-retry)
+
 2027-01-01 用 `6cc46be7d` 重建 39 库 Rustdoc，Windows x64 最低工具链导出、三语站点、双前缀浏览器、源码搜索及每前缀 7,338 条锚点通过。沿用 `968058847` 的归档、许可和取件证据，正式地址与独立版本来源继续单列。 [文档验收](audits/laravel-rust-navigation.md#rel-v01-6cc46be7d-docs)
 
 2027-01-01 实测三语分页全部 45 个示例、服务提供者和生命周期及限流各六项。修正分页导航的公开返回类型，SQLite、HTTP、Blade 与事件触发消费者通过。 [分页和 Provider](audits/laravel-rust-navigation.md#lr06-pagination-and-providers) · [生命周期和限流](audits/laravel-rust-navigation.md#lr06-lifecycle-rate-limiting)

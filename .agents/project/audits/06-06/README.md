@@ -140,6 +140,12 @@ WSL2 使用 Rust 1.99.0 构建 `openrust-framework --features redis,s3 --test ma
 
 Windows x64 Rust 1.99.0 对同一测试文件执行 `cargo clippy --locked --offline -p openrust-framework --features redis,s3 --test mail_notifications -- -D warnings`，在 298.92 秒退出 0。改动文件格式和差异空白检查通过。原始输出为 `target/tmp/artisan-db-sqlsrv/mail-attachment-tls/` 的 `linux-tests.log`、`linux-suite.log` 与 `windows-clippy.log`。托管 Resend 下载仍需授权发件和收件环境。 [供应商实测条件](../../todo.md#external-acceptance)
 
+### 邮件与通知邮件的 Worker 重试分类 {#rel-v01-mail-worker-retry}
+
+2027-01-01 用 Windows x64、Rust 1.99.0 和 `6cc46be7d` 的默认框架执行隔离 SQLite 队列、独立 Artisan Worker 以及回环 Resend。直接排队邮件和通知邮件分别验证 HTTP 403 首次写入失败表，408、409、429 与 503 暂时失败后释放任务，第二次实际投递成功。通知通过 `queue_job_options` 指定一次尝试时，503 首次即写入失败表。十一组均检查队列行和失败表，重试保留投递键，不同邮件使用各自的键。守卫日志为 `target/tmp/lr06-contracts/mail-status-second.log`。
+
+远程附件超限沿用下节的实际 Worker 和 25 MiB 边界。正式 Resend 凭据及其他邮件服务按 [真实服务范围](../../todo.md#external-acceptance) 验收。
+
 ### 远程附件超限的 Worker 失败分类 {#remote-attachment-size-limit}
 
 以 `cdc777d1a` 为开发基线。沿用附件 25 MiB 共享预算和队列永久拒绝分类。超过剩余限额时，HTTP 客户端可能在读取正文前或分块读取中返回 `BodyTooLarge`。邮件下载现在将两种情况统一转为附件超限错误，由 Worker 在当前尝试记入失败表。 [固定 Laravel Rust 附件来源](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/notifications/src/mail/attachment.rs)
