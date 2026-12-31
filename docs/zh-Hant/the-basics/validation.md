@@ -10,6 +10,8 @@
 
 表單清單內嵌集合時，驗證錯誤保留提交時的索引。例如，即使清單中只有一個群組，`groups[9][contacts][5][name]` 的錯誤路徑仍為 `groups.9.contacts.5.name`。
 
+集合內嵌清單也保留提交索引。例如，`groups[7][3]` 的值無效時，即使該清單在集合中與另一項合併，錯誤路徑仍為 `groups.7.3`。
+
 集合欄位宣告 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 時，驗證器會先轉換巢狀文字值，再查找去除重複後保留的集合成員。映射鍵保留原始大小寫。例如，轉大寫會將 `{"regionCode":"eu"}` 轉為 `{"regionCode":"EU"}`。
 
 ## 驗證已建構的值 {#validating-a-constructed-value}
@@ -90,7 +92,7 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解碼成整數，`published=on` 可解碼成 `true`，字串欄位仍以文字讀取。驗證失敗時沿用應用程式的 JSON 錯誤或 Web 重新導向。
 
-型別化請求和查詢用 `#[serde(alias = "...")]` 接受別名，仍按宣告欄位執行同一套規則。規則引用使用宣告的輸入名稱，錯誤鍵使用用戶端實際送出的名稱。
+型別化請求和查詢用 `#[serde(alias = "...")]` 接受別名，仍按宣告欄位執行同一套規則。規則引用使用宣告的輸入名稱。錯誤鍵優先使用用戶端實際送出的名稱，欄位未送出時使用宣告的輸入名稱。
 
 ### 分別指定輸入與輸出名稱 {#serde-input-output-names}
 
@@ -329,7 +331,7 @@ struct RegisterUser {
 
 型別化請求解碼時會執行轉換，驗證、請求規則及處理器都讀取轉換後的值。預設值、`Request::parse` 和 `Json<T>` 本文解碼也會執行轉換。Web 表單失敗後仍依原始輸入回填。
 
-使用 `confirmed` 時，確認欄位採用輸入名稱加上 `_confirmation`。驗證器依欄位型別解碼確認值，套用相同轉換後再比較。型別化請求透過 `fluent_rules` 新增的 `Rule::confirmed()` 也採用此規則。
+使用 `confirmed` 時，確認欄位採用宣告的輸入名稱加上 `_confirmation`，主欄位使用別名時也遵循同一規則。驗證器依欄位型別解碼確認值，套用相同轉換後再比較。型別化請求透過 `fluent_rules` 新增的 `Rule::confirmed()` 也採用此規則。
 
 型別化數值欄位會在解碼後比較數值。表單可用 `042` 確認值為 `42` 的欄位。JSON 中整數型別的欄位及確認值都應提交為數字。
 

@@ -10,6 +10,8 @@
 
 表单列表内嵌集合时，验证错误保留提交时的下标。例如，即使列表中只有一个组，`groups[9][contacts][5][name]` 的错误路径仍为 `groups.9.contacts.5.name`。
 
+集合内嵌列表也保留提交下标。例如，`groups[7][3]` 的值不合法时，即使该列表在集合中和另一项合并，错误路径仍是 `groups.7.3`。
+
 集合字段声明 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 时，验证器会先转换嵌套的文本值，再查找去重后保留的集合成员。映射键保留原大小写。例如，转大写会将 `{"regionCode":"eu"}` 转为 `{"regionCode":"EU"}`。
 
 ## 验证已构造的值 {#validating-a-constructed-value}
@@ -90,7 +92,7 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以解码为整数，`published=on` 可以解码为 `true`，字符串字段仍按文本读取。验证失败时沿用应用的 JSON 错误或 Web 重定向。
 
-类型化请求和查询用 `#[serde(alias = "...")]` 接受别名，仍按声明字段执行同一套规则。规则引用使用声明的输入名，错误键使用客户端实际提交的名称。
+类型化请求和查询用 `#[serde(alias = "...")]` 接受别名，仍按声明字段执行同一套规则。规则引用使用声明的输入名。错误键优先使用客户端实际提交的名称，字段未提交时使用声明的输入名。
 
 ### 分别指定输入和输出名称 {#serde-input-output-names}
 
@@ -329,7 +331,7 @@ struct RegisterUser {
 
 类型化请求解码时会执行转换，验证、请求规则和处理器都读取转换后的值。默认值、`Request::parse` 和 `Json<T>` 正文解码也会执行转换。Web 表单失败后仍按原始输入回填。
 
-使用 `confirmed` 时，确认字段使用输入名称加 `_confirmation`。验证器按字段类型解码确认值，应用相同转换后再比较。类型化请求通过 `fluent_rules` 追加的 `Rule::confirmed()` 也采用此规则。
+使用 `confirmed` 时，确认字段使用声明的输入名加 `_confirmation`，主字段使用别名时也遵循同一规则。验证器按字段类型解码确认值，应用相同转换后再比较。类型化请求通过 `fluent_rules` 追加的 `Rule::confirmed()` 也采用此规则。
 
 类型化数值字段在解码后比较数值。表单可用 `042` 确认值为 `42` 的字段。JSON 中整数类型的字段及确认值都应提交为数字。
 

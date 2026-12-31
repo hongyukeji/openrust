@@ -1,5 +1,9 @@
 # 当前交接
 
+2026-12-31 修复嵌套在集合中的有序列表丢失稀疏表单下标，保留去重成员的解码值和原映射键。实际 HTTP 及九个 Cargo 目标通过。 [稀疏表单回归](audits/00-02/lr-02-validation.md#rel-v01-sparse-set-members)
+
+2026-12-31 补验嵌套 JSON、类型化跨字段比较、金额确认、时长与 ULID、映射键碰撞和稀疏 IndexSet，按实际 HTTP 和既有 TCP 证据关闭八项。 [类型化消费者](audits/00-02/lr-02-validation.md#rel-v01-nested-comparison)
+
 2026-12-31 修复 Windows 文件维护模式并发替换时的暂时拒绝访问。原生回归、12 对独立 Artisan 更新及完整格式和严格 Clippy 通过，交付制品按新源码重新冻结。 [维护状态验收](audits/00-02/lr-01-macos-skeleton.md#rel-v01-windows-maintenance-file)
 
 2026-12-31 三语配置全部 36 项通过，在双站点前缀复验配置与 URL 的修订内容。连续斜杠、临时签名、查询参数及模型链接四项待办已按真实 TCP 和 Artisan 证据关闭。 [配置及站点](audits/laravel-rust-navigation.md#lr06-configuration-and-handler-urls) · [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)

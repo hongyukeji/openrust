@@ -182,6 +182,44 @@ impl JsonProjectionPaths {
         }
         self.set_items.insert(field, items);
     }
+
+    // 集合成员使用解码值执行规则，有序子列表仍沿用表单提交的数字键。
+    pub(super) fn restore_set_item_positions(&mut self, item: &mut Value) {
+        match item {
+            Value::Array(values) => {
+                let keys = self
+                    .ordered_sequences
+                    .contains(&self.path)
+                    .then(|| self.sequence_keys(values.len()))
+                    .flatten();
+                if let Some(keys) = keys.filter(|keys| {
+                    keys.iter()
+                        .enumerate()
+                        .any(|(index, key)| *key != index.to_string())
+                }) {
+                    let mut keyed = serde_json::Map::new();
+                    for (key, mut value) in keys.into_iter().zip(std::mem::take(values)) {
+                        self.under(&key, |paths| paths.restore_set_item_positions(&mut value));
+                        keyed.insert(key, value);
+                    }
+                    *item = Value::Object(keyed);
+                } else {
+                    for (index, value) in values.iter_mut().enumerate() {
+                        self.under(&index.to_string(), |paths| {
+                            paths.restore_set_item_positions(value);
+                        });
+                    }
+                }
+            }
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    self.under(key, |paths| paths.restore_set_item_positions(value));
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub fn under(&mut self, key: &str, visit: impl FnOnce(&mut Self)) {
         self.path.push(key.to_owned());
         visit(self);

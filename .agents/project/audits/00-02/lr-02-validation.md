@@ -1,5 +1,19 @@
 # LR-02 类型化验证
 
+## 2026-12-31 集合成员的稀疏列表路径 {#rel-v01-sparse-set-members}
+
+在 `56c2b6223` 的原生 Windows x64 和 Rust 1.99.0 上复现，表单中集合的某个列表成员从稀疏的 `arrays[7][3]` 解码并转换为集合内的实际成员后，错误路径变成 `arrays.7.0`。框架先按提交项匹配去重后的成员，再递归恢复已确认有序的列表的原始数字键，规则继续读取该成员的解码和转换值。保留 JSON 普通下标、表单映射的原始键及已有不透明解码器的投影边界。固定 Laravel Rust 同样将提交项传入成员投影，并以实际提交顺序关联有序列表。 [固定集合和列表投影](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/decoded.rs#L1283-L1346)
+
+新增真实 HTTP 内核回归用正常 JSON 比较大小写归一化、去重及映射键拼写，并用表单核对两个等价成员内的各自稀疏位置。原用例期待的四个错误路径全部通过。九个 Cargo 目标的 39 项回归与六项补充 HTTP 消费者均通过，未忽略。工作区 879 个 Cargo 目标通过格式检查及全目标严格 Clippy，三语正文检查通过。日志为 `target/tmp/lr06-contracts/typed-remaining-{fourth,fixed}.log`、`target/tmp/lr06-contracts/validation-terms-docs-final.log` 和 `target/tmp/lr06-view/typed-sparse-{fixed,final-checks}.log`。
+
+## 2026-12-31 嵌套比较与原始错误键 {#rel-v01-nested-comparison}
+
+Windows x64、Rust 1.99.0。在 `56c2b6223` 的同锁框架上补验五项真实 HTTP 消费者。嵌套 JSON 容许对象键换序，数组换序、成员类型和对象字段修改均失败。金额可和等值数字比较，与普通字符串保留严格类型区分，集合换序通过，列表换序被拒。确认值、集合去重及候选值覆盖相同金额的小数位差异、独立 Serde 类型的成员查询和别名。等值 Decimal 条件在 JSON 和表单触发，普通字符串仍按字面比较。
+
+嵌套映射内的 SignedDuration、ExactDuration、ULID 通过，覆盖匹配、非法 ULID、精确时长调试文本不参与条件，以及缺失输入与带别名的显式空值分别报告的路径。UUID、ULID、IPv6 键按类型规范化，报告保留原提交拼写，等值键碰撞和列表／映射的零值由 NonZero 类型拒绝。原有 TCP 套件继续覆盖严格字符串成员、原始 JSON、相邻解码错误、密码和确认字段脱敏、外层 Vec 和内层 IndexSet 的重复成员与稀疏位置。
+
+证据为 `target/tmp/lr06-contracts/{typed-remaining-third,lr02-regression-lean,lr02-focused-regression}.log` 和 `target/tmp/lr06-view/maintenance-fixed-contracts.log` 的类型化 Cargo 目标。 [初次冻结回归](#rel-v01-lr02-validation-consumers)
+
 ## 2026-12-31 冻结候选验证消费者 {#rel-v01-lr02-validation-consumers}
 
 Windows x64、Rust 1.99.0、冻结 `968058847`。八个已登记测试目标通过 30 项，涉及类型化条件、集合和映射、JSON 与查询抽取、投影、转换、密码确认脱敏及默认和具名表单错误袋。另执行五个标量、精确数字、类型化凭据、处理器 URL 和请求签名目标，41 项通过。三语的集合键、别名及精确数字等 51 项覆盖成功和拒绝。 [本批日志与范围](../laravel-rust-navigation.md#lr06-cache-and-validation)

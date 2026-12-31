@@ -10,6 +10,8 @@ For example, with `type Counts = BTreeMap<u32, u8>`, submitting `counts[01]=2&co
 
 When a form list contains a set, validation errors retain the submitted indices. For example, `groups[9][contacts][5][name]` maps to `groups.9.contacts.5.name` even if the list contains only one group.
 
+A list inside a set also keeps its submitted indices. For a set of lists, an invalid value at `groups[7][3]` is reported as `groups.7.3`, even if deduplication merges that list with another entry.
+
 When a set field uses `#[transform(uppercase)]` or `#[transform(lowercase)]`, validation applies the transformation to nested text values before looking up the retained set member. Map keys keep their original case. For example, `{"regionCode":"eu"}` becomes `{"regionCode":"EU"}` with uppercase conversion.
 
 ## Validating a constructed value {#validating-a-constructed-value}
@@ -86,7 +88,7 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 The `#[openrust::input]` attribute derives `Deserialize` and `Validate`. You can also derive them explicitly. Validation and error paths use the incoming field names from `#[serde(rename = "...")]` and `#[serde(rename_all = "camelCase")]`. Use `request.parse::<T>().await?` to decode the non-file input without running authorization or declared rules. The Request facade also provides `Request::parse::<T>()`. Use `Valid<T>` when submission requires authorization and rule checks.
 
-In typed requests and queries, a name accepted by `#[serde(alias = "...")]` uses the declared field's rules. Rule references use the declared input name, and error keys use the name the client submitted.
+In typed requests and queries, a name accepted by `#[serde(alias = "...")]` uses the declared field's rules. Rule references use the declared input name. Errors use the name the client submitted, or the declared input name when the field was omitted.
 
 Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authenticated)]` to require a signed-in user. Implement `ValidatesRequest` yourself for application-specific checks. Its `rules` hook receives the original rules and can add request-dependent constraints with `RuleSet::append_field`. In a handler with a request instance, call `request.validate_input::<T>().await?`.
 
@@ -329,7 +331,7 @@ struct RegisterUser {
 
 Typed request decoding applies the transformation before validation, request rules and the handler read the value. It also applies when decoding defaults, using `Request::parse` or reading a `Json<T>` body. A failed Web submission still flashes the original input.
 
-For `confirmed`, submit the companion field under the input name followed by `_confirmation`. The validator decodes it as the field's type and applies the same transformation before comparing the values. This also applies to `Rule::confirmed()` added by a typed request's `fluent_rules` hook.
+For `confirmed`, submit the companion field under the declared input name followed by `_confirmation`, even when you use an alias for the main field. The validator decodes it as the field's type and applies the same transformation before comparing the values. This also applies to `Rule::confirmed()` added by a typed request's `fluent_rules` hook.
 
 A typed numeric field compares numbers after decoding. A form can confirm a field set to `42` with `042`. In JSON, both values must use a number when the field expects an integer.
 

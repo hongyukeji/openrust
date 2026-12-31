@@ -541,8 +541,24 @@ async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
     Json(json!({"tags": input.group.tags, "options": input.options}))
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct NestedTextSets {
+    #[transform(uppercase)]
+    #[validate(contains(json!(["OK"])), each(each(min_length(2))))]
+    arrays: indexmap::IndexSet<Vec<String>>,
+    #[transform(lowercase)]
+    #[validate(contains(json!({"MiXeD":"ok"})), each(each(min_length(2))))]
+    maps: indexmap::IndexSet<BTreeMap<String, String>>,
+}
+
+async fn save_nested_sets(Valid(input): Valid<NestedTextSets>) -> Json<Value> {
+    Json(json!({"arrays": input.arrays, "maps": input.maps}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/text-sets", save_text_sets);
+    router.post("/nested-text-sets", save_nested_sets);
     router.post("/member-sets", save_members);
     router.post("/contacts", save_contacts);
     router.post("/group-list", save_group_list);
@@ -1698,6 +1714,53 @@ async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count
     assert_eq!(success, json!({"tags":["blue","red"],"options":[1,2]}));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn nested_set_rules_preserve_sparse_list_indices_and_map_keys_after_transform() {
+    use openrust::testing::MakesHttpRequests as _;
+
+    let fixture = TestApp::create(build).unwrap();
+    let submit = |media, body| {
+        fixture
+            .app()
+            .request(openrust::http::Method::POST, "/api/nested-text-sets")
+            .header("content-type", media)
+            .header("accept", "application/json")
+            .body(body)
+            .send()
+    };
+    let accepted = submit(
+        "application/json",
+        r#"{"arrays":[["ok"],["OK"]],"maps":[{"MiXeD":"OK"},{"MiXeD":"Ok"}]}"#,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        accepted.assert_ok().json(),
+        json!({"arrays":[["OK"]],"maps":[{"MiXeD":"ok"}]})
+    );
+
+    let rejected = submit(
+        "application/x-www-form-urlencoded",
+        "arrays[4][1]=ok&arrays[7][3]=x&arrays[9][3]=X&maps[3][MiXeD]=OK&maps[6][KeepKey]=x&maps[8][KeepKey]=X",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        rejected.assert_status(422).json()["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        [
+            "arrays.7.3",
+            "arrays.9.3",
+            "maps.6.KeepKey",
+            "maps.8.KeepKey"
+        ],
+    );
 }
 
 #[tokio::test]

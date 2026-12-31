@@ -552,10 +552,11 @@ macro_rules! nested_sets {
                 paths.visit_set_items(|paths, item| {
                     if let Ok(key) = T::deserialize(super::form_value::FormValue::new(item.clone()))
                         && let Some(stored) = self.get(&key)
-                        && let Ok(Some(projected)) = stored.nested_value()
+                        && let Ok(Some(mut projected)) = stored.nested_value()
                     {
-                        *item = projected;
                         stored.collect_json_fields(paths);
+                        paths.restore_set_item_positions(&mut projected);
+                        *item = projected;
                     }
                 });
             }
