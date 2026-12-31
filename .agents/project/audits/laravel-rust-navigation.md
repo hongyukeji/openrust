@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 REL-V01 文档候选 6cc46be7d {#rel-v01-6cc46be7d-docs}
+
+从 `6cc46be7d88e978c973352eb0c507a910e773d7e` 的 Git 归档冻结源码。源码归档 SHA-256 为 `1e3e1f04a9a5973fdb6381867645ab255d289ec5121557ce9528aee9e98d9a80`，锁文件为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e`。用 Windows x64、Rust 1.99.0 从锁定工作区全特性导出，MySQL 用框架 feature 单独生成。39 个库、4,378 个源码指纹和 14,561 个 API 文件通过导出。API `build-info.json` SHA-256 为 `fd55cd8cc36105f6761ddfae25187d5bc9b82a6bf0a870d15b57d35a7c36e7ad`。
+
+VitePress 构建及四项入口与版本测试通过，每语检查 122 个导航章节、124 份 Markdown。Chrome 在 `/` 与 `/docs/` 通过认证、配置、URL、视图和验证五页的三语联合检查，另通过 12 组桌面与移动 API 导航和 12 组普通导航。每个前缀核对 39 库的源码链接、搜索及 7,338 条导航锚点，每语通过 21 个显式支持页。三份分页修订另用同一 API 导出在双前缀通过。VitePress 保留既有分块大小提示。
+
+源码回执、导出和站点验收日志位于 `target/tmp/lr06-release/6cc46be7d/`。本机归档、匹配许可及下载沿用 `968058847` 的独立结果。正式托管地址、独立 `0.x` 版本来源和分发批准继续按外部条件验收。 [历史归档与站点](#rel-v01-968058847-docs) · [正式发布条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2027-01-01 三语分页和服务提供者示例 {#lr06-pagination-and-providers}
 
 Windows x64、Rust 1.99.0，分页章节三语全部 45 个 Rust 示例通过。隔离 SQLite 和 HTTP 核对无效页码回到第一页、预计算总数与动态页大小、Eloquent 自定义集合键、多态和中间关联、软删除与中间表字段。另验手动游标、保留筛选条件的 JSON、链接窗口与片段、Provider 配置 Bootstrap 5 和默认 Blade 导航。修正三语分页导航函数的返回类型为公开的 `ViewResult<Html>`。以 `6cc46be7d` 的 Rustdoc 接入这三份修订正文，VitePress 构建和 Chrome 双前缀六项通过，日志为 `target/tmp/lr06-release/pagination-guides/docs-integration.log`。MySQL、PostgreSQL 的分页证据沿用专项。 [三库分页消费者](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收)
