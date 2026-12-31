@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语日志示例 {#lr06-logging-examples}
+
+从三语 `the-basics/logging.md` 各提取 12 个适用于默认 Windows x64 框架的 Rust 示例，使用 Rust 1.99.0 和冻结 `968058847` 执行。36 项通过，零失败和忽略。验证文件写入、上下文占位替换、自定义渠道和栈、缓冲后触发、JSON 异常原因、请求标识、请求日志、原生句柄、容器工厂与自定义格式器。使用临时回环 UDP 端口检查实际 Syslog 报文标识和文本，另核对自注册处理器的标准错误输出。
+
+构建守卫日志为 `target/tmp/lr06-contracts/logging-real-second.log`。Unix Datagram 和 Pail 章节继续复用各自已有消费者证据，本批运行数仅包含以上 Windows 示例。 [日志专项](logging-tutorial/README.md) · [外部供应商范围](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2026-12-31 三语缓存、类型化验证与 LR-02 回归 {#lr06-cache-and-validation}
 
 在 Windows x64、Rust 1.99.0 和冻结 `968058847` 的默认框架上执行三语缓存全部 60 个 Rust 示例。实际应用容器及 Provider 验证类型化读写、缺失项、缓存温度、本机锁和限并发、标签、故障切换仓库配置、宏、命中事件及自定义驱动。名为 `redis` 的两个示例使用隔离数组仓库核对方法；真实 Redis 行为沿用专项账本。 [真实缓存驱动记录](06-04/lr-04-cache-native.md)
