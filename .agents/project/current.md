@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 三语 HTTP 请求和路由共执行 145 项，包括补充主机契约及 SQLite 路由模型。修复三语请求章节的主机说明误入 Rust 代码块及 HEAD 示例使用不可传播的返回类型。站点双前缀已通过。 [请求和路由示例](audits/laravel-rust-navigation.md#lr06-requests-and-routing)
+
 2026-12-31 三语中间件和异常处理的 87 个 Rust 示例通过实际 HTTP 内核、应用报告和会话消费者。三语异常替身示例改为检查原始错误来源并断言 HTTP 500，站点双前缀通过。 [中间件与异常示例](audits/laravel-rust-navigation.md#lr06-middleware-and-errors)
 
 2026-12-31 三语响应剩余 75 项、会话和 CSRF 21 项在冻结候选 HTTP 内核通过。补明自定义缓存配置的会话仓库要求，并通过联合 Rustdoc 的三语站点构建及双前缀浏览器回归。 [本机示例与站点证据](audits/laravel-rust-navigation.md#lr06-response-and-session-followup)

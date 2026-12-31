@@ -322,7 +322,7 @@ use openrust::{
 
 fn register_tickets(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/tickets/{ticket}", || "ticket");
-    router.on(&[Method::HEAD], "/tickets/{ticket}", || {
+    router.try_on(&[Method::HEAD], "/tickets/{ticket}", || {
         Response::empty(StatusCode::NO_CONTENT)
     })?;
     router.post("/tickets/{ticket}", || "updated");
