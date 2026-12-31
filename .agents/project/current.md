@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 用真实 HTTP 补验 Registrar 会话工厂与 MemoryStore。覆盖错误和 panic 后恢复、跨请求与并发复用、加密、登录及退出身份、并发旧写入、超时回收和实例隔离。 [会话工厂消费者](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-session-store)
+
 2027-01-01 数组和隔离 Redis 8.12.0 的渐进限流各五项通过。实际 HTTP 验证 32 个并发请求的共享额度、多周期退款、有效期恢复和比较交换失败后的恢复。 [限流专项账本](audits/06-04/lr-04-cache-native.md#continuous-throttle)
 
 2027-01-01 用独立 Artisan Worker、SQLite 和回环 Resend 完成邮件与通知邮件重试十一组。永久拒绝、暂时失败、投递键及通知的单次尝试覆盖均有实际队列和失败表证据。 [邮件重试分类](audits/06-06/README.md#rel-v01-mail-worker-retry)

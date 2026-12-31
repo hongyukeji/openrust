@@ -391,6 +391,12 @@ LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code
 
 对照 7837d40d8 http/src/session/{drivers,store}.rs：Registrar::sessions 登记按应用延迟初始化的 SessionStore，沿用 SessionManager 与 StartSession，按请求传递身份、有效期和 Write 模式。保留同步 SessionHandler 工厂。待实测 HTTP 跨请求复用、登录与退出身份、加密、注销竞态、工厂失败后重试和回收。未编译、未验收。
 
+### Registrar 会话工厂与 MemoryStore 的实际请求 {#rel-v01-registrar-session-store}
+
+2027-01-01 用 `6cc46be7d` 的默认框架及 Windows x64、Rust 1.99.0，经 `ApplicationBuilder::with_services` 登记 `Registrar::sessions`。启动时工厂未执行，前两次请求分别注入工厂错误和 panic，第三次初始化成功，两条并发请求共享该实例，后续用 Cookie 读回。存储收到加密负载、IP、User-Agent、60 秒期限及准确的 `Write::New` 和 `Write::Existing`。
+
+实际 HTTP 让旧请求先读到原值而暂停，再在第二条请求注销同一会话。旧请求随后成功返回并尝试条件写入，原记录仍缺失，重新提交旧 Cookie 读不到数据。克隆共享记录、独立实例隔离。前移应用时钟 61 秒后拒绝已过期 Cookie，垃圾回收后即使恢复时钟也无法读回原记录。实际类型化登录写入复合身份 `[1,7]`，退出后身份为空且会话 ID 更新。日志为 `target/tmp/lr06-contracts/session-store-complete.log`。三语 Session 正文沿用既有例证，目标平台和后台组合随发布矩阵。 [三语会话示例](../laravel-rust-navigation.md#lr06-response-and-session-followup)
+
 对照 7837d40d8 notifications/src/mail/drivers.rs，Registrar::mail 接受异步工厂，MailerDefinition 读取命名邮件器的 settings。复用 MailManager 注册表、现有 Transport 及隔离作用域，OnceCell 仅保留成功结果。保留现有 Message 与对象安全 Transport 签名、JSON 反序列化设置，尚非完整上游 Email 契约。待直接发送、组合、Worker 和失败重试实测。未编译、未验收。
 
 LR-01 接口裁决：按 7837d40d8 crates/console/src/console/mod.rs:166，console::Command 供 Clap 类型实现消费 self 的 handle，返回框架 Result<u8>。原对象安全的动态命令改为 console::ArtisanCommand，保持 definition、隔离、交互及运行时派发；现有外部命令实现与生成模板需同步修改导入。此前未发布的 TypedCommand 不保留别名。
