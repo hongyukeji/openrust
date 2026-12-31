@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 实测三语分页全部 45 个示例、服务提供者和生命周期及限流各六项。修正分页导航的公开返回类型，SQLite、HTTP、Blade 与事件触发消费者通过。 [分页和 Provider](audits/laravel-rust-navigation.md#lr06-pagination-and-providers) · [生命周期和限流](audits/laravel-rust-navigation.md#lr06-lifecycle-rate-limiting)
+
 2027-01-01 修复认证 `AxumParts` 提取后丢失真实请求作用域的问题。Windows x64 的真实 HTTP 核对邮箱签名、身份隔离、并发密码重置与新登录，三语指南同步更新。 [认证消费者](audits/00-02/lr-02-authentication.md#rel-v01-axum-authentication)
 
 2026-12-31 修复嵌套在集合中的有序列表丢失稀疏表单下标，保留去重成员的解码值和原映射键。实际 HTTP 及九个 Cargo 目标通过。 [稀疏表单回归](audits/00-02/lr-02-validation.md#rel-v01-sparse-set-members)

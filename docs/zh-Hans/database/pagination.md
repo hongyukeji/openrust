@@ -252,12 +252,12 @@ async fn load_page_subjects<M: Model, T: Model>(
 
 ```rust
 use openrust::{
-    contracts::view::View as _,
+    http::Html,
     pagination::Paginator,
     view::ViewResult,
 };
 
-fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<String> {
+fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<Html> {
     page.links()?.render()
 }
 ```

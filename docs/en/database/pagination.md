@@ -252,12 +252,12 @@ Use the paginator’s `links()` to create a Blade view. The default Tailwind vie
 
 ```rust
 use openrust::{
-    contracts::view::View as _,
+    http::Html,
     pagination::Paginator,
     view::ViewResult,
 };
 
-fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<String> {
+fn pagination_navigation<T>(page: &Paginator<T>) -> ViewResult<Html> {
     page.links()?.render()
 }
 ```
