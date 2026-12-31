@@ -36,13 +36,15 @@ Windows x64、Rust 1.99.0 经 `artisan-db-sqlsrv` 执行 `cargo +1.99.0 test --l
 
 macOS、Rust 1.100.0 默认功能，经构建守卫运行 `cargo test --locked -p openrust-framework --test cache_extensions` 共 6 项通过。`005d703ed` 向字符串驱动直接写入损坏的 JSON，单项读取、批量读取及 `pull` 均报错并保留原文。`remember` 在主存储重建为 42，成功取出后未命中，备用存储仍为 99。
 
-## 连续限流与 HTTP Throttle（开发中）
+## 连续限流与 HTTP Throttle {#continuous-throttle}
 
 对照 `7837d40d8` 的 `crates/cache/src/rate_limit.rs` 和 `crates/http/src/http/middleware/throttle.rs`。冻结到 2024 年 2 月 1 日时，原实现对 550 年两次的额度放行第三次请求，下一次扣费时间和截止时间均饱和到 `u64::MAX`。`e90b8a383` 改用 `Duration` 计算。旧的纳秒整数仍可读写，超出范围时存储秒和纳秒。旧版进程无法读取这种超长截止时间。
 
 macOS、Rust 1.100.0 默认功能，构建守卫运行 `cargo test --locked -p openrust-framework --test continuous_limits` 通过 5 项。数组缓存验证闰年二月、超长周期拒绝与等待时间、32 个并发请求恰好放行 8 个、小时额度拒绝后分钟额度归还、429 响应头及 30 秒后恢复。`b81afc694` 的 `native_user_provider` 通过 1 项，SQLite 验证访客 IP 分桶、会话与请求守卫共享同账号额度、不同账号及另一用户类型独立。
 
 嵌套限流保留内层更低的剩余额度及 429 的 `Retry-After`。自定义 `cache::Store` 在第二个周期写入时返回错误，HTTP 返回 500，首个周期的额度仍可使用。连续 100 次比较交换失败后返回 `LimiterTimeout`，下一次调用可成功扣费。
+
+2027-01-01 使用 Windows x64、Rust 1.99.0 补验默认数组缓存和隔离单机 Redis 8.12.0。默认 Cargo 的 `continuous_limits` 五项通过，再以原测试的 HTTP 入口分别接数组与开启 `redis` feature 的实际 Redis，两个后端各通过五项。32 并发请求恰好放行八个，超长周期、嵌套响应头、有效期恢复及多周期额度归还在真实后端验证。自定义故障 Store 另验第二周期写入报错和 100 次 CAS 重试上限后的恢复。临时 Redis 实例仅绑定回环地址，验收后已退出。原始记录为 `target/tmp/lr06-contracts/continuous-{array,redis}-final.log`，Redis 版本见同目录的 `continuous-redis-fixture-final.log`。用户身份限流沿用上文 SQLite 证据，生产集群随目标部署验收。
 
 对照 `7837d40d8` 的 `tests/cache_extensions.rs`。同平台默认功能运行 `cargo test --locked -p openrust-framework --test cache_extensions failed_driver_builds` 通过 1 项。`/api/visits` 首次返回 503 和 30 秒重试提示，第二次普通错误返回 500，未泄露后端细节或沿用重试提示。随后两次返回 200，四次请求共构造三次。
 
