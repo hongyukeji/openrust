@@ -68,7 +68,7 @@ Use `Config::string_or("app.name", "App")` to get a `String` directly. It return
 The strict readers also provide `*_with_default` and `*_or_else`. Defaults are used only when the key is absent; an explicit null or the wrong stored type still returns an error. Lazy defaults run once at most, after the lookup. Integers and floats keep their distinct types. An unavailable repository returns a binding error before calling a default.
 
 ```rust
-use openrust::config::ConfigKey;
+use openrust::{config::{ConfigKey, Value}, support::facades::Config};
 let name = Config::string_with_default("app.name", "App")?;
 let retries = Config::integer_with_default("services.retries", 3)?;
 let ratio = Config::float_or_else("services.ratio", || 1.5)?;
@@ -92,6 +92,8 @@ The named ArrayAccess methods `offset_exists`, `offset_get`, `offset_set`, and `
 Register a macro during application boot, then call it through the public facade:
 
 ```rust
+use openrust::support::facades::Config;
+
 Config::r#macro("feature", |repository, key: String| {
     repository.boolean(&format!("features.{key}"))
 })?;
@@ -145,7 +147,7 @@ After editing production configuration, explicitly rebuild the configuration cac
 ### Position and Spacing {#environment-file-layout}
 
 ```rust
-use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+use openrust::config::EnvironmentWriteOptions;
 
 let options = EnvironmentWriteOptions::new()
     .after("DB_*")
@@ -166,6 +168,8 @@ During a known Windows replacement window, file reads wait up to 100 ms for the 
 The same engine is available without an application, container or disk file:
 
 ```rust
+use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+
 let mut document = EnvironmentDocument::parse("APP_NAME=Example\n")?;
 document.set_with_options(
     "SMS_DRIVER", "log",

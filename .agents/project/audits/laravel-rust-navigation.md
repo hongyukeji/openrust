@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2026-12-31 三语配置与处理器 URL 契约 {#lr06-configuration-and-handler-urls}
+
+在 Windows x64、Rust 1.99.0 上运行三语配置章节的 36 个 Rust 示例，零失败和忽略。实际应用核对框架版本、当前仓库、类型化默认值与错误、宏和环境名选择。对隔离环境文件核对 BOM、CRLF、字面量与表达式、过期编辑器冲突、通配符插入与重复操作。实际 HTTP 和 Artisan 核对维护开关、排除路径、默认文件驱动和 facade。配置缓存和无效快照恢复复用原候选证据。文件驱动并发写入的专项回归独立跟踪。
+
+三语配置补齐独立示例的导入，URL 指南记录两种路由入口的尾斜杠规则。正文与冻结 `968058847` 的 39 库 Rustdoc 联合构建，Chrome 在 `/` 与 `/docs/` 的三语页面各通过。消费者源码与冻结候选的配置、维护模式及路由源码一致。证据为 `target/tmp/lr06-contracts/{configuration-final,configuration-url-site}.log`。 [配置缓存与恢复](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [路由和签名 HTTP 消费者](00-02/lr-02-routing.md#rel-v01-handler-links)
+
 ## 2026-12-31 三语视图示例与启动共享数据 {#lr06-view-examples}
 
 从三语 `the-basics/views.md` 各提取六个 Rust 示例，在 Windows x64、Rust 1.99.0 上使用与 `968058847` 同锁并含视图修复的源码运行。18 项通过，零失败和忽略。实际 Blade 与 HTTP 验证选取片段、变量转义、注册路由、包名前缀、编排器及应用默认数据。将三语路由示例以 `?` 传播注册失败，配合函数的 `Result<(), RoutingError>` 签名。
@@ -217,7 +223,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 实际 `artisan dev` 已验 Web、SQLite 队列、Vite 子进程的重试和失败退出，Unix 伪终端与 Windows ARM64 已验控制台关停。构建守卫和隔离源码按项目规范执行，最终平台组合继续复验。 [进程启动和关停](06-08/README.md#artisan-dev-并发执行与关停) · [原生 Windows](06-08/README.md#artisan-dev-windows-进程树与-ctrlc) |
-| Getting Started | `configuration.md` | `getting-started/configuration.md` | 已实测环境选择、启动配置错误，以及 Artisan 配置缓存的生成、清除和损坏恢复。生产注入及其余配置示例继续核对。 [配置与启动消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
+| Getting Started | `configuration.md` | `getting-started/configuration.md` | 三语全部 36 个 Rust 示例通过。环境选择、启动配置错误和 Artisan 配置缓存生成、清除、损坏恢复均有实测。生产注入按发布目标复验。 [三语配置消费者](#lr06-configuration-and-handler-urls) · [配置与启动](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Getting Started | `structure.md` | `getting-started/structure.md` | OpenRust 的入口在根 `main.rs`，应用装配、配置、路由和资源各有独立目录。实际 Windows 首装和原位重装核对生成清单、Provider、迁移和应用定制保留。可选功能和其他部署平台按安装账本跟踪。 [独立安装消费者](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 实际 HTTP 验证 Prelude 与原生 `http::Query` 导入、无效字段拒绝及其他提取器继续工作。测试 Prelude 通过独立 Artisan 参数、返回状态和数据库断言。其余导出按领域消费者核对。 [类型化请求导入](00-02/lr-01-macos-skeleton.md#prelude-的类型化查询) · [Artisan 导入](00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用) |
 | Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
@@ -230,7 +236,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `requests.md` | `the-basics/requests.md` | 三语全部 54 个 Rust 示例和补充主机契约通过。覆盖原生 Axum 往返、查询、精确 JSON、代理和主机限制及真实 multipart 和文件落盘。 [请求示例与主机契约](#lr06-requests-and-routing) |
 | The Basics | `validation.md` | `the-basics/validation.md` | 已实测声明式条件、嵌套列表与映射、金额精度、动态确认和密码旧输入脱敏。规则目录的其余适用项继续核对。 [类型化验证消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | The Basics | `responses.md` | `the-basics/responses.md` | 三语全部 123 个 Rust 示例已有 HTTP 内核运行证据，覆盖 JSON、流式正文、条件缓存、Cookie、文件、视图及重定向。 [本章示例及消费者](#lr06-response-and-session-followup) · [此前响应构造与流式示例](#lr06-http-response-examples) |
-| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 已验类型化处理器链接。签名重定向覆盖重复签名拒绝、相对 Location、到期及重复查询键顺序。其他 URL 入口继续核对。 [按处理器生成链接](00-02/lr-02-routing.md#按处理器生成-url) · [签名 HTTP 回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
+| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 验证类型化处理器链接、通配符斜杠、有序重复查询、编码、签名、过期拒绝和模型字段重定向。其他 URL 入口按专题复验。 [处理器链接补验](00-02/lr-02-routing.md#rel-v01-handler-links) · [三语浏览器](#lr06-configuration-and-handler-urls) |
 | The Basics | `session.md` | `the-basics/session.md` | 三语正文 18 个 Rust 示例在当前候选通过 HTTP，会话缓存、按会话阻塞和自定义驱动均有实际消费者。真实三库会话到期、并发和加密沿用专项证据。 [三语会话示例](#lr06-response-and-session-followup) · [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
 | The Basics | `csrf.md` | `the-basics/csrf.md` | 当前候选的三语配置示例通过，默认 Web 缺令牌或令牌错配返回 403，正确令牌和排除路径通过。历史路由缓存、子域和代理继续按各自账本与源码版本跟踪。 [当前三语 CSRF 实测](#lr06-response-and-session-followup) · [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) |

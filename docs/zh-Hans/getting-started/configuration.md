@@ -68,7 +68,7 @@ pub fn application_name() -> String {
 严格读取方法另有 `*_with_default`、`*_or_else`：仅在缺键时使用默认值，显式 null 或已有值类型不符仍返回错误。惰性默认值在读取后最多执行一次；整数与浮点数保持类型区分。仓储不可用时，先返回绑定错误，不调用默认值。
 
 ```rust
-use openrust::config::ConfigKey;
+use openrust::{config::{ConfigKey, Value}, support::facades::Config};
 let name = Config::string_with_default("app.name", "App")?;
 let retries = Config::integer_with_default("services.retries", 3)?;
 let ratio = Config::float_or_else("services.ratio", || 1.5)?;
@@ -92,6 +92,8 @@ Config::set_many([("services.enabled", Value::Bool(true))])?;
 在应用启动时注册宏，通过公开门面直接调用：
 
 ```rust
+use openrust::support::facades::Config;
+
 Config::r#macro("feature", |repository, key: String| {
     repository.boolean(&format!("features.{key}"))
 })?;
@@ -145,7 +147,7 @@ let changed = editor.save()?;
 ### 插入位置与空行 {#environment-file-layout}
 
 ```rust
-use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+use openrust::config::EnvironmentWriteOptions;
 
 let options = EnvironmentWriteOptions::new()
     .after("DB_*")
@@ -166,6 +168,8 @@ Windows 已知替换窗口内的瞬态缺失会等待写入者，最长 100 ms�
 同一编辑引擎也可以脱离应用、容器和磁盘文件使用：
 
 ```rust
+use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+
 let mut document = EnvironmentDocument::parse("APP_NAME=Example\n")?;
 document.set_with_options(
     "SMS_DRIVER", "log",

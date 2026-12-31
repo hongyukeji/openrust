@@ -1,6 +1,6 @@
 # URL Generation
 
-Handler URLs preserve empty segments in wildcard values. For example, passing `docs//user guide/` to `/files/{*path}` produces `/files/docs//user%20guide/`, including the trailing slash.
+Handler URLs preserve empty segments in wildcard values. For example, passing `docs//user guide/` to `/files/{*path}` produces `/files/docs//user%20guide/`, including the trailing slash. The named-route facade `Url::route` preserves the inner empty segment and trims the trailing slash.
 
 Handler URLs preserve the order of unused named parameters, including repeated keys and empty values. For example, two `tag` values, `Some("a b+c")` and `None`, produce `?tag=a+b%2Bc&tag=`. Signed handler URLs use the same encoding before signing.
 

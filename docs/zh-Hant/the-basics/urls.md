@@ -1,6 +1,6 @@
 # URL 產生
 
-依處理器產生 URL 時，萬用字元參數中的空路徑區段會保留。例如，給 `/files/{*path}` 傳入 `docs//user guide/`，產生的路徑為 `/files/docs//user%20guide/`，包含結尾的斜線。
+依處理器產生 URL 時，萬用字元參數中的空路徑區段會保留。例如，給 `/files/{*path}` 傳入 `docs//user guide/`，產生的路徑為 `/files/docs//user%20guide/`，包含結尾的斜線。 透過 `Url::route` 依路由名稱產生時會保留中間的空路徑區段，並移除結尾斜線。
 
 依處理器產生 URL 時，未填入預留位置的具名參數依原順序加入查詢字串，保留重複鍵與空值。例如，兩個 `tag` 的值分別為 `Some("a b+c")` 和 `None` 時，查詢字串為 `?tag=a+b%2Bc&tag=`。簽章連結也先依此規則編碼再簽章。
 

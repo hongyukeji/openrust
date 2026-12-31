@@ -1,6 +1,6 @@
 # URL 生成
 
-按处理器生成 URL 时，通配符参数中的空路径段会保留。例如，给 `/files/{*path}` 传入 `docs//user guide/`，生成的路径为 `/files/docs//user%20guide/`，包括末尾的斜杠。
+按处理器生成 URL 时，通配符参数中的空路径段会保留。例如，给 `/files/{*path}` 传入 `docs//user guide/`，生成的路径为 `/files/docs//user%20guide/`，包括末尾的斜杠。 通过 `Url::route` 按路由名生成时会保留中间的空路径段，并移除末尾斜杠。
 
 按处理器生成 URL 时，未填入占位符的具名参数按原顺序进入查询串，保留重复键和空值。例如，两个 `tag` 的值分别为 `Some("a b+c")` 和 `None` 时，查询串为 `?tag=a+b%2Bc&tag=`。签名链接也先按此规则编码再签名。
 

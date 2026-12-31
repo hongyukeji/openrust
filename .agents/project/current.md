@@ -1,5 +1,7 @@
 # 当前交接
 
+2026-12-31 三语配置全部 36 项通过，在双站点前缀复验配置与 URL 的修订内容。连续斜杠、临时签名、查询参数及模型链接四项待办已按真实 TCP 和 Artisan 证据关闭。 [配置及站点](audits/laravel-rust-navigation.md#lr06-configuration-and-handler-urls) · [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
+
 2026-12-31 三语视图全部 18 项通过，修复 Provider 启动共享数据在首个请求丢失的问题，验证请求和应用隔离。三语修订已与冻结 Rustdoc 集成，含框架修复的发布候选需重新冻结。 [视图消费者与回归](audits/laravel-rust-navigation.md#lr06-view-examples)
 
 2026-12-31 跨请求写后读取通过五项真实 HTTP 和 SQLite 主副本验收，另验证数据库会话清理不会改变业务读库选择。生产数据库的 TLS 和主备仍由 P0-03 跟踪。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-session-read-after-write)

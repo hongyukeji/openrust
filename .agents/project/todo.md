@@ -1276,10 +1276,10 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 验证外层 Vec 和内层 IndexSet 的稀疏下标、重复成员投影与错误位置。 [开发记录](audits/00-02/lr-02-validation.md)
 - [ ] 验证集合嵌套数组及映射的大小写转换、去重成员查找、原始映射键和稀疏表单错误下标。 [开发记录](audits/00-02/lr-02-validation.md)
 - [x] 重定向模板中的静态双斜杠、省略可选段、通配符和完整绝对地址通过缓存前后的实际 TCP 验收。 [缓存前后证据](audits/00-02/lr-02-routing.md#rel-v01-redirect-templates-cache)
-- [ ] 处理器通配符 URL 覆盖连续斜杠、尾斜杠、普通和签名链接及按名路由回归。 [开发记录](audits/00-02/lr-02-routing.md)
-- [ ] 实测临时签名链接的 Moment、同名 expires 占位符、重复过期参数和到期拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
-- [ ] 验证处理器查询参数的空值、重复键、空格及加号编码，实际请求覆盖签名校验与篡改拒绝。 [开发记录](audits/00-02/lr-02-routing.md)
-- [ ] 验证处理器 URL 的自定义标量多层引用、可选参数、声明式模型引用和手写模型字段选择，覆盖签名链接及重定向。 [开发记录](audits/00-02/lr-02-routing.md)
+- [x] 处理器通配符的连续斜杠、尾斜杠及普通和签名链接，连同旧按名路由，已通过本机 TCP 回访。 [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
+- [x] 临时签名链接的 `Moment`、同名 `expires` 占位符、重复过期参数和到期拒绝已通过本机 TCP。 [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
+- [x] 处理器签名链接的空值、重复键、空格及加号编码通过实际请求，字节和具名键改写被拒。 [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
+- [x] 处理器 URL 的自定义标量多层引用、可选参数及模型引用通过 TCP，手写字段选择已核对签名输出和模型重定向。 [路由消费者](audits/00-02/lr-02-routing.md#rel-v01-handler-links)
 - [x] 默认连接和数据库会话的跨请求写后读取通过本机 HTTP 与 SQLite 主副本实测，覆盖隔离会话、窗口到期、会话清理及失败路径。生产主备单列 P0-03。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-session-read-after-write)
 - [x] 动态可信代理名单与非可信转发头清理通过本机 HTTP，覆盖坏配置回退、地址族、空名单、通配符和缺少对端。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
 - [x] 可信主机字面名单与全局栈编辑通过本机 HTTP，覆盖正常和提前响应、拒绝、替换、移除与开发测试环境。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
@@ -1682,6 +1682,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
 - [x] 三语视图的全部 Rust 示例及 Provider 启动共享数据通过本机实测。包含框架修复的候选按 REL-V01 重新冻结并复验。 [本机视图消费者](audits/laravel-rust-navigation.md#lr06-view-examples)
+- [x] 三语配置的全部 Rust 示例及配置、URL 指南的双前缀浏览器回归通过。文件维护模式的并发写入跟随专项回归。 [配置及站点证据](audits/laravel-rust-navigation.md#lr06-configuration-and-handler-urls)
 - [x] 核对固定索引的全部 68 个章节，222 个三语目标和 113 条本地消费者证据链接通过。各章其余示例和目标部署按原账本跟踪。 [完整三语导航账本](audits/laravel-rust-navigation.md)
 - [x] 从三语正文执行字符串、辅助函数、并发和测试替身的 108 项示例及两项补充契约探针，修正借用、应用时区与会话清理抽样说明。站点双前缀通过。 [实测示例账本](audits/laravel-rust-navigation.md#lr06-utilities-examples)
 - [x] 直接执行容器全部 87 个三语示例及 Context、Prelude、Artisan、限流、URL 和进程的 51 个示例。 [容器与入口示例](audits/laravel-rust-navigation.md#lr06-container-and-entry-examples)

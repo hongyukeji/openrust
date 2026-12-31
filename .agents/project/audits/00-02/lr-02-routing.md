@@ -1,5 +1,11 @@
 # LR-02 路由公开契约
 
+## 2026-12-31 通配符、临时签名与具名参数消费者 {#rel-v01-handler-links}
+
+在 Windows x64、Rust 1.99.0 上复用冻结 `968058847` 的 `handler_urls` 四项、`request_signature_tutorial` 六项及实际 Artisan 缓存后的 `wildcard_routes` 四项。与该候选相同的路由和签名源另执行四个 Rust 消费者，包含扩展了断言的实际 TCP 和 Artisan 回归。日志为 `target/tmp/lr06-contracts/{lr02-focused-regression,lr02-routing-regression,route-todo-fixed,handler-remaining-second}.log`。
+
+普通和签名处理器 URL 保留 `docs//user%20guide/` 的连续与尾部斜杠，按名 URL 保留连续斜杠并沿现有规则移除结尾。四种链接实际回访，删掉中间空路径段后签名路由返回 403。重复查询键和空值保持顺序，空格编码为 `+`、字面加号为 `%2B`，原始链接通过，改写字节或名称被拒。临时链接覆盖 `Moment` 可接受的绝对与相对来源、同名可选 `expires` 段省略、重复 `expires` 和到期拒绝。自定义标量多层引用、可选参数、模型引用、手写字段投影、签名生成及模型重定向均使用实际 HTTP 处理器，重定向位置核对目标 slug。
+
 ## 2026-12-31 重定向模板缓存前后实测 {#rel-v01-redirect-templates-cache}
 
 Windows x64、Rust 1.99.0。冻结 `968058847` 通过 `cargo test --locked --offline -p openrust-framework --test wildcard_routes` 中生成 Artisan 路由缓存后重启的真实 TCP 消费者。同锁、路由源码未变的视图修复快照执行相同消费者的未缓存组合，并断言启动后的路由表确实没有读入缓存。两组分别通过四项，涵盖静态双斜杠、可选段省略、通配符、查询和片段编解码、绝对地址及非法注册拒绝。保留原应用的既有路由缓存证据。

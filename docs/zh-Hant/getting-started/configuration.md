@@ -68,7 +68,7 @@ pub fn application_name() -> String {
 嚴格讀取方法另有 `*_with_default`、`*_or_else`：僅在缺鍵時使用預設值，明確 null 或既有值型別不符仍回傳錯誤。惰性預設值在讀取後最多執行一次；整數與浮點數保持型別區分。倉儲不可用時，先回傳綁定錯誤，不呼叫預設值。
 
 ```rust
-use openrust::config::ConfigKey;
+use openrust::{config::{ConfigKey, Value}, support::facades::Config};
 let name = Config::string_with_default("app.name", "App")?;
 let retries = Config::integer_with_default("services.retries", 3)?;
 let ratio = Config::float_or_else("services.ratio", || 1.5)?;
@@ -92,6 +92,8 @@ Config::set_many([("services.enabled", Value::Bool(true))])?;
 在應用啟動時註冊巨集，透過公開門面直接呼叫：
 
 ```rust
+use openrust::support::facades::Config;
+
 Config::r#macro("feature", |repository, key: String| {
     repository.boolean(&format!("features.{key}"))
 })?;
@@ -145,7 +147,7 @@ let changed = editor.save()?;
 ### 插入位置與空行 {#environment-file-layout}
 
 ```rust
-use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+use openrust::config::EnvironmentWriteOptions;
 
 let options = EnvironmentWriteOptions::new()
     .after("DB_*")
@@ -166,6 +168,8 @@ Windows 已知替換窗口內的暫時缺失會等待寫入者，最長 100 ms�
 同一編輯引擎也可以脫離應用程式、容器和磁碟檔案使用：
 
 ```rust
+use openrust::config::{EnvironmentDocument, EnvironmentWriteOptions};
+
 let mut document = EnvironmentDocument::parse("APP_NAME=Example\n")?;
 document.set_with_options(
     "SMS_DRIVER", "log",
