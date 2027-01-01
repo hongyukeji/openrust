@@ -1398,10 +1398,10 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：根应用已实测 Faker 数值与日期边界、种子重放及实际 TCP HTTP 消费。唯一整数、文本、国家代码的耗尽与重置沿用已有回归。 [Faker 回归](audits/02-04/README.md#faker-native-country-codes)
 - [x] LR-03：MySQL 与 PostgreSQL 验证双事务行锁、`SKIP LOCKED`、`NOWAIT` 和分页聚合，三库验证联合结果拒绝加锁。[查询账本](audits/02-04/README.md#typed-aggregate-row-locks)
 - [x] LR-03：`to_sql()` 迁移至 `Sql`，三库实测预览和绑定，SQLite 与 MySQL 验证多对多约束匹配。[查询账本](audits/02-04/README.md#native-sql-preview)
-- [ ] LR-03：实测动态排序、模型可空列及非法方向 HTTP 400，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测动态排序、模型可空列及非法方向 HTTP 400。 [查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
 - [ ] LR-03：实测模块级联合查询去重、模型作用域、空输入延迟报错，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测模块级异步事务、方言、具名连接、并发重试与提交回调，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：三库实测借用保存点、父层回滚和丢弃后继续查询，补验默认连接、回调和开始钩子拒绝路径，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测借用保存点、父层回滚和丢弃后继续查询，覆盖默认与具名连接、回调和开始钩子拒绝路径。 [查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
 - [x] LR-03：实测精确小数聚合转整数、派生类型解码、小数位与范围拒绝路径。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
 - [ ] LR-03：验证显式、包装、集合和派生 JSON 参数的 Debug 脱敏及类型化查询错误来源，见 [查询账本](audits/02-04/README.md)。
 
@@ -1663,7 +1663,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-05：候选 Linux Release 的独立及托管模式均拒绝无效应用配置，退出 1 且保留凭据脱敏。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 - [ ] LR-05：候选 Linux Release 实测独立进程文件软上限提升，两种模式均提前拒绝非法主机名。macOS 目标实机继续按相同入口复验。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
 - [x] LR-05：Windows Cargo 命令测试检查捕获输出时的退出码 1。候选 Linux 独立制品接受 `reverb:restart`，命令及监听进程均退出 0。 [启动与退出](audits/08-02/README.md#rel-v01-16b3311bd-reverb-start)
-- [ ] LR-05：验证 Socialite 提供商借用列表的三库 IN 查询及空列表，见 [02-04](audits/02-04/README.md)。
+- [x] LR-05：三库验证 Socialite 提供商借用列表的 IN、NOT IN 与空列表，以及自定义名称的绑定和读回。 [查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
 - [x] LR-05 Pennant 数据库并发修复已通过三库实测，覆盖损坏 JSON、丰富值类型变化、先写入的有效值及旧门面解码错误。 [冲突值修复](audits/02-04/README.md#pennant-concurrent-value-repair)
 - [x] LR-05 Pennant 的外部特性名在共享页面批量读取时排序去重，通过自定义存储、HTTP 和 Blade 验证独立作用域的值。 [开发记录](audits/pennant/README.md#external-feature-batch)
 - [x] LR-05：Redis 连接管理器应用配置的命令超时。实测未订阅连接、多频道去重、最后退订、在线订阅确认时机和成员查询错误体。 [Redis 客户端超时](audits/08-02/README.md#redis-configured-timeout)

@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 三库保存点、动态排序与 Socialite 借用列表 {#rel-v01-provider-lists-and-savepoints}
+
+2027-01-01 以 `952b1fec5` 的框架源码在 Windows x64、Rust 1.99.0 运行同一组公开接口消费者。原生 SQLite 3.54.1、项目夹具的独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过三项，共九项，零失败、零忽略。定向日志为 `target/tmp/lr06-contracts/database-todo-three-engines.log`。
+
+- 借用保存点覆盖默认入口 `db::begin` 和具名连接入口。实际提交三级事务后由父层回滚，核对观察者结果、仅执行回滚回调和数据库零新增行。丢弃子层后父事务继续查询和提交。开始钩子分别拒绝外层与内层，随后可重试；未拒绝的嵌套钩子可在活动事务中执行 SQL。
+- HTTP 排序入口将查询值解析成 `Direction`，再分别传给表查询和声明式模型可空列的 `order`。三库均检查大写升序、混合大小写降序、各方言的 NULL 顺序、并列行次序、模型可空值解码，以及非法方向返回 400。
+- `&[&Provider]` 经过 `IntoList` 用于 `IN`、`NOT IN` 和空切片。自定义含单引号的供应商值只进入绑定，类型化读回保持原值。空切片的 `IN` 返回空集，`NOT IN` 返回全表，两者均无绑定。外部 OAuth 登录继续使用独立验收条件。
+
 ## Schema 会话的失败查询诊断 {#schema-session-query-errors}
 
 2026-12-27 从 `f9a6747bd` 接续。固定 Laravel Rust 的普通查询记录执行失败的 `QueryError` 和实际应用调用点。OpenRust 的 Schema 会话沿用连接和事务的绑定表示，但此前直接返回物理驱动错误。原生 SQLite 基线复现失败读写缺少查询诊断。本批复用已有诊断，在会话的查询、写入和 PostgreSQL 独立 DDL 失败时填充 SQL、连接、读写标记、耗时、参数诊断与调用位置，保留驱动原因，默认隐藏绑定值。 [固定查询诊断](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/diagnostics.rs) · [固定普通查询入口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/query.rs)
@@ -369,13 +377,13 @@ LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 
 
 对照 7837d40d8 的 db/builder/compile.rs 与 execute.rs，新增 db::Sql::text/bindings，通过 to_sql_with_bindings 单次编译并复用驱动占位符转换。原 to_sql 的 String 签名涉及模型构建器及 database_query、database_query_writes 等现有消费者，暂不替换，签名差异未闭合。belongs_to_many 的约束比较已改读同一次编译的 SQL 和参数。database_query_template 增补三库占位符、绑定顺序和调试输出断言，未运行。
 
-对照 7837d40d8 的 db/builder/expr.rs 和 tests/database_query_builder.rs，新增 Direction 解析和 order(direction)，声明模型列保留可空标志。database_typed_eager 增补 SQLite HTTP 升序、混合大小写降序及非法参数用例。未编译或运行。
+对照 7837d40d8 的 db/builder/expr.rs 和 tests/database_query_builder.rs，新增 Direction 解析和 order(direction)，声明模型列保留可空标志。Windows 实际 HTTP 已补验三库的排序与非法方向。 [三库证据](#rel-v01-provider-lists-and-savepoints)
 
 对照 7837d40d8 的 db/builder.rs 和 tests/database_query_builder.rs，新增模块级 table、union、union_all 及列、表达式和派生表入口。表查询通过失败来源、模型查询通过现有失败构建器保留构造错误。Db 门面仍返回 Result。database_query_template 与 database_typed_eager 增补消费路径，尚未运行。
 
 对照 7837d40d8 的 db.rs、db/neutral.rs、db/transaction.rs，新增模块级 default_connection、connection、transaction、transaction_with_attempts、after_commit。Driver 扩展 SqlServer，原配置名不变。沿用已有嵌套层不重试约定，保留原装箱闭包入口。database_query_template 补应用作用域下具名连接、嵌套删除回滚、提交回调和零次尝试拒绝。未运行，真实并发冲突仍需验收。
 
-对照 7837d40d8 的 db/neutral/transaction.rs、docs/database.md 和 tests/database.rs，补入 db::begin 与借用保存点入口。沿用 query_view 的父层下限、会话回滚及回调管理，保留原 begin_transaction、transaction_level 和 roll_back 调用。database_query_template 的 exercise_query_contract 增加三级提交、父层回滚和丢弃后读取用例。未编译、未实测。
+对照 7837d40d8 的 db/neutral/transaction.rs、docs/database.md 和 tests/database.rs，补入 db::begin 与借用保存点入口。沿用 query_view 的父层下限、会话回滚及回调管理，保留原 begin_transaction、transaction_level 和 roll_back 调用。三级提交、父层回滚和丢弃后读取已在三库补验。 [三库证据](#rel-v01-provider-lists-and-savepoints)
 
 对照 7837d40d8 的 db/neutral/row.rs 中 whole 与 __decode_enum，Row::try_get 仅对精确小数列按 i64 检查整数值，再检查目标范围。Enum 使用本仓 PostgreSQL 文本列规则，Newtype 转发内部解码选项和 SQLite 专用解码。database_scalar_derives 增补 SUM、溢出、小数和文本拒绝用例，尚未编译或运行。
 
@@ -399,9 +407,9 @@ Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Deb
 
 对照 7837d40d8 的 crates/search/src/search/query.rs:394，SearchBuilder 混合模式直接解码融合键，get/first 按限制回表，分页按排名切片，简单分页多读一条；本地 paginate_with 复用选列规则和分页校验。未编译，待 PostgreSQL pgvector、MariaDB 向量实际 HTTP 消费者核对排序、SQL 次数、作用域、空页、溢出和自定义总数。
 
-## LR-05 Socialite 提供商查询绑定（待验）
+## LR-05 Socialite 提供商查询绑定
 
-对照 7837d40d8 src/auth/social/mod.rs:168。补齐双重借用的 Provider 到数据库 Value 的转换，供 IntoList 和 ValueOperand 使用。待三库查询与自定义提供商名称实测。
+对照 7837d40d8 src/auth/social/mod.rs:168。补齐双重借用的 Provider 到数据库 Value 的转换，供 IntoList 和 ValueOperand 使用。三库查询及自定义提供商名称已实测。 [三库证据](#rel-v01-provider-lists-and-savepoints)
 
 ## LR-05 Pennant 冲突值修复 {#pennant-concurrent-value-repair}
 
