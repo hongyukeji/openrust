@@ -51,6 +51,16 @@
 - 类型化查询触发实际缺列错误，保留 SQLite 驱动分类、MySQL 1054 与 PostgreSQL 42703。三库均核对原 SQL、创建行号、逻辑连接与活动事务归属，隐藏普通绑定值并保留显式可见值。回滚后的原连接可再次执行 `query!`。
 - 交付批次的 `sqlite_template_uses_bound_values_and_captures_the_default_connection` 实际通过。手动事务异步作用域内的普通查询能看到未提交写入，回滚丢弃提交回调，关闭后登记返回 `TransactionClosed`。本轮三库 Artisan 迁移证据及 SQLite 快照回放沿用连接账本；保存点的独立 Worker 与提交事件沿用原有实际消费者。 [迁移与关停](#rel-v01-database-runtime-shutdown) · [队列 Worker](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界) · [事务事件](#transaction-control-query-diagnostics)
 
+## 连接生命周期的本机验收与实机条件 {#rel-v01-connection-platform-boundaries}
+
+2027-01-02 对账 LR-03 连接与事务的现有消费者。Windows x64 的 SQLite、MySQL 8.4.13 及 PostgreSQL 18.7 已通过具名连接、跨驱动配置替换、旧池和按需池关闭、在途借用、三库保存点与取消、跨批流式读取和错误诊断。回环 HTTP 与 Artisan 实际验证了进程关停和具名迁移。任务级默认连接、普通查询加入事务、首响应前取消及先前 PostgreSQL 服务端游标沿用 WSL2 实测。 [连接替换](#rel-v01-cross-driver-connection-replacement) · [关闭与恢复](#rel-v01-database-runtime-shutdown) · [保存点](#rel-v01-provider-lists-and-savepoints) · [游标](#rel-v01-ordinary-cursor-error-boundaries) · [WSL2 验收](../todo-2026-12-16.md#记录-1029)
+
+| 实机或外部范围 | 恢复条件 |
+| --- | --- |
+| macOS 原生消费者 | 提供 macOS 实机及隔离数据库，复验现行原生驱动的事务、保存点、取消和流式读取。 |
+| 原生连接池实际挂起与唤醒 | 使用允许挂起且可独占的主机，以当前原生驱动验证挂起前借用、唤醒后重连及池关闭。 [挂起账本](../laravel-rust-v030-delta.md#sqlx-连接池的挂起时间计算) |
+| 正式数据库连接、TLS 与主备拓扑 | 选定目标环境、服务端点和授权，按 P0-03 核对正式 TLS 与故障切换。 [正式分发条件](../rel-v01-distribution.md#rel-v01-p0-12-approval) |
+
 ## 普通游标首响应与跨批错误 {#rel-v01-ordinary-cursor-error-boundaries}
 
 2027-01-01 在 Windows x64、Rust 1.99.0 使用包含 `957fc3234` 的框架库编译并运行原样的 `database_typed_cursor_observation` 消费者。SQLite 3.54.1 三项、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/cursor-diagnostics.log`。

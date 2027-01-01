@@ -1432,7 +1432,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 数据库模型搜索的本地 Hugging Face 嵌入。Meilisearch 1.15.2 载入校验过的公开模型，经 Artisan 导入、真实 HTTP 语义分页并删除索引。三个外部搜索驱动的 Cargo 测试目标已显式声明 `search` 依赖。 [实际消费者](audits/02-04/README.md#meilisearch-hugging-face-consumer)
 - [ ] 数据库模型搜索的 OpenAI 直连和托管向量服务。OpenAI 需要获授权的嵌入密钥，托管 Turbopuffer 需要可创建和删除测试命名空间的凭据。Scout 的扩展契约继续归 LR-05。 [阶段证据](audits/todo-2026-12-16.md#记录-1027)
 - [ ] Query Builder。核对工厂构建器签名及直接插入关联语义、子查询、具名关系、写入表达式和 macOS 回归。 [阶段证据](audits/todo-2026-12-16.md#记录-1028)
-- [ ] 连接与事务。按现行原生连接复验事务、保存点、取消、流式读取与 macOS 消费者。类型化 SQL 的剩余范围见下一项。 [阶段证据](audits/todo-2026-12-16.md#记录-1029)
+- [x] 连接与事务的本机范围。Windows x64 与既有 WSL2 消费者覆盖三库事务、保存点、取消、流式读取、在途连接替换及关停恢复。 [本机证据](audits/02-04/README.md#rel-v01-connection-platform-boundaries)
+- [ ] macOS 原生连接与事务消费者。提供 macOS 实机及隔离数据库后执行事务、保存点、取消和流式读取。 [实机条件](audits/02-04/README.md#rel-v01-connection-platform-boundaries)
 - [ ] 类型化 SQL 与模板。复核无列上下文的中立表达式、其他构建器表达式与 macOS 消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-1030)
 - [ ] 模型查询和关系。复核多态关系宏、序列化往返、关系字段赋值、更新表达式与静默钩子、类型化创建、异步别名、Socialite 凭据及 macOS 消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-1031)
 
