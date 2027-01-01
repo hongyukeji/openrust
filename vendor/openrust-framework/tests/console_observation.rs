@@ -141,6 +141,65 @@ async fn configured_commands_read_provider_config_and_replace_package_commands()
 }
 
 #[tokio::test]
+async fn duplicate_discovered_names_report_both_functions_during_boot() {
+    use openrust::console::{Console, command};
+
+    #[command("probe:collision")]
+    async fn first_owner(console: &mut Console) {
+        console.line("first");
+    }
+
+    #[command("probe:collision")]
+    async fn second_owner(console: &mut Console) {
+        console.line("second");
+    }
+
+    let mut app = TestApp::create(|builder| {
+        builder.with_commands(|commands, _| {
+            commands.discover(env!("CARGO_CRATE_NAME"));
+        })
+    })
+    .unwrap();
+    let error = app.boot().await.unwrap_err();
+    let openrust::foundation::BootstrapError::CommandRegistrationFailed { source } = error else {
+        panic!("未在命令注册阶段拒绝重名命令");
+    };
+    let message = source.to_string();
+    for name in ["probe:collision", "first_owner", "second_owner"] {
+        assert!(message.contains(name), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn kernel_caches_invalid_clap_definitions_without_running_partial_commands() {
+    use openrust::foundation::console::Kernel;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(root.path().to_path_buf())
+        .with_commands_config(move |artisan, _| {
+            observed.fetch_add(1, Ordering::SeqCst);
+            artisan.command("probe:partial", |_| panic!("不应执行注册未完成的命令"))?;
+            artisan.add_planned(
+                clap::Command::new("probe:invalid")
+                    .arg(clap::Arg::new("left").long("same"))
+                    .arg(clap::Arg::new("right").long("same")),
+            )
+        })
+        .create();
+    let mut kernel = Kernel::new(app, openrust::console::Application::new());
+    for name in ["probe:partial", "probe:invalid"] {
+        let mut output = Output::default();
+        assert_eq!(kernel.handle(&[name.into()], &mut output).await, 1);
+        assert!(output.stderr.contains("probe:invalid"), "{}", output.stderr);
+        assert!(output.stderr.contains("same"), "{}", output.stderr);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
 async fn configured_command_registration_errors_reach_artisan() {
     let mut app = TestApp::create(|builder| {
         builder.with_commands_config(|_, _| Err(ConsoleError::new("registration rejected")))

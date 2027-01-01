@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Artisan 发现顺序及失败缓存 {#rel-v01-command-discovery-failure}
+
+对照[固定框架的命令发现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/console/src/console/mod.rs#L347)。应用 `console` 在 `app` 和当前测试 crate 两次发现之间显式注册 `OverrideQuote`，四种顺序实际执行 `inspire`。重复发现保留显式输出，另一 crate 首次发现则输出注入的引语。初版用帮助文字标点区分实现不足，已改为断言实际执行结果。
+
+框架 `console_observation` 用两个宏函数声明同一个命令，启动返回 `CommandRegistrationFailed`，包含命令和两个函数名。动态注册先加可执行命令再加入重复长参数的 Clap 定义。同一内核连续处理两个入口均返回 1，诊断指向错误定义和冲突选项，回调只执行一次，未运行部分注册的命令。该结论限于当前内核。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`ten3-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`ten3-all.log` 的 `console` 11 项和 `console_observation` 5 项全部通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Provider 注册、自动发现和显式事件监听器 {#rel-v01-registrar-typed-event-order}
 
 `app::app_discovery_runs_between_providers_and_builder_hooks_once_per_application` 按默认 `app` crate 名启动两个应用。Provider 的 register 先通过 `Application::register_services` 和 `Registrar::events` 注册，再向当前 Dispatcher 注册。连续两次显式发现 app 后，Provider 在 boot 开头发出事件。容器中的记录依次为 registrar、provider register、discovered app 和两次按声明顺序调用的 `with_events`，自动监听器只出现一次。
@@ -441,7 +451,7 @@ LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改�
 
 对照 7837d40d8 的 container/registrar.rs::commands 与 console/mod.rs::Commands::discover，增加应用级静态命令集合。Registrar 可单独发现命令，完整发现共用同一去重集合；应用 boot 最终阶段检查静态定义，Artisan 初始化复用定义并另行检查动态回调。不在 HTTP 启动时触发 ArtisanStarting 或加载全部延迟 Provider。仍缺 Commands::add、结构体宏和上游 with_commands 回调形式，实际 HTTP、扩展和 Artisan 未验收。
 
-续对照 7837d40d8 的 console/src/console/mod.rs::Commands::discover 与 CommandsInternals::validate：隐藏宏注册项由直接注册改为构造命令，由发现器按 crate 和实际命令名判重并报告两个函数。应用命令回调在发现后执行，可显式替换同名命令。Kernel 缓存前检查单条及完整 Clap 定义。宏与框架需同步构建；仍须实测重复发现、重名失败、覆盖顺序、错误定义与缓存重试。此检查发生在 Artisan 初始化，不等同于所有应用创建路径都已检查。未编译、未验收。
+续对照 7837d40d8 的 console/src/console/mod.rs::Commands::discover 与 CommandsInternals::validate：隐藏宏注册项由直接注册改为构造命令，由发现器按 crate 和实际命令名判重并报告两个函数。应用命令回调在发现后执行，可显式替换同名命令。Kernel 缓存前检查单条及完整 Clap 定义。宏与框架需同步构建。[Windows 实测](#rel-v01-command-discovery-failure)区分静态命令的应用启动校验和动态命令的内核初始化。
 
 对照 7837d40d8 的 core/src/task/ticks.rs、console/src/console/{mod,arguments}.rs：Ticks::validate 与启动注册表共用任务定义检查，启动再检查依赖。Artisan::add 递归拒绝 quiet、verbose、no-interaction 对应 ID、长短选项和别名，拒绝同一命令内重名别名。扩展须移除重复声明，内置迁移、填充、密钥生成已改为继承全局 -n。尚未覆盖完整 Clap 定义检查与同名命令覆盖契约。未编译、未验收。
 

@@ -1604,7 +1604,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] console::commands 待实测程序名、嵌套与跨应用隔离、定义副本和 CommandResult 非零退出码及错误传播；覆盖手写 Command、结构体宏注入和动态 ArtisanCommand 生成模板。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 实测双参数 with_commands 的配置读取和覆盖顺序、with_artisan_commands 生成清单、Commands::add 与结构体宏、扩展仅发现命令、HTTP 启动拒绝冲突、延迟服务与 ArtisanStarting 隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
-- [ ] Artisan 待实测同 crate 重名、重复发现、跨 crate 覆盖、显式替换、无效 Clap 定义及注册失败后的缓存行为。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] Artisan 同 crate 重名、重复发现、跨 crate 覆盖、显式替换、无效 Clap 定义及注册失败缓存。 [命令发现](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-discovery-failure)
 - [ ] 周期任务及 Artisan 待实测分组检查、跨组冲突、缺失依赖、嵌套参数别名、迁移／填充／密钥生成 -n 前后置和程序化调用。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 短信及哈希待实测 SMS_SENDER 优先级、默认发送方、自定义驱动、队列 Worker、bcrypt 边界与执行预算。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 广播待实测默认连接、未注册驱动、普通与类型化事件分别覆盖连接和队列、立即广播及 Worker 投递。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)

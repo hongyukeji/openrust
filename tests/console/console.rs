@@ -672,6 +672,37 @@ mod official {
 }
 
 #[tokio::test]
+async fn command_discovery_replaces_other_crates_once_and_preserves_explicit_overrides() {
+    use openrust::{foundation::Inspiring, testing::TestApp};
+
+    let extension = env!("CARGO_CRATE_NAME");
+    for (first, second, expected) in [
+        ("app", "app", "custom quote"),
+        ("app", extension, "discovered quote"),
+        (extension, extension, "custom quote"),
+        (extension, "app", "discovered quote"),
+    ] {
+        let mut app = TestApp::create(|builder| {
+            builder
+                .with_commands(move |commands, _| {
+                    commands
+                        .discover(first)
+                        .add::<OverrideQuote>()
+                        .discover(second);
+                })
+                .with_services(|services| {
+                    services.instance(Inspiring::new(["discovered quote".to_owned()]));
+                })
+        })
+        .unwrap();
+        app.artisan(["inspire"])
+            .await
+            .assert_successful()
+            .expects_output(expected);
+    }
+}
+
+#[tokio::test]
 async fn official_inspire_uses_application_quotes() {
     let mut app = openrust::testing::TestApp::create(|builder| {
         builder
