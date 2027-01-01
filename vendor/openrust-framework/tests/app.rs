@@ -26,9 +26,17 @@ struct PackageProvider;
 impl ServiceProvider for PackageProvider {
     fn register<'a>(
         &'a mut self,
-        _: &'a Application,
+        app: &'a Application,
     ) -> openrust::http::HttpFuture<'a, ProviderResult> {
-        Box::pin(async {
+        Box::pin(async move {
+            app.register_services(|services| {
+                services.events().listen(
+                    |_: Event<ApplicationEvent>, registrations: Inject<Registrations>| async move {
+                        registrations.0.lock().unwrap().push("registrar");
+                    },
+                );
+            })
+            .await?;
             event::Dispatcher::current()?.listen(
                 |_: Event<ApplicationEvent>, registrations: Inject<Registrations>| async move {
                     registrations.0.lock().unwrap().push("provider register");
@@ -43,6 +51,7 @@ impl ServiceProvider for PackageProvider {
         _: &'a Application,
     ) -> openrust::http::HttpFuture<'a, ProviderResult> {
         Box::pin(async {
+            ApplicationEvent.dispatch().await?;
             event::Dispatcher::current()?.listen(
                 |_: Event<ApplicationEvent>, registrations: Inject<Registrations>| async move {
                     registrations.0.lock().unwrap().push("provider boot");
@@ -65,6 +74,7 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
                 .with_providers(vec![Box::new(PackageProvider)])
                 .with_events(|events, config| {
                     assert_eq!(config.get("app.locale"), Some(json!("en")));
+                    events.discover("app").discover("app");
                     events.listen(|_: Event<ApplicationEvent>, registrations: Inject<Registrations>| async move {
                         registrations.0.lock().unwrap().push("builder first");
                     });
@@ -83,6 +93,18 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
                     Ok(())
                 }))
         }).unwrap();
+        app.boot().await.unwrap();
+        let registrations = app.app().make::<Registrations>().await.unwrap();
+        assert_eq!(
+            std::mem::take(&mut *registrations.0.lock().unwrap()),
+            [
+                "registrar",
+                "provider register",
+                "discovered app",
+                "builder first",
+                "builder second"
+            ]
+        );
         assert!(
             app.get("/event-discovery")
                 .await
@@ -90,10 +112,10 @@ async fn app_discovery_runs_between_providers_and_builder_hooks_once_per_applica
                 .try_json::<bool>()
                 .unwrap()
         );
-        let registrations = app.app().make::<Registrations>().await.unwrap();
         assert_eq!(
             *registrations.0.lock().unwrap(),
             [
+                "registrar",
                 "provider register",
                 "discovered app",
                 "builder first",

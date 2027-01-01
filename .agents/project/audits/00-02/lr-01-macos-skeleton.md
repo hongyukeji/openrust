@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Provider 注册、自动发现和显式事件监听器 {#rel-v01-registrar-typed-event-order}
+
+`app::app_discovery_runs_between_providers_and_builder_hooks_once_per_application` 按默认 `app` crate 名启动两个应用。Provider 的 register 先通过 `Application::register_services` 和 `Registrar::events` 注册，再向当前 Dispatcher 注册。连续两次显式发现 app 后，Provider 在 boot 开头发出事件。容器中的记录依次为 registrar、provider register、discovered app 和两次按声明顺序调用的 `with_events`，自动监听器只出现一次。
+
+消费启动记录后再请求 `/event-discovery`，顺序保持一致，并在最后多出 boot 中随后注册的监听器。第二个应用独立复现。队列监听器的事件与连接时机由[三库独立 Worker](../06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)覆盖，另有 `typed_event_macro_discovers_crate_once_and_derives_dispatch` 和 `typed_event_queued_macro_discovers_and_runs_in_independent_worker` 的实际发现与队列执行记录。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`six-registrar.log` 和 `registrar-cargo.log` 分别由测试程序及 Cargo 执行同一项，均通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Artisan 脚本信号与 Windows 控制台投递 {#windows-artisan-os-signals}
 
 2027-01-01，Windows x64 MSVC，Rust 1.99.0，守卫 `rel-v01-api`，沿用[启动回归](#rel-v01-startup-callbacks-windows)的源码与锁文件。与 `1375e96de` 比较，本批命令入口及信号用例无源码差异。按固定框架 `e67594d1` 的 Console 入口与此前 `7837d40d8` 的 `console/signals.rs` 对照记录复验。

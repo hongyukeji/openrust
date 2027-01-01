@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-01 已通过 Provider 启动和两个应用的 HTTP 请求核对 Registrar 事件顺序、重复发现与隔离。 [事件注册](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-typed-event-order)
+
 2027-01-01 LR-04 Slack 安装回调经 HTTP 内核验证，缺失和错误 state 都没有出站请求，正确回调消费 state。实际工作区安装待授权。 [安装回调](audits/06-06/README.md#rel-v01-slack-installation-callback)
 
 2027-01-01 LR-04 三库验证捕获即时监听器错误后继续提交。失败和回滚事件都未送达，普通监听器运行前广播已完成。 [事件提交](audits/06-04/README.md#rel-v01-event-failed-dispatch)
