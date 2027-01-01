@@ -1,5 +1,15 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## 即时监听失败后继续提交 {#rel-v01-event-failed-dispatch}
+
+对照固定框架的 [hold](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/event/mod.rs#L494)。`broadcasting::caught_dispatch_errors_never_schedule_broadcasts_or_listeners_at_commit` 先注册普通监听器，再注册即时监听器。外层事务捕获事件 1 的错误并继续派发事件 2，内层事件 3 随保存点回滚。提交前没有广播和普通监听器调用，提交后只有事件 2，且普通监听器看到一条已送达广播。
+
+同目标的条件广播、错误、事件替身、直接投递与 `queue:work` 用例共同核对失败顺序和回滚。另见[三库队列监听器](lr-04-workflows.md#rel-v01-queued-dispatch-commit)，即时判断与实际提交后入队分别验证。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`six-broadcasting.log` 17 项通过，另以 `six-mysql-broadcasting.log`、`six-postgres-broadcasting.log` 在 MySQL 8.4.13 和 PostgreSQL 18.7 各通过新增用例。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 <a id="native-http-error-consumer-evidence"></a>
 
 ## 2026-12-27 原生 HTTP 错误消费者证据
@@ -203,9 +213,9 @@ SQLite 内存队列通过 `TestApp::artisan` 运行 `queue:work --once --tries=2
 
 对照 7837d40d8 events/src/broadcast.rs:225、348。派发和 Worker 注册共用 broadcast.deliver.v1，未发布阶段不兼容旧任务名。原生类型化和匿名广播分别使用事件类型和广播名称显示，固定已解析的连接与队列，三次尝试，退避 1 秒、5 秒。Reverb 用 queue::delivery::refused_status 区分永久拒绝。待验独立 Worker、事务、失败列表、HTTP 400/408/409/429/503 及扩展启停组合。
 
-## LR-04 类型化事件提交时序（待验）
+## LR-04 类型化事件提交时序
 
-对照 7837d40d8 events/src/event/mod.rs:490 的 hold 和 core/src/event.rs。按派发上下文暂存普通类型化监听器，即时监听器成功后才安排广播和普通监听器。event::dispatch 捕获调用位置，轮询时要求应用作用域。尚需三库提交与回滚、即时失败后捕获并提交、广播失败、嵌套派发、替身和队列 Worker 实测。
+对照 7837d40d8 events/src/event/mod.rs:490 的 hold 和 core/src/event.rs。按派发上下文暂存普通类型化监听器，即时监听器成功后才安排广播和普通监听器。event::dispatch 捕获调用位置，轮询时要求应用作用域。[三库提交时序与队列监听](#rel-v01-event-failed-dispatch)已验，嵌套派发与嵌套回滚仍分开跟踪。
 
 - 核对固定 Laravel Worker 的尝试次数、退避、超时、停止条件、失败记录、手工重试、队列监听器和 Context。复用 `v0.x` 的尝试隔离、超时取消、失败重试、队列监听器和实际 Worker 验收路径。 [Laravel Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) · [Laravel RetryCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php) · [Laravel Context](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/context.md)
 - 实现 `queue:work` 的单次、空队列退出、数量、时间、重试和超时选项。SIGTERM 结束领取等待，并让正在执行的尝试完成。每次尝试使用独立容器与 Facade 作用域，Rust 超时取消当前 Future。可通过 JobMiddleware 继续、短路或释放任务。WithoutOverlapping 复用原子缓存锁。

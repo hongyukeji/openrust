@@ -1481,6 +1481,92 @@ impl openrust::broadcast::Broadcast for ConditionalNotice {
 }
 
 #[tokio::test]
+async fn caught_dispatch_errors_never_schedule_broadcasts_or_listeners_at_commit() {
+    use openrust::event::{Dispatcher, Event};
+
+    let recorder = Arc::new(Recorder::default());
+    let root = tempfile::tempdir().unwrap();
+    let mut app = application_at(recorder.clone(), root.path());
+    app.boot().await.unwrap();
+    for (key, driver) in [
+        ("BROADCAST_TEST_MYSQL_URL", "mysql"),
+        ("BROADCAST_TEST_POSTGRES_URL", "pgsql"),
+    ] {
+        if let Ok(url) = std::env::var(key) {
+            app.config()
+                .unwrap()
+                .set(
+                    "database.connections.broadcast",
+                    json!({"driver":driver, "url":url}),
+                )
+                .unwrap();
+            break;
+        }
+    }
+    app.scope(async {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let mut dispatcher = Dispatcher::current().unwrap();
+        // 先注册普通监听器，确保即时失败不会留下已经登记的提交回调。
+        dispatcher.listen({
+            let calls = calls.clone();
+            let recorder = recorder.clone();
+            move |event: Event<ConditionalNotice>| {
+                let calls = calls.clone();
+                let recorder = recorder.clone();
+                async move {
+                    let count = recorder.delivered.lock().unwrap().len();
+                    calls.lock().unwrap().push((event.id, count));
+                }
+            }
+        });
+        dispatcher.listen_at_dispatch(|event: Event<ConditionalNotice>| async move {
+            if event.id == 1 {
+                return Err(openrust::fail("rejected before commit"));
+            }
+            Ok(())
+        });
+        let notice = |id| ConditionalNotice {
+            id,
+            enabled: true,
+            destinations: true,
+            invalid_payload: false,
+        };
+        let mut tx = Db::begin_transaction().await.unwrap();
+        tx.scope(async |_| {
+            let error = notice(1).dispatch().await.unwrap_err();
+            assert!(
+                error
+                    .chain()
+                    .any(|e| e.to_string().contains("rejected before commit"))
+            );
+            notice(2).dispatch().await.unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+        tx.begin_transaction().await.unwrap();
+        tx.scope(async |_| {
+            notice(3).dispatch().await.unwrap();
+            Ok(())
+        })
+        .await
+        .unwrap();
+        tx.roll_back(Some(1)).await.unwrap();
+        assert!(recorder.delivered.lock().unwrap().is_empty());
+        assert!(calls.lock().unwrap().is_empty());
+        tx.commit().await.unwrap();
+        assert_eq!(*calls.lock().unwrap(), [(2, 1)]);
+        let messages = recorder.delivered.lock().unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(
+            messages[0].2,
+            BroadcastPayload::from_iter([("id".into(), json!(2))])
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn typed_broadcast_conditions_and_failures_preserve_listener_order() {
     let recorder = Arc::new(Recorder::default());
     let root = tempfile::tempdir().unwrap();

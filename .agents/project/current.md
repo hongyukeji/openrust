@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-04 三库验证捕获即时监听器错误后继续提交。失败和回滚事件都未送达，普通监听器运行前广播已完成。 [事件提交](audits/06-04/README.md#rel-v01-event-failed-dispatch)
+
 2027-01-01 LR-03 修复 PostgreSQL 临时表错误查询 MySQL 设置的问题，创建、目录、改名和清理使用当前会话的临时模式。同名永久表保护通过。LR-06 三语迁移指南全章 195 个 Rust 片段、116 项实际消费者已有证据，更新 PostgreSQL 临时模式与 SQLite ULID 说明。 [Schema 会话](audits/02-05/README.md#rel-v01-postgres-temporary-schema) · [三语迁移 Schema](audits/laravel-rust-navigation.md#lr06-migration-schema-guide-examples)
 
 2027-01-01 三库 Artisan 复验应用多组迁移、扩展注册和路径筛选。分页公开入口的 16 项测试在 SQLite、MySQL、PostgreSQL 和 MariaDB 全部通过。 [多组迁移](audits/00-02/lr-01-macos-skeleton.md#provider-migration-classification) · [分页复验](audits/05-06/README.md#rel-v01-pagination-public-contracts)
