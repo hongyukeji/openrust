@@ -1620,6 +1620,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 搜索队列同步通过事务回滚、派发失败恢复、零等待窗口去重、同步连接、长窗口和独立进程 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [x] 搜索自动同步通过普通保存、计数器、静默范围、回滚、软删除恢复与独立 Worker。 [开发记录](audits/06-04/lr-04-workflows.md)
 - [x] 模型生命周期事件、无监听器替身、显式事务派发、嵌套回滚、空更新、删除和独立 Worker 缺行处理。 [三库回归](audits/06-04/lr-04-workflows.md#rel-v01-model-fake-commits)
+- [x] LR-04 Windows 在构造队列截止时间后先核实亚毫秒精度，Redis 首次派发和链式后继均向上取整。 [Redis 延迟](audits/06-04/lr-04-queue-dispatch.md#rel-v01-redis-absolute-precision)
 - [x] LR-04 三库绝对重试期限和原错误，Redis 并发重试的唯一派发及失败保留，MySQL 和 Redis 独立 Worker 上下文恢复。 [重试验收](audits/06-04/lr-04-queue-dispatch.md#rel-v01-jan-worker-retries)
 - [x] 类型化队列监听器的事件级 at_dispatch 与连接级 after_commit 分别生效。三库已验提交、回滚及独立 Worker。 [事件账本](audits/06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)
 - [ ] storage 默认盘和具名盘已接入限量读取、JSON、路径、本地增量列举、S3 目录、文件流、元数据、跨盘传输、上传、签名 URL、HTTP 文件响应、原生范围读取、manager、build 和配置总入口，默认及显式挂载、读穿盘和自定义流元数据已接入，FakeDisk 与 ManagedCloudDisk 已开发，已接入应用路由优先、最长挂载前缀和严格到期秒校验，待集中验收。 [开发记录](audits/06-04/lr-04-storage.md)

@@ -1371,7 +1371,13 @@ async fn redis_queue_rounds_absolute_enqueue_and_chain_deadlines_up() {
         .unwrap()
         .as_secs()
         + 60;
-    let deadline = UNIX_EPOCH + Duration::new(seconds, 1);
+    // Windows 的 SystemTime 以 100 纳秒为单位，1 纳秒会在交给队列前被截断。
+    let nanos = if cfg!(windows) { 100 } else { 1 };
+    let deadline = UNIX_EPOCH + Duration::new(seconds, nanos);
+    assert_eq!(
+        deadline.duration_since(UNIX_EPOCH).unwrap().subsec_nanos(),
+        nanos
+    );
     let delay = Delay::Until(deadline);
     queue
         .later(delay, &payload(), Some("initial"))

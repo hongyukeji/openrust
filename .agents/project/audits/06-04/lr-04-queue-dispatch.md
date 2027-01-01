@@ -1,5 +1,15 @@
 # LR-04 任务派发与超时错误
 
+## Windows 绝对延迟与 Redis 毫秒取整 {#rel-v01-redis-absolute-precision}
+
+`redis_queue_rounds_absolute_enqueue_and_chain_deadlines_up` 首轮在 Windows 上得到整秒分值，预期高 1 毫秒。原因是 `SystemTime` 在构造 `Delay::Until` 前已将 1 纳秒截成 0。Windows 改用可精确表示的 100 纳秒，其余目标保留 1 纳秒。新增断言先读回 `SystemTime` 的纳秒余数，再执行现有两次 `ZRANGE ... WITHSCORES` 校验。队列实现和向上取整断言均未变。
+
+独立 Redis 8.12.0 的初始任务与后继任务均写入下一毫秒，未到期不可领取，清理各返回 1。另通过真实 HTTP 队列和二次检查拒绝后的归还用例。仅实测 Windows x64，未将其他系统的分支计入。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-search-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`six-redis-queues.log` 记录首轮失败。修正后 `qrepro.log` 及 `seven-redis-queues.log` 同一组 3 项均通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 重试期限、并发重试与独立 Worker 上下文 {#rel-v01-jan-worker-retries}
 
 2027-01-01，Windows x64、Rust 1.99.0。复用 `queue_worker` 的真实 HTTP、冻结应用时钟及独立 Artisan Worker 夹具。`absolute_deadline_settles_unreachable_retries_with_the_original_cause` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 下核对无法按期执行的重试保留原原因，五条最终失败，期限内重试保留 UUID 且第二次成功。
