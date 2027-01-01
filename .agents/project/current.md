@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-06 播种章节三语全部 18 个 Rust 片段逐项核对，三库各通过三项 Artisan 验收。覆盖具名连接、默认及具名类、编译期发现、工厂序列、失败回滚及模型事件恢复。 [三语播种账本](audits/laravel-rust-navigation.md#lr06-seeding-guide-examples)
+
 2027-01-01 LR-01 补验 Windows Ctrl+C、Ctrl+Break、脚本信号及关停句柄。两组 19 项通过，Unix SIGTERM 复用 macOS 记录。 [控制台实测](audits/00-02/lr-01-macos-skeleton.md#windows-artisan-os-signals)
 
 2027-01-01 LR-01-E 在 Windows x64、Rust 1.99.0 的默认应用通过 55 项启动回归。完整预设及正式制品随目标组合冻结后复验。 [启动账本](audits/00-02/lr-01-macos-skeleton.md#rel-v01-startup-callbacks-windows)

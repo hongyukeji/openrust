@@ -1682,6 +1682,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 6. LR-06 三语文档与交付准备
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
+- [x] 三语数据库播种章节全部 18 个 Rust 片段通过摘要核对及三库 Artisan 实测，覆盖具名连接、编译期发现、工厂和事件抑制。 [播种账本](audits/laravel-rust-navigation.md#lr06-seeding-guide-examples)
 - [x] 三语控制器章节 60 个 Rust 示例及 Artisan 生成命令均有消费者证据。修正基础分发回调的返回类型，补验单动作、浅层路由和作用域绑定。三语站点双前缀通过。 [控制器账本](audits/laravel-rust-navigation.md#lr06-controller-guide-examples)
 - [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。六份 Blade 与三份语言文件示例也通过 Web 渲染和实际 422 响应。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)
 - [x] 三语 URL 章节 33 个 Rust 及三个 Blade 示例全部有实际消费者证据。补验模型和处理器链接、签名失败、请求级默认值、动作与嵌入资产。 [三语 URL 示例](audits/laravel-rust-navigation.md#lr06-url-guide-examples)

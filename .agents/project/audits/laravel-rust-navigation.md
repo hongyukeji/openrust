@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语数据库播种示例 {#lr06-seeding-guide-examples}
+
+Windows x64／Rust 1.99.0 从三语正文提取全部 18 个 Rust 片段，逐项核对摘要。三语代码相同，同一份 Rust 消费者分别在 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 运行，每库三项，共九项通过。日志为 `target/tmp/lr06-contracts/seeding-guide-second.log`，零失败、零忽略。生成、默认及具名 Artisan 命令沿用既有实际消费者证据。 [播种命令与生成验收](02-07/README.md#验收)
+
+实际 `db:seed --database=reporting` 核对类式播种的参数、重复执行和未知类拒绝，及编译期发现选择的默认函数、重复写入回滚和连接恢复。工厂通过所在连接写入三个序列值，静默播种期间创建事件为零，随后普通工厂写入恢复事件。默认库均未出现播种表。
+
 ## 2027-01-01 三语控制器章节 {#lr06-controller-guide-examples}
 
 Windows x64、Rust 1.99.0 从三语控制器章节提取并运行四个 Rust 示例，三语共十二项通过。基础控制器按当前 `Route::post` 签名处理 `RegisteredRoute` 并返回 `Ok(())`，Web 请求验证容器分发和嵌套输入。单动作控制器验证 POST 202、GET 405；浅层嵌套核对集合、成员及旧嵌套成员 404；SQLite 作用域注册核对所属记录、跨父级和缺父级。基线三语均因错误的返回类型编译失败，修正后零失败、零忽略。
@@ -318,7 +324,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Database | `pagination.md` | `database/pagination.md` | 三语全部 45 个 Rust 示例已用 SQLite、HTTP 与 Blade 实测。三库链式普通、简易与游标分页沿用专项。 [三语分页示例](#lr06-pagination-and-providers) · [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
 | Database | `schema.md` | `database/migrations.md` | 实际数据库已验表、列、索引、外键和限定名。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验在线索引失败的数据库诊断。扩展类型及其他方言组合按各自账本跟踪。 [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
 | Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
-| Database | `seeding.md` | `database/seeding.md` | SQLite 与 MySQL 已执行三语命令示例，核对默认与具名填充、调用顺序、重复与失败路径。编译期登记和声明式写法按各自消费证据复核。 [数据库填充](02-07/README.md#验收) |
+| Database | `seeding.md` | `database/seeding.md` | 三语全部 18 个 Rust 片段有三库 Artisan 消费者证据，覆盖类式、编译期发现、具名连接、工厂和事件抑制。生成与运行命令沿用原证据。 [三语播种示例](#lr06-seeding-guide-examples) · [数据库填充](02-07/README.md#验收) |
 | Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
 | Models | `models.md` | `eloquent/getting-started.md` | 实际 HTTP 已验声明式列、模型单值读取、SQL NULL 及缺失和多行拒绝。三库实测可重复排序的模型游标。其余序列化与模型生命周期示例按专项核对。 [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
 | Models | `model-relationships.md` | `eloquent/relationships.md` | SQLite、MySQL 和 PostgreSQL 上的真实 HTTP 核对了具名关联、不同关联的预加载及多态筛选。多对多中间表写入已验实际读写及调用行。其余关系声明组合按专项账本核对。 [多态类型发现](telescope/README.md#morph-discovery-callers) · [关联预加载](02-04/README.md#chained-morph-target-types) · [中间表操作](telescope/README.md#typed-join-write-callers) |
