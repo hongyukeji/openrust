@@ -1,5 +1,11 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 模块级异步事务与真实并发冲突重试 {#rel-v01-module-transaction-retries}
+
+2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架源码通过同一独立消费者。SQLite 3.54.1 的第二写连接造成 BUSY／LOCKED，MySQL 8.4.13 的第二会话持锁使首轮返回 1205，PostgreSQL 18.7 两个会话产生实际 SERIALIZABLE 写冲突。三库各通过一项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/transaction-conflicts-three-drivers.log`。
+
+`db::transaction` 中的门面查询读到同一事务未提交的行，`db::connection("locker")` 与默认连接分属两个连接池，事务报告实际方言。每库的 `db::transaction_with_attempts(2, …)` 只重试一次，仅首轮回滚回调与第二轮提交回调各执行一次，最终行值与成功的写入次数一致。零次尝试返回 `InvalidTransactionAttempts`。开启失败、异驱动错误、保存点重试边界及提交回调报错另行验收。
+
 ## 无效 JSON 键的写入和 Eloquent 主键失败 {#rel-v01-invalid-json-keys}
 
 2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架源码运行独立消费者。原生 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过两项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/json-failure-three-drivers-final.log`。
@@ -395,7 +401,7 @@ LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 
 
 对照 7837d40d8 的 db/builder.rs 和 tests/database_query_builder.rs，新增模块级 table、union、union_all 及列、表达式和派生表入口。表查询通过失败来源、模型查询通过现有失败构建器保留构造错误。Db 门面仍返回 Result。模块级联合、作用域与空输入已在三库实测。 [三库证据](#rel-v01-union-and-json-parameters)
 
-对照 7837d40d8 的 db.rs、db/neutral.rs、db/transaction.rs，新增模块级 default_connection、connection、transaction、transaction_with_attempts、after_commit。Driver 扩展 SqlServer，原配置名不变。沿用已有嵌套层不重试约定，保留原装箱闭包入口。database_query_template 补应用作用域下具名连接、嵌套删除回滚、提交回调和零次尝试拒绝。未运行，真实并发冲突仍需验收。
+对照 7837d40d8 的 db.rs、db/neutral.rs、db/transaction.rs，新增模块级 default_connection、connection、transaction、transaction_with_attempts、after_commit。Driver 扩展 SqlServer，原配置名不变。沿用已有嵌套层不重试约定，保留原装箱闭包入口。模块级异步事务、实际并发重试、具名连接及提交回调已在三库补验。 [三库证据](#rel-v01-module-transaction-retries)
 
 对照 7837d40d8 的 db/neutral/transaction.rs、docs/database.md 和 tests/database.rs，补入 db::begin 与借用保存点入口。沿用 query_view 的父层下限、会话回滚及回调管理，保留原 begin_transaction、transaction_level 和 roll_back 调用。三级提交、父层回滚和丢弃后读取已在三库补验。 [三库证据](#rel-v01-provider-lists-and-savepoints)
 
