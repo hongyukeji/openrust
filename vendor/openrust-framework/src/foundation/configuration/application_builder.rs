@@ -667,6 +667,7 @@ impl ApplicationBuilder {
                 selected.use_cache,
                 bound_callbacks,
                 |config| {
+                    let mut original_registry = None;
                     for callback in callbacks {
                         match callback {
                             StartupCallback::Commands(index, apply) => {
@@ -699,17 +700,29 @@ impl ApplicationBuilder {
                             }
                             StartupCallback::Routing(apply) => apply(&mut routing, config),
                             StartupCallback::Middleware(apply) => {
-                                apply(
-                                    &mut app
-                                        .shared
-                                        .package_http
-                                        .lock()
-                                        .expect("扩展 HTTP 配置锁中毒")
-                                        .0,
-                                    config,
-                                );
+                                let mut http = app
+                                    .shared
+                                    .package_http
+                                    .lock()
+                                    .expect("扩展 HTTP 配置锁中毒");
+                                original_registry.get_or_insert_with(|| http.0.registry.clone());
+                                apply(&mut http.0, config);
                             }
                         }
+                    }
+                    if let Some(registry) = original_registry {
+                        let edits = app
+                            .shared
+                            .package_http
+                            .lock()
+                            .expect("扩展 HTTP 配置锁中毒")
+                            .0
+                            .defer_stack_edits(registry);
+                        app.shared
+                            .middleware_configurators
+                            .lock()
+                            .expect("中间件配置锁中毒")
+                            .push(edits);
                     }
                     Ok(())
                 },

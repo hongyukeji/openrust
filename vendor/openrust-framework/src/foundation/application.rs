@@ -153,7 +153,7 @@ pub(super) struct ApplicationState {
     event_cache_path: OnceLock<PathBuf>,
     pub(super) package_commands: Mutex<Vec<PackageCommands>>,
     console_tasks: Mutex<Vec<(TaskCommand, String, String)>>,
-    middleware_configurators: Mutex<Vec<MiddlewareConfigurator>>,
+    pub(super) middleware_configurators: Mutex<Vec<MiddlewareConfigurator>>,
     pub(super) package_http: Mutex<(Middleware, super::configuration::PackageRouting)>,
     middleware: OnceLock<Middleware>,
     pub(super) commands: CommandRegistrar,
@@ -2034,16 +2034,27 @@ impl Application {
                     .set(path)
                     .expect("健康路径只配置一次");
             }
-            self.shared
-                .command_routes
-                .set(routing.command_routes)
-                .expect("命令路由只配置一次");
+            if let Some(register) = routing.command_routes {
+                self.shared
+                    .command_routes
+                    .set(Some(register))
+                    .expect("命令路由只配置一次");
+            }
             *self
                 .shared
                 .routing
                 .lock()
                 .expect("application routing lock poisoned") = Some(routing);
         }
+        // 纯命令应用不会装配 HTTP 路由，须在取走扩展路由前选定命令文件。
+        self.shared.command_routes.get_or_init(|| {
+            self.shared
+                .package_http
+                .lock()
+                .expect("扩展 HTTP 配置锁中毒")
+                .1
+                .command_routes()
+        });
         if !self.shared.console_only {
             self.boot_routes(
                 route_cache_path,

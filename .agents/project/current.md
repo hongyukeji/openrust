@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 修复扩展命令文件和频道声明丢失、应用无法移除扩展中间件两处问题。Windows 实测双扩展、提前建内核、路由缓存和纯命令启动。构造回调仍同步运行，执行时看不到稍后注册的成员。[装配实测](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-http)
+
 2027-01-02 三语 Eloquent 工厂全章 462 个 Rust 片段和三库 51 项实际消费者通过。实测具名 Artisan 播种，修正类型化批量返回签名及多态别名登记说明。 [工厂全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-factories-guide-examples)
 
 2027-01-02 三语 Eloquent 关系全章 324 个 Rust 示例通过 SQLite、MySQL、PostgreSQL 的 81 项实际消费者。构建守卫回收后重建框架库，三语浏览器复验通过。 [关系全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-guide-examples)

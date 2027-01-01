@@ -1,6 +1,6 @@
 # 路由
 
-擴充套件可透過 `registrar.routing()` 追加 `web`、`api` 或未分組的 `routes`，也可以用 `assets` 掛載資源。套件路由檔案先於應用程式路由檔案執行。應用程式明確指定的 `api_prefix` 和 `health` 優先於套件預設值。
+擴充套件可透過 `registrar.routing()` 追加 `web`、`api` 或未分組的 `routes`，也可以用 `assets` 掛載資源。套件路由檔案先於應用程式路由檔案執行。應用程式明確指定的 `api_prefix` 和 `health` 優先於套件預設值。應用程式明確指定的 `commands` 和 `channels` 路由檔案也優先於套件預設值。需要與應用程式命令並存的套件命令應透過 `registrar.commands()` 註冊。
 
 在 `routes/web.rs` 宣告 Web 路由。框架將可變路由器傳給 `routes`。首頁與語言切換保留各自的名稱。
 

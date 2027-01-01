@@ -1,6 +1,6 @@
 # Routing
 
-Packages can use `registrar.routing()` to append `web`, `api` or ungrouped `routes` and mount `assets`. Package files run before application route files. Explicit application settings override package defaults for `api_prefix` and `health`.
+Packages can use `registrar.routing()` to append `web`, `api` or ungrouped `routes` and mount `assets`. Package files run before application route files. Explicit application settings override package defaults for `api_prefix` and `health`. Explicit `commands` and `channels` route files also take precedence over package defaults. For a command that should remain available alongside the application's commands, register it through `registrar.commands()`.
 
 Declare web routes in `routes/web.rs`. The framework passes a mutable router to `routes`. Both the home page and locale switch retain their names.
 

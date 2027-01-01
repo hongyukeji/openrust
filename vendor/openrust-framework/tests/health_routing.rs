@@ -223,6 +223,251 @@ async fn health_get_and_head_share_the_path_with_application_post() {
     }
 }
 
+#[tokio::test]
+async fn registrar_keeps_console_routes_and_typed_channels() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_services(|services| {
+            services
+                .routing()
+                .commands(|| {
+                    Artisan::command("package:probe", |output| output.info("registered"))?;
+                    Ok(())
+                })
+                .channels(|channels| {
+                    channels.private("news", || async { true });
+                });
+        })
+    })
+    .unwrap();
+    let output = app.artisan(["package:probe"]).await;
+    output.assert_successful();
+    assert!(output.stdout.contains("registered"));
+    let list = app.artisan(["route:list", "--json"]).await;
+    list.assert_successful();
+    assert!(list.stdout.contains("broadcasting/auth"), "{list:?}");
+}
+
+#[tokio::test]
+async fn application_route_files_take_precedence_and_console_only_keeps_package_commands() {
+    for console_only in [false, true] {
+        let mut app = TestApp::create(|builder| {
+            let builder = builder.with_services(|services| {
+                services
+                    .routing()
+                    .commands(|| {
+                        Artisan::command("origin", |output| output.info("package"))?;
+                        Ok(())
+                    })
+                    .channels(|_| panic!("应用覆盖或纯命令模式不应装配扩展频道"));
+            });
+            if console_only {
+                builder.with_console_only()
+            } else {
+                builder.with_routing(|routing, _| {
+                    routing
+                        .commands(|| {
+                            Artisan::command("origin", |output| output.info("application"))?;
+                            Ok(())
+                        })
+                        .channels(|channels| {
+                            channels.private("app", || async { true });
+                        });
+                })
+            }
+        })
+        .unwrap();
+        let result = app.artisan(["origin"]).await;
+        result.assert_successful();
+        assert!(result.stdout.contains(if console_only {
+            "package"
+        } else {
+            "application"
+        }));
+    }
+}
+
+struct Trace(&'static str);
+impl Middleware for Trace {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: BorrowedNext<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let (mut parts, body) = next.run(request).await.into_parts();
+            parts
+                .headers
+                .append("x-stage", http::HeaderValue::from_static(self.0));
+            Ok(Response::from_parts(parts, body))
+        })
+    }
+}
+
+fn packages(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_services(|services| {
+            services
+                .routing()
+                .api_prefix("old")
+                .health("old-probe")
+                .assets(
+                    "sample",
+                    openrust::embed!("tests/fixtures/package_assets/base"),
+                )
+                .api(|router| {
+                    router
+                        .get("/one", || "one")
+                        .name("first")
+                        .middleware("gate");
+                });
+            services
+                .middleware()
+                .alias("gate", Arc::new(RejectRequests))
+                .api(|api| {
+                    api.append(Arc::new(RejectRequests));
+                })
+                .append(Arc::new(Trace("one")))
+                .append(Arc::new(RejectRequests));
+        })
+        .with_services(|services| {
+            services
+                .routing()
+                .api_prefix("packages")
+                .health("package-probe")
+                .api(|router| {
+                    router.get("/two", || "two").name("second");
+                });
+            services.middleware().append(Arc::new(Trace("two")));
+        })
+        .with_middleware(|middleware, _| {
+            middleware
+                .remove::<RejectRequests>()
+                .alias("gate", Arc::new(Trace("gate")))
+                .append(Arc::new(Trace("app")));
+        })
+}
+
+#[tokio::test]
+async fn registrar_runs_before_application_middleware_and_routes_even_with_cache() {
+    let root = tempfile::tempdir().unwrap();
+    let create = || {
+        packages(Application::configure_at(root.path().to_owned()))
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"env":"testing","locale":"en","url":"http://localhost"}),
+                )]
+                .into())
+            })
+            .with_routing(|routing, _| {
+                routing.api_prefix("v3").health("alive").api(|router| {
+                    router.get("/three", || "three").name("third");
+                });
+            })
+            .create()
+    };
+    for cached in [false, true] {
+        if cached {
+            assert_eq!(
+                create()
+                    .handle_command(&["route:cache".into()])
+                    .await
+                    .unwrap(),
+                0
+            );
+        }
+        let mut kernel = Kernel::new(create());
+        kernel.bootstrap().await.unwrap();
+        let app = kernel.get_application();
+        assert_eq!(app.routes_are_cached(), cached);
+        let names: Vec<_> = app
+            .routes()
+            .iter()
+            .filter(|r| r.uri.starts_with("/v3/") && r.name.is_some())
+            .map(|r| r.uri.as_str())
+            .collect();
+        assert_eq!(names, ["/v3/one", "/v3/two", "/v3/three"]);
+        let kernel = Arc::new(kernel);
+        let service = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            kernel.clone().handle_transport(request)
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .unwrap();
+        for path in [
+            "v3/one",
+            "v3/two",
+            "v3/three",
+            "vendor/sample/css/site.css",
+            "alive",
+            "package-probe",
+            "packages/one",
+        ] {
+            let response = client
+                .get(format!("http://{address}/{path}"))
+                .header("accept", "application/json")
+                .send()
+                .await
+                .unwrap();
+            if matches!(path, "package-probe" | "packages/one") {
+                assert_eq!(response.status(), StatusCode::NOT_FOUND);
+                continue;
+            }
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            if path == "alive" {
+                assert!(!response.headers().contains_key("x-stage"));
+            } else if let Some(endpoint) = path.strip_prefix("v3/") {
+                let trace: Vec<_> = response
+                    .headers()
+                    .get_all("x-stage")
+                    .iter()
+                    .map(|v| v.to_str().unwrap())
+                    .collect();
+                if endpoint == "one" {
+                    assert_eq!(trace, ["gate", "app", "two", "one"]);
+                } else {
+                    assert_eq!(trace, ["app", "two", "one"]);
+                }
+                assert_eq!(response.text().await.unwrap(), endpoint);
+            } else {
+                assert!(response.text().await.unwrap().contains("color: navy"));
+            }
+        }
+        server.abort();
+        let _ = server.await;
+    }
+}
+
+#[tokio::test]
+async fn registrar_uses_last_package_defaults_and_rejects_application_conflicts() {
+    let mut app = TestApp::create(packages).unwrap();
+    let list = app.artisan(["route:list", "--json"]).await;
+    list.assert_successful();
+    assert!(
+        list.stdout.contains("packages/one") && list.stdout.contains("packages/two"),
+        "{list:?}"
+    );
+    app.get("/package-probe").await.unwrap().assert_ok();
+    app.get("/old-probe").await.unwrap().assert_not_found();
+    let mut conflict = TestApp::create(|builder| {
+        packages(builder).with_routing(|routing, _| {
+            routing.api(|router| {
+                router.get("/two", || "duplicate");
+            });
+        })
+    })
+    .unwrap();
+    assert!(matches!(
+        conflict.boot().await,
+        Err(BootstrapError::RoutingFailed { .. })
+    ));
+}
+
 struct RejectRequests;
 
 impl Middleware for RejectRequests {

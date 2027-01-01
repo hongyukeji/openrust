@@ -389,6 +389,63 @@ impl Middleware {
         Self::default()
     }
 
+    // 构造回调可以捕获非 Send 值。只把它声明的栈操作带到扩展注册之后。
+    pub(super) fn defer_stack_edits(
+        &mut self,
+        original: MiddlewareRegistry,
+    ) -> crate::foundation::application::MiddlewareConfigurator {
+        let global = std::mem::take(&mut self.global).edits;
+        let web = std::mem::take(&mut self.web_group).edits;
+        let api = std::mem::take(&mut self.api_group).edits;
+        let placements = std::mem::take(&mut self.global_placements);
+        let before = std::mem::take(&mut self.prepend_priority);
+        let after = std::mem::take(&mut self.append_priority);
+        let default_web = std::mem::replace(&mut self.default_web, true);
+        let default_api = std::mem::replace(&mut self.default_api, true);
+        let mut registry = std::mem::replace(&mut self.registry, original);
+        registry.aliases.retain(|name, value| {
+            self.registry
+                .aliases
+                .get(name)
+                .is_none_or(|old| !Arc::ptr_eq(old, value))
+        });
+        if default_web {
+            registry.groups.remove("web");
+        }
+        if default_api {
+            registry.groups.remove("api");
+        }
+        let priority_changed = registry.priority != self.registry.priority;
+        Box::new(move |middleware, _| {
+            middleware.registry.aliases.extend(registry.aliases);
+            middleware.registry.throttle_with_redis |= registry.throttle_with_redis;
+            for (name, entries) in registry.groups {
+                middleware.group(name, entries);
+            }
+            middleware.global.edits.extend(global);
+            middleware.web_group.edits.extend(web);
+            middleware.api_group.edits.extend(api);
+            for placement in placements {
+                let target = middleware.global_placement(placement.anchor);
+                if placement.replacement.is_some() {
+                    *target = placement;
+                } else {
+                    target.before.splice(..0, placement.before);
+                    target.after.extend(placement.after);
+                }
+            }
+            if priority_changed {
+                middleware.priority(registry.priority);
+            }
+            for (targets, id) in before {
+                middleware.prepend_to_priority_list(targets, id);
+            }
+            for (targets, id) in after {
+                middleware.append_to_priority_list(targets, id);
+            }
+        })
+    }
+
     /// 覆盖启动时自动发现的语言候选；空列表关闭识别，非法标签保留原设置。
     pub fn set_locale(
         &mut self,

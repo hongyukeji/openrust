@@ -1,5 +1,19 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 扩展路由与中间件的冷启动和缓存装配 {#rel-v01-registrar-http}
+
+对照固定 Laravel Rust 的 [Registrar](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/container/registrar.rs)、[应用装配](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs) 与 [路由文件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/files.rs)。既有 main 上 `with_middleware` 在同步构造时写入共用栈，后执行的扩展会重新加回应用移除的项。`registrar-http-all.log` 复现命令缺失和 403。仅修复命令、频道时 `registrar-command-all.log` 显示命令和授权路由已恢复，真实 `/v3/one` 仍为 403。
+
+保留非 Send 回调在构造线程只执行一次。复用中间件的编辑记录，装配时先应用扩展，再回放应用的全局及 Web/API 栈、分组、别名、位置与优先级声明。回调执行时无法枚举稍后注册的成员。`routing().commands` 和 `channels` 是本仓兼容入口，沿用单文件设置语义，应用显式配置优先，纯命令模式在跳过 HTTP 路由前选择命令。独立扩展命令沿用 `registrar.commands()`。三语中间件与路由章节同步说明。
+
+`health_routing` 新增四项。两个扩展在 API 上声明路由，应用覆盖前缀和探活路径，提前创建的内核在首次启动与新应用读取 `route:cache` 后都经 TCP 核对执行顺序、别名覆盖、移除全局和 API 拒绝项、静态资源、旧地址 404、探活旁路。另验最后扩展默认值、同路径冲突拒绝、`route:list --json`、广播授权入口存在、扩展命令、应用覆盖与纯命令模式。`registrar-probe-all.log` 定向 9 项通过。
+
+扩围首轮 `registrar-check-all.log` 触及 32 GB 停线，各工作流停止后守卫在持锁清理中合计释放 33,320,738,816 字节，本工作流复核余量 74,092,404,736 字节。将隔离快照的 Rust 与正文基线更新为 `1dd407919`，复核改动文件一致。`registrar-repeat-all.log` 通过三语正文检查，每语种 122 个导航章节和 124 个 Markdown 文件。两个包的 26 个测试目标通过 187 项，忽略 2 个由父测试另起进程运行的入口。覆盖配置缓存、捕获 Rc 的同步构造、启动生命周期、注册器、Prelude、HTTP 及命令内核、应用路由、广播、资源、Locale 和中间件。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`registrar-fixed-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。首轮 Clippy 检出测试手动切前缀，改用 `strip_prefix`，`registrar-fixed-all.log` 复验 9 项通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## HTTP 请求中的静态命令与 Artisan 启动隔离 {#rel-v01-command-http-discovery}
 
 `deferred_lifecycle` 的测试扩展在 Provider 注册阶段仅调用 `Registrar::commands().discover`。实际 TCP 请求在正常和延迟服务会启动失败的两个应用里都能读取静态命令名，延迟服务调用轨迹为空。`console_observation` 同时验证 HTTP 内核和直接启动都拒绝同一 crate 两条同名定义。
@@ -449,7 +463,7 @@ LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code
 
 对照 7837d40d8 src/foundation/logging.rs 和 src/container/registrar.rs，Registrar::logging 与 with_logging 依次登记 LogLayers，run_application 在注册后、Provider 启动前安装自定义层，嵌入式应用可显式 init_logging。未注册层时不自动占用进程全局订阅器。cargo tree -p openrust-framework --depth 0 已解析 tracing-subscriber 0.3.23、thread_local 1.1.10、sharded-slab 0.1.7。配置通道桥接、文件刷新、OpenTelemetry 仍待核对。未编译、未验收。
 
-对照 7837d40d8 src/container/registrar.rs 与 http/src/routing/files.rs，Registrar::routing 使用可变 PackageRouting 适配现有消费式 Routing，合并文件及资源后统一解析前缀和健康路径；Registrar::middleware 在应用回调前生效。HTTP 内核推迟到 boot 后读取配置。待实际 HTTP、Artisan 路由缓存和多扩展覆盖验收；公开 Routing 类型差异保留待核。未编译、未验收。
+对照 7837d40d8 src/container/registrar.rs 与 http/src/routing/files.rs，Registrar::routing 使用可变 PackageRouting 适配现有消费式 Routing，合并文件及资源后统一解析前缀和健康路径；Registrar::middleware 在应用回调前生效。HTTP 内核推迟到 boot 后读取配置。Windows x64 的实际 HTTP、Artisan 路由缓存及多扩展装配已通过，见[装配实测](#rel-v01-registrar-http)。
 
 对照 7837d40d8 crates/database/src/db/migrations.rs 和 src/container/registrar.rs，db::Migrations::add 支持集合和现有静态迁移切片，Builder 与 Registrar 共用文件名检查。扩展追加前检查已注册组，成功后由 Migrator::application_entries 统一提供给 files、测试库构建标识和 Pennant。保留原有可发布包迁移的覆盖机制。待三库 Artisan、重复注册及包覆盖实测。未编译、未验收。
 

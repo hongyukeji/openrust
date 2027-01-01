@@ -2,7 +2,7 @@
 
 应用的 Web 组在 `bootstrap/app.rs` 中通过 `web.append(default_middleware)` 注册默认中间件。它定义在 `app/http/middleware/mod.rs`，默认将请求交给下一层。
 
-扩展注册时可通过 `registrar.middleware()` 配置中间件。应用的 `with_middleware` 回调在扩展配置之后执行。
+扩展通过 `registrar.middleware()` 注册中间件。应用在构造时执行 `with_middleware`，因此回调可以捕获 `Rc`。HTTP 内核装配中间件栈时，先按注册顺序应用扩展声明，再应用全局、`web` 和 `api` 栈的应用配置。例如，`middleware.remove::<Audit>()` 可以移除扩展直接注册的 `Audit`。回调执行时无法检查服务提供者在后续启动阶段才添加的成员。
 
 在 `bootstrap/app.rs` 的 `with_middleware` 闭包中配置全局中间件，使用 `append` 追加或 `prepend` 前置。用 `RouteGroup::middleware` 为路由组设置中间件，用 `Route::middleware` 为单条路由设置中间件。
 

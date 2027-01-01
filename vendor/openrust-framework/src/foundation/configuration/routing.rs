@@ -133,6 +133,10 @@ impl PackageRouting {
         self
     }
 
+    pub(in crate::foundation) fn command_routes(&self) -> Option<CommandRoutes> {
+        self.0.command_routes
+    }
+
     pub fn commands(&mut self, register: CommandRoutes) -> &mut Self {
         self.0.command_routes = Some(register);
         self
@@ -150,6 +154,7 @@ impl PackageRouting {
         application.assets = self.0.assets;
         application.api_prefix = application.api_prefix.or(self.0.api_prefix);
         application.health = application.health.or(self.0.health);
+        application.channels = application.channels.or(self.0.channels);
         application
     }
 }

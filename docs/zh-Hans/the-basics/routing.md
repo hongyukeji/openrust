@@ -1,6 +1,6 @@
 # 路由
 
-扩展可通过 `registrar.routing()` 追加 `web`、`api` 或无分组的 `routes`，也可以用 `assets` 挂载资源。扩展路由文件先于应用路由文件执行。应用显式指定的 `api_prefix` 和 `health` 优先于扩展默认值。
+扩展可通过 `registrar.routing()` 追加 `web`、`api` 或无分组的 `routes`，也可以用 `assets` 挂载资源。扩展路由文件先于应用路由文件执行。应用显式指定的 `api_prefix` 和 `health` 优先于扩展默认值。应用显式指定的 `commands` 和 `channels` 路由文件也优先于扩展默认值。需要与应用命令并存的扩展命令应通过 `registrar.commands()` 注册。
 
 在 `routes/web.rs` 中声明 Web 路由。框架向 `routes` 传入可变路由器。首页和语言切换保留各自的名称。
 

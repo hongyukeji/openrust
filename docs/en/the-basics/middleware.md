@@ -2,7 +2,7 @@
 
 The Web group registers `web.append(default_middleware)` in `bootstrap/app.rs`. The function in `app/http/middleware/mod.rs` passes the request to the next layer.
 
-Use `registrar.middleware()` to configure middleware during package registration. The application applies its `with_middleware` callbacks after package configuration.
+Packages can register middleware through `registrar.middleware()`. The application runs `with_middleware` during construction, so the callback can capture an `Rc`. When the HTTP kernel builds the stack, it applies package declarations in registration order, then applies the application's global, `web`, and `api` edits. For example, `middleware.remove::<Audit>()` removes direct registrations of `Audit` added by a package. The callback cannot inspect registrations that a provider will add during startup.
 
 In `bootstrap/app.rs`, configure global middleware inside the `with_middleware` closure using `append` or `prepend`. Use `RouteGroup::middleware` for routes in a group and `Route::middleware` for a single route.
 

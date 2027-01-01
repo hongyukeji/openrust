@@ -2,7 +2,7 @@
 
 應用程式的 Web 群組在 `bootstrap/app.rs` 中透過 `web.append(default_middleware)` 註冊預設中介軟體。它定義在 `app/http/middleware/mod.rs`，預設將請求交給下一層。
 
-擴充套件註冊時可透過 `registrar.middleware()` 設定中介軟體。應用程式的 `with_middleware` 回呼在套件設定之後執行。
+擴充套件透過 `registrar.middleware()` 註冊中介軟體。應用程式在建構時執行 `with_middleware`，因此回呼可以擷取 `Rc`。HTTP 核心組裝中介軟體堆疊時，先按註冊順序套用套件宣告，再套用應用程式對全域、`web` 和 `api` 堆疊的設定。例如，`middleware.remove::<Audit>()` 可以移除套件直接註冊的 `Audit`。回呼執行時無法檢查服務提供者在後續啟動階段才加入的成員。
 
 在 `bootstrap/app.rs` 的 `with_middleware` 閉包中設定全域中介軟體，使用 `append` 加到末端，或用 `prepend` 加到前端。用 `RouteGroup::middleware` 為路由群組設定中介軟體，用 `Route::middleware` 為單一路由設定中介軟體。
 
