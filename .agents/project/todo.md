@@ -1329,7 +1329,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] **会话读取与清理的过期边界**。macOS 复验三库 HTTP／Artisan、实际文件和数组、Cookie 到期与并发条件保存。[本机验收](audits/00-02/lr-02-authentication.md) · [WSL2 候选](audits/00-02/lr-02-http-testing.md#三库消费者复验)
 
-- [ ] multipart 流式上传。补原生 macOS、Windows 和已选托管对象存储验收，保留 WSL2 与本机 S3 隔离结论。 [阶段证据](audits/todo-2026-12-16.md#记录-989)
+- [x] multipart 流式上传已在 Windows x64 通过。覆盖公开权限拒绝、ACL 继承路径、请求体限额及异常清理。[上传落盘](audits/00-02/lr-02-routing.md#rel-v01-multipart-windows)
+- [ ] multipart 流式上传。取得原生 macOS 和已选托管对象存储的隔离桶与授权后补验，保留 WSL2 与本机 S3 隔离结论。 [阶段证据](audits/todo-2026-12-16.md#记录-989)
 
 ### 3. LR-03 数据库、模型、Redis 与搜索
 

@@ -1,5 +1,15 @@
 # LR-02 路由公开契约
 
+## Windows 原生流式上传与具名磁盘 {#rel-v01-multipart-windows}
+
+`filesystem_local::application_scope_and_public_mount_work_over_http` 原仅 Unix 编译。Windows 首轮在启动时拒绝 Unix 文件模式配置，去掉该配置后显式公开写入仍返回 500。诊断确认本地适配器在 Windows 返回 `UnsupportedOperation`。回归保留 Unix 权限分支，在 Windows 验证显式公开写入失败且目标不存在，再由 `store_as(...).disk("public")` 按默认 ACL 规则落盘。没有更改驱动策略，也未逐项读取系统 ACL。
+
+实际 TCP 请求覆盖 PNG 内容识别、哈希文件名、私有与公开路径、越界与遗失暂存文件、独立应用根。`filesystem_local` 9、`request_body_limits` 14、`request_body_timeout` 3、`request_input` 48、`validation_typed_uploads` 5 项通过。故障复现见 `disk-direct-all.log`、`disk-config-all.log`、`disk-debug-all.log`，单项通过见 `disk-windows-all.log`。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`win-check-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。`win-check-all.log` 的七个目标共通过 98 项，包含 Vite 需额外环境变量才写出的浏览器夹具入口。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 2026-12-31 通配符、临时签名与具名参数消费者 {#rel-v01-handler-links}
 
 在 Windows x64、Rust 1.99.0 上复用冻结 `968058847` 的 `handler_urls` 四项、`request_signature_tutorial` 六项及实际 Artisan 缓存后的 `wildcard_routes` 四项。与该候选相同的路由和签名源另执行四个 Rust 消费者，包含扩展了断言的实际 TCP 和 Artisan 回归。日志为 `target/tmp/lr06-contracts/{lr02-focused-regression,lr02-routing-regression,route-todo-fixed,handler-remaining-second}.log`。

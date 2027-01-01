@@ -411,7 +411,7 @@ async fn visibility_and_links_are_confined_to_the_disk() {
     assert_eq!(std::fs::read(root.0.join("outside")).unwrap(), b"outside");
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[tokio::test]
 async fn application_scope_and_public_mount_work_over_http() {
     use std::{collections::BTreeMap, path::Path};
@@ -426,6 +426,19 @@ async fn application_scope_and_public_mount_work_over_http() {
     };
 
     fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
+        let public = json!({
+            "driver":"local", "root":"public-files", "visibility":"public",
+            "url":"/storage", "throw":true
+        });
+        #[cfg(unix)]
+        let public = {
+            let mut disk = public;
+            disk["permissions"] = json!({
+                "file":{"public":0o664,"private":0o604},
+                "dir":{"public":0o775,"private":0o701},
+            });
+            disk
+        };
         Ok(BTreeMap::from([
             (
                 "app".into(),
@@ -438,12 +451,7 @@ async fn application_scope_and_public_mount_work_over_http() {
                     "media": {"driver":"local", "root":"media", "public":true, "mount":"/media"},
                     "invoices": {"driver":"local", "root":"invoices", "mount":"/media/private"},
                     "records": {"driver":"local", "root":"records", "mount":"/media/team/records"},
-                    "public": {"driver":"local", "root":"public-files", "visibility":"public",
-                        "url":"/storage", "throw":true,
-                        "permissions":{
-                            "file":{"public":0o664,"private":0o604},
-                            "dir":{"public":0o775,"private":0o701},
-                        }},
+                    "public": public,
                 }}),
             ),
         ]))
@@ -575,10 +583,25 @@ async fn application_scope_and_public_mount_work_over_http() {
             assert_eq!(file.clone().hash_name()?, name);
             assert_eq!(file.extension(), Some("png"));
             assert_eq!(file.bytes().await?, b"\x89PNG\r\n\x1a\nfixture");
+            #[cfg(unix)]
             let path = file
                 .store_publicly("incoming", Some("public"))
                 .await?
                 .unwrap();
+            #[cfg(windows)]
+            let path = {
+                // 显式公开权限不受支持，普通写入继承具名磁盘的 ACL。
+                assert!(matches!(
+                    file.store_publicly("incoming", Some("public")).await,
+                    Err(FilesystemError::UnsupportedOperation)
+                ));
+                assert!(
+                    !Storage::disk(Some("public"))?
+                        .exists(&format!("incoming/{name}"))
+                        .await?
+                );
+                file.store_as("incoming", name).disk("public").await?
+            };
             assert_eq!(path, format!("incoming/{name}"));
             let pending: openrust::http::PendingStore<'_> =
                 file.store_as("incoming", "private.png");
@@ -701,6 +724,7 @@ async fn application_scope_and_public_mount_work_over_http() {
     let response = get(address, "/storage/nested/public.txt").await;
     assert!(response.starts_with("HTTP/1.1 200"));
     assert!(response.ends_with("public content"));
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
 
@@ -725,6 +749,7 @@ async fn application_scope_and_public_mount_work_over_http() {
         )
         .unwrap();
     }
+    #[cfg(unix)]
     assert!(
         get(address, "/storage/private-folder/readable.txt")
             .await
