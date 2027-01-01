@@ -1603,7 +1603,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] Registrar::cache 实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] Registrar::sessions 与 MemoryStore 通过实际 HTTP 的跨请求复用、登录与退出身份、加密、并发注销、工厂错误和 panic 后重试、时间推进、回收和独立实例隔离。 [会话工厂消费者](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-session-store)
 - [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
-- [ ] console::commands 待实测程序名、嵌套与跨应用隔离、定义副本和 CommandResult 非零退出码及错误传播；覆盖手写 Command、结构体宏注入和动态 ArtisanCommand 生成模板。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] console::commands 程序名、嵌套与跨应用隔离、定义副本、CommandResult 非零退出码及错误传播，含手写 Command、结构体宏注入与动态 ArtisanCommand 模板。 [命令定义](audits/00-02/lr-01-macos-skeleton.md#rel-v01-console-definition-scopes)
 - [ ] 实测双参数 with_commands 的配置读取和覆盖顺序、with_artisan_commands 生成清单、Commands::add 与结构体宏、扩展仅发现命令、HTTP 启动拒绝冲突、延迟服务与 ArtisanStarting 隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [x] Artisan 同 crate 重名、重复发现、跨 crate 覆盖、显式替换、无效 Clap 定义及注册失败缓存。 [命令发现](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-discovery-failure)
 - [x] 周期任务组内校验、跨组冲突与缺失依赖，嵌套全局参数别名，迁移、填充和密钥生成的前后置 -n 与程序化调用。 [验收](audits/00-02/lr-01-macos-skeleton.md#rel-v01-ticks-global-options)

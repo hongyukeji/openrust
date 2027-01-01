@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 命令定义副本、嵌套调用及生成命令 {#rel-v01-console-definition-scopes}
+
+`console_observation` 在启动后的应用作用域读取 `console::commands()`，修改副本未影响下次读取。手写 `console::Command` 从嵌套调用返回 23。外层结构体宏注入另一个应用，在那里程序名为 `app` 且看不到外层命令，返回后恢复 `artisan`。失败分支保留错误消息并返回 1。`Application::for_executable` 的命令内读取到 `report-tool`。动态命令仅在 Artisan 初始化后出现在清单中。
+
+在守卫的可弃置目录中用实际主程序执行 `make:command`、`stub:publish` 及自定义模板。默认嵌套命令通过 crate 发现运行，覆盖 `console.rs.stub` 后生成的动态 `ArtisanCommand` 用 `with_artisan_commands` 注册，输出来自模板替换后的函数名并返回 17。直接选取缓存 rlib 的首次编译未能解析框架，改在隔离源码的框架包内用 Cargo 发现和执行临时测试，完成后删除临时测试与样例。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`console-suite-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。`console-clean-all.log` 的 `console_observation` 7 项、`console_artisan_nested_call` 5 项和 `console_artisan_exit_codes` 4 项通过，另有 2 个由父用例启动的夹具。`command-verified.log` 的 Cargo 生成消费者通过 1 项。清理前首次 Cargo 尝试因 32 GB 停线中断，守卫持锁释放 34,452,103,168 字节，核对残留后恢复。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 周期任务分组及 Artisan 非交互参数 {#rel-v01-ticks-global-options}
 
 `task_api` 单独验证组内重名及抖动等于间隔。两个组各自有效，合并后在应用启动阶段因同名拒绝。注入缺失先通过组内校验，启动错误含任务与服务名称。零间隔也明确指向任务名。
@@ -451,9 +461,9 @@ LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code
 
 LR-01 接口裁决：按 7837d40d8 crates/console/src/console/mod.rs:166，console::Command 供 Clap 类型实现消费 self 的 handle，返回框架 Result<u8>。原对象安全的动态命令改为 console::ArtisanCommand，保持 definition、隔离、交互及运行时派发；现有外部命令实现与生成模板需同步修改导入。此前未发布的 TypedCommand 不保留别名。
 
-对照 7837d40d8 crates/console/src/console/mod.rs::Running 和 CommandResult：命令派发期间按容器绑定普通 artisan 或单命令工具名，其他应用作用域使用 app。结构体宏通过 CommandResult 归一化 ()、u8 和对应框架 Result，函数命令沿用原有错误适配。待实测嵌套恢复、跨应用隔离、退出码和错误报告。未编译、未验收。
+对照 7837d40d8 crates/console/src/console/mod.rs::Running 和 CommandResult：命令派发期间按容器绑定普通 artisan 或单命令工具名，其他应用作用域使用 app。结构体宏通过 CommandResult 归一化 ()、u8 和对应框架 Result，函数命令沿用原有错误适配。见[嵌套恢复、跨应用隔离和错误传播](#rel-v01-console-definition-scopes)。
 
-对照 7837d40d8 crates/console/src/console/mod.rs::commands：应用作用域内构造独立 Clap 定义，优先自定义 Artisan 和当前应用缓存，否则复用内置注册函数与静态命令。动态注册在 Artisan 初始化后可见。调用程序名、作用域隔离及手写 Command 的对齐仍开放。未编译、未验收。
+对照 7837d40d8 crates/console/src/console/mod.rs::commands：应用作用域内构造独立 Clap 定义，优先自定义 Artisan 和当前应用缓存，否则复用内置注册函数与静态命令。动态注册在 Artisan 初始化后可见。[程序名、作用域、手写命令及生成模板](#rel-v01-console-definition-scopes)已实测。
 
 LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改为注册阶段的 FnOnce(&mut Commands, &dyn Repository)，使用本项目配置仓库和生命周期线程约束。既有单参数回调依赖动态 Artisan、ConsoleError、调度作用域和生成清单，改用 with_artisan_commands，保留执行时点。同步迁移 bootstrap/app.rs、框架及扩展测试和三语示例，外部单参数调用也须更名。未编译、未验收。
 

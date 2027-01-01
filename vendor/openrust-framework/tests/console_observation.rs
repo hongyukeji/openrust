@@ -16,6 +16,128 @@ use openrust::{
 use std::sync::{Arc, Mutex};
 
 struct Probe(CommandDefinition);
+
+#[derive(clap::Parser)]
+#[command(name = "probe:manual")]
+struct Manual;
+
+impl openrust::console::Command for Manual {
+    async fn handle(self, console: &mut openrust::console::Console<'_>) -> openrust::Result<u8> {
+        let definition = openrust::console::commands();
+        assert_eq!(definition.get_bin_name(), Some("artisan"));
+        console.line("manual");
+        Ok(23)
+    }
+}
+
+struct OtherApplication(Application);
+
+#[derive(clap::Parser)]
+#[command(name = "probe:outer")]
+struct Outer {
+    #[arg(long)]
+    fail: bool,
+}
+
+#[openrust::console::command]
+impl Outer {
+    async fn handle(
+        self,
+        console: &mut openrust::console::Console,
+        other: openrust::container::Inject<OtherApplication>,
+    ) -> openrust::Result<u8> {
+        use openrust::console::commands;
+        if self.fail {
+            return Err(std::io::Error::other("outer failure").into());
+        }
+        assert_eq!(commands().get_bin_name(), Some("artisan"));
+        other
+            .0
+            .scope(async {
+                let definition = commands();
+                assert_eq!(definition.get_bin_name(), Some("app"));
+                assert!(definition.find_subcommand("probe:manual").is_none());
+            })
+            .await;
+        assert_eq!(commands().get_bin_name(), Some("artisan"));
+        let status = console.call("probe:manual", &[]).await?;
+        assert_eq!(commands().get_bin_name(), Some("artisan"));
+        Ok(status.try_into()?)
+    }
+}
+
+#[tokio::test]
+async fn command_snapshots_follow_the_active_application_and_restore_after_nested_calls() {
+    use openrust::console::commands;
+    let directory = tempfile::tempdir().unwrap();
+    let mut other = Application::configure_at(directory.path().to_path_buf()).create();
+    other.boot().await.unwrap();
+    let mut app = TestApp::create(move |builder| {
+        builder
+            .with_services(move |services| {
+                services.instance(OtherApplication(other));
+            })
+            .with_commands(|commands, config| {
+                assert_eq!(config.get("app.locale").unwrap(), "en");
+                commands.add::<Manual>().add::<Outer>();
+            })
+            .with_artisan_commands(self::commands)
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let copy = commands()
+                .name("changed")
+                .subcommand(clap::Command::new("local"));
+            assert!(copy.find_subcommand("local").is_some());
+            let actual = commands();
+            assert_eq!(actual.get_bin_name(), Some("app"));
+            assert!(actual.find_subcommand("local").is_none());
+            assert!(actual.find_subcommand("probe:outer").is_some());
+            assert!(actual.find_subcommand("observe:probe").is_none());
+        })
+        .await;
+    let result = app.artisan(["probe:outer"]).await;
+    result.assert_exit_code(23).expects_output("manual");
+    let failure = app.artisan(["probe:outer", "--fail"]).await;
+    failure.assert_exit_code(1);
+    assert!(
+        failure.stderr.contains("outer failure"),
+        "{}",
+        failure.stderr
+    );
+    app.app()
+        .scope(async {
+            let actual = commands();
+            assert_eq!(actual.get_bin_name(), Some("app"));
+            assert!(actual.find_subcommand("observe:probe").is_some());
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn single_command_tool_reports_its_own_executable() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::configure_at(directory.path().to_path_buf())
+        .with_commands_config(|artisan, _| {
+            artisan.command("probe:binary", |out| {
+                let definition = openrust::console::commands();
+                out.stdout.push_str(definition.get_bin_name().unwrap());
+            })?;
+            Ok(())
+        })
+        .create();
+    let artisan = openrust::console::Application::for_executable("report-tool");
+    let mut kernel = openrust::foundation::console::Kernel::new(app, artisan);
+    let mut output = Output::default();
+    assert_eq!(
+        kernel.handle(&["probe:binary".into()], &mut output).await,
+        0
+    );
+    assert_eq!(output.stdout, "report-tool");
+}
+
 impl Command for Probe {
     fn definition(&self) -> &CommandDefinition {
         &self.0
@@ -143,6 +265,7 @@ async fn configured_commands_read_provider_config_and_replace_package_commands()
 #[tokio::test]
 async fn duplicate_discovered_names_report_both_functions_during_boot() {
     use openrust::console::{Console, command};
+    use openrust::contracts::http::Kernel as _;
 
     #[command("probe:collision")]
     async fn first_owner(console: &mut Console) {
@@ -154,19 +277,26 @@ async fn duplicate_discovered_names_report_both_functions_during_boot() {
         console.line("second");
     }
 
-    let mut app = TestApp::create(|builder| {
-        builder.with_commands(|commands, _| {
-            commands.discover(env!("CARGO_CRATE_NAME"));
+    for http in [false, true] {
+        let mut app = TestApp::create(|builder| {
+            builder.with_commands(|commands, _| {
+                commands.discover(env!("CARGO_CRATE_NAME"));
+            })
         })
-    })
-    .unwrap();
-    let error = app.boot().await.unwrap_err();
-    let openrust::foundation::BootstrapError::CommandRegistrationFailed { source } = error else {
-        panic!("未在命令注册阶段拒绝重名命令");
-    };
-    let message = source.to_string();
-    for name in ["probe:collision", "first_owner", "second_owner"] {
-        assert!(message.contains(name), "{message}");
+        .unwrap();
+        let error = if http {
+            app.http_kernel().bootstrap().await.unwrap_err()
+        } else {
+            app.boot().await.unwrap_err()
+        };
+        let openrust::foundation::BootstrapError::CommandRegistrationFailed { source } = error
+        else {
+            panic!("未在命令注册阶段拒绝重名命令");
+        };
+        let message = source.to_string();
+        for name in ["probe:collision", "first_owner", "second_owner"] {
+            assert!(message.contains(name), "{message}");
+        }
     }
 }
 
