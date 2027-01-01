@@ -2706,6 +2706,92 @@ async fn mysql_temporary_tables_stay_on_the_leased_session_and_are_cleaned() {
 }
 
 #[tokio::test]
+async fn postgres_temporary_tables_use_the_leased_namespace() -> DatabaseResult<()> {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return Ok(());
+    };
+    let db = connection(json!({"url":url,"max_connections":1}));
+    db.statement(
+        "create table public.schema_temporary_move (id bigint primary key)",
+        &[],
+    )
+    .await?;
+    db.statement("insert into public.schema_temporary_move values (41)", &[])
+        .await?;
+
+    let mut session = db.get_schema_builder().session().await?;
+    let pid = session.select("select pg_backend_pid()", &[]).await?[0].try_get::<i64>(0usize)?;
+    let mut schema = session.get_schema_builder();
+    schema
+        .create("pg_temp.schema_temporary_source", |table| {
+            table.temporary();
+            table.id();
+            table.string("label", 20);
+            table.index(&["label"], Some("schema_temporary_source_label_index"));
+        })
+        .await?;
+    assert!(schema.has_table("schema_temporary_source").await?);
+    assert!(
+        schema
+            .has_column("pg_temp.schema_temporary_source", "label")
+            .await?
+    );
+    assert!(
+        schema
+            .has_index(
+                "schema_temporary_source",
+                "schema_temporary_source_label_index"
+            )
+            .await?
+    );
+    schema
+        .rename("schema_temporary_source", "pg_temp.schema_temporary_move")
+        .await?;
+    assert!(!schema.has_table("schema_temporary_source").await?);
+    assert!(
+        schema
+            .has_column("pg_temp.schema_temporary_move", "label")
+            .await?
+    );
+    assert!(
+        !schema
+            .has_column("public.schema_temporary_move", "label")
+            .await?
+    );
+    session
+        .statement(
+            "insert into pg_temp.schema_temporary_move (label) values (?)",
+            &["leased".into()],
+        )
+        .await?;
+    assert_eq!(
+        session
+            .select("select label from schema_temporary_move", &[])
+            .await?[0]
+            .try_get::<String>("label")?,
+        "leased"
+    );
+    session
+        .statement("drop table pg_temp.schema_temporary_move", &[])
+        .await?;
+    session.close().await?;
+    assert_eq!(
+        db.query("select pg_backend_pid()").scalar::<i64>().await?,
+        Some(pid)
+    );
+    assert_eq!(
+        db.query("select id from public.schema_temporary_move")
+            .scalar::<i64>()
+            .await?,
+        Some(41)
+    );
+    db.statement("drop table public.schema_temporary_move", &[])
+        .await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn schema_session_driver_failures_keep_query_context() -> DatabaseResult<()> {
     const SELECT: &str = "select ? as probe, missing_diagnostic_column";
     const WRITE: &str = "delete from absent_schema_diagnostic_items where label = ?";

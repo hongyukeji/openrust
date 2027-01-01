@@ -359,7 +359,7 @@ async fn staged_code() -> DatabaseResult<Value> {
 }
 ```
 
-SQLite 的同一会话可读取临时表元数据。MySQL 的 `has_table()` 可检查会话管理的临时表，详细列信息可通过会话执行 `SHOW COLUMNS` 查看。
+SQLite 和 PostgreSQL 可在同一会话读取临时表元数据。PostgreSQL 中存在同名永久表时，可用 `pg_temp.import_codes` 显式访问临时表。会话清理只针对临时模式。MySQL 的 `has_table()` 可检查会话管理的临时表，详细列信息可通过会话执行 `SHOW COLUMNS` 查看。
 
 ## 列
 
@@ -407,7 +407,7 @@ table
 
 ### ULID 列长度 {#ulid-column-length}
 
-用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 为导入的标识符指定字符列宽。`ulid` 和 `foreign_ulid` 默认仍为 26。这些方法设置列宽。标准 ULID 仍是 26 个字符。
+用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 为导入的标识符指定列宽。`ulid` 和 `foreign_ulid` 默认使用标准的 26 字符宽度。MySQL 和 PostgreSQL 在列定义中写入长度。SQLite 声明不带长度的 `varchar`。
 
 在 PostgreSQL 上，ULID 列使用 `varchar`，使绑定 ULID 值的查询可以使用列索引。外键和多态关联的 ULID 列也采用这个类型。以前建成 `char` 的列可通过迁移显式转换，转换时需核对关联的外键。
 

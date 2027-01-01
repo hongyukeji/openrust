@@ -1381,6 +1381,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：SQLite 已实测连接 close、disconnect、purge、管理器 shutdown 和配置快照。MySQL 与 PostgreSQL 已实测写库版本、服务端断连和主从提升，覆盖常驻 HTTP 的原数据库会话及 Artisan 迁移。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库复验普通游标的首响应、空流和响应前失败。SQLite 复验首行后及事务中途错误，PostgreSQL 复验跨批取行错误定位。 [普通游标证据](audits/02-04/README.md#rel-v01-ordinary-cursor-error-boundaries)
 - [x] LR-03：保留 Schema 会话的驱动错误诊断。SQLite、MySQL、PostgreSQL 与 SQL Server 均实测会话读写失败、调用位置、参数隐藏及失败后继续查询。SQL Server 连接与事务的错误源、绑定和事务恢复通过七项实际回归。 [会话失败诊断](audits/02-04/README.md#schema-session-query-errors)
+- [x] LR-03：PostgreSQL 临时表使用会话自己的模式，三库复验创建、读取及关闭，PostgreSQL 验证目录、改名和同名永久表保护。 [临时表回归](audits/02-05/README.md#rel-v01-postgres-temporary-schema)
 - [x] LR-03：三库验证类型化查询的驱动失败、实际构造行、事务归属、默认隐藏与显式可见绑定。 [类型化诊断](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics)
 - [x] LR-03：三库验证事务控制语句的 `QueryInfo` 通知、两级查询监听、事务前置钩子及事件消费者。修复连接和事务查询别名的应用来源，Telescope 实际 HTTP 与仓储通过。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
 - [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
@@ -1691,7 +1692,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语数据库入门全部 72 个 Rust 片段完成逐项核对，三库及实际 Artisan 共 53 项通过。连接管理的具名迁移、连接替换和关闭亦有三库证据。 [数据库入门示例](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [连接管理证据](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)
 - [x] 三语模型序列化和门面共 21 个 Rust 示例通过实际消费者，覆盖模型响应、字段可见性、作用域、回调及服务单例。 [序列化与门面证据](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
 - [x] 三语扩展开发的三个编译期资源示例通过 HTTP，验证命名空间、GET／HEAD、ETag、缺文件及应用覆盖。 [扩展资源示例](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)
-- [x] 三语迁移指南的注册、快照、生产禁令、事务迁移和建表等 21 个 Rust 片段已核对，三库共十项通过。其余列定义和 Schema 示例分项跟踪。 [迁移示例](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution)
+- [x] 三语迁移指南全章 195 个 Rust 片段、116 项实际消费者通过。覆盖迁移注册、生产禁令、快照、表列变更、索引、外键和事件，使用 SQLite、MySQL、PostgreSQL、MariaDB 及 SQL Server 的适用方言。 [迁移运行](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution) · [三语 Schema 示例](audits/laravel-rust-navigation.md#lr06-migration-schema-guide-examples)
 - [x] 三语数据库播种章节全部 18 个 Rust 片段通过摘要核对及三库 Artisan 实测，覆盖具名连接、编译期发现、工厂和事件抑制。 [播种账本](audits/laravel-rust-navigation.md#lr06-seeding-guide-examples)
 - [x] 三语控制器章节 60 个 Rust 示例及 Artisan 生成命令均有消费者证据。修正基础分发回调的返回类型，补验单动作、浅层路由和作用域绑定。三语站点双前缀通过。 [控制器账本](audits/laravel-rust-navigation.md#lr06-controller-guide-examples)
 - [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。六份 Blade 与三份语言文件示例也通过 Web 渲染和实际 422 响应。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)

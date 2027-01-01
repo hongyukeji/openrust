@@ -359,7 +359,7 @@ async fn staged_code() -> DatabaseResult<Value> {
 }
 ```
 
-SQLite 的同一工作階段可讀取暫存資料表的中繼資料。MySQL 的 `has_table()` 可檢查工作階段管理的暫存資料表，詳細欄位資訊可透過工作階段執行 `SHOW COLUMNS` 查看。
+SQLite 和 PostgreSQL 可在同一工作階段讀取暫存資料表的中繼資料。PostgreSQL 中存在同名永久資料表時，可用 `pg_temp.import_codes` 明確存取暫存資料表。工作階段清理只針對暫存綱要。MySQL 的 `has_table()` 可檢查工作階段管理的暫存資料表，詳細欄位資訊可透過工作階段執行 `SHOW COLUMNS` 查看。
 
 ## 欄位
 
@@ -407,7 +407,7 @@ table
 
 ### ULID 欄位長度 {#ulid-column-length}
 
-用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 為匯入的識別碼指定字元欄寬。`ulid` 和 `foreign_ulid` 預設仍為 26。這些方法設定欄寬。標準 ULID 仍為 26 個字元。
+用 `ulid_with(name, length)` 和 `foreign_ulid_with(name, length)` 為匯入的識別碼指定欄寬。`ulid` 和 `foreign_ulid` 預設使用標準的 26 字元寬度。MySQL 和 PostgreSQL 會在欄位定義中寫入長度。SQLite 宣告不帶長度的 `varchar`。
 
 在 PostgreSQL 上，ULID 欄位使用 `varchar`，讓綁定 ULID 值的查詢可以使用欄位索引。外鍵和多型關聯的 ULID 欄位也採用這個型別。先前建成 `char` 的欄位可透過遷移明確轉換，轉換時需核對相關的外鍵。
 

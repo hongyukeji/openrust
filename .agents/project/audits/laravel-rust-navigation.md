@@ -1,5 +1,21 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语迁移 Schema 与列示例 {#lr06-migration-schema-guide-examples}
+
+三语迁移指南第 8 至 32 段共 75 个 Rust 片段逐项核对。Windows x64／Rust 1.99.0 的独立消费者通过 49 项，其中基本列与会话 31 项，空间列、修饰符和复合主键一组 15 项，PostgreSQL／pgvector 与 MariaDB 的向量扩展和 1536 维读写索引三项。各方言运行适用片段，零失败、零忽略。
+
+- SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证临时表会话、ULID 外键、Blueprint 回调及连接前缀。SQLite 的导入键实际为不带长度的 `varchar`，MySQL 和 PostgreSQL 的声明包含宽度。三库均写入 32 字符标识符，并拒绝缺少父记录的外键。
+- MySQL 与 PostgreSQL 实际读回本地化表、列注释。MySQL 复验排序规则、空间类型与 SRID 拒绝、不可见列、JSON 默认值、在线加列及自动编号。SQLite、MySQL 和 PostgreSQL 核对新增、修改及删除的列和元数据。PostgreSQL 的 GIN 搜索向量能读取已生成内容，pgvector 与 MariaDB 分别验证实际列、索引和类型化绑定。
+- SQLite、MySQL 与 PostgreSQL 复跑正文临时表的创建、写入、读取和关闭。PostgreSQL 修正了误用 MySQL 设置及临时模式处理，实际永久表保护和目录查询见专项。三语正文、VitePress 及 Chrome 双前缀通过，日志为 `target/tmp/lr06-contracts/migration-guide-site.log`。 [会话修复与回归](02-05/README.md#rel-v01-postgres-temporary-schema)
+
+消费者日志为 `target/tmp/lr03-connection-lifecycle/{migration-schema-guide-confirmed,migration-schema-later,migration-vector-guide}.log`。
+
+第 33 至 45 段补验三语 39 个 Rust 片段。SQLite 八项、MySQL 十一项、PostgreSQL 七项，共 26 项通过。涵盖数据库创建与重复拒绝、计入指定连接的表与视图清理、目录、无效限定名拒绝、列改名与类型修改、主键替换和按列删除索引。清理操作只在独占数据库中运行。三语正文片段逐项相同，日志为 `target/tmp/lr03-connection-lifecycle/migration-schema-catalog.log`。
+
+第 46 至 65 段补验三语 60 个 Rust 片段。SQLite 七项、MySQL 七项、PostgreSQL 十一项、PostgreSQL／pgvector 在线索引一项、SQL Server 五项，共 31 项通过。三库核对表达式索引、具名和默认外键、迁移事件收到 `Up` 和实际迁移名。MySQL 核对在线索引及即时删列，SQLite 核对启停外键限制与约束恢复。PostgreSQL 核对类型转换、标识列、JSON 生成列、BRIN 改名和可延迟约束在提交期拒绝重复值。SQL Server 16.0.4335.5 经证书校验的 IPv6 连接执行列与索引重命名、计算列持久化、主外键删除及在线索引，并通过目录及数据读回验证结果。
+
+第 46 至 65 段沿用共享的 `redis` 测试制品。锁文件和框架源码与临时表候选一致，Schema 会话修复的两个源码文件由独立候选验证。通过回执见 `target/tmp/lr03-connection-lifecycle/{migration-schema-columns-redis,migration-schema-columns-pg,migration-vector-sqlserver-final,migration-sqlserver-and-providers}.log`。跨批合计整章 195 个三语 Rust 片段及 116 项实际消费者，重复运行的向量扩展用例只计一次。 [迁移注册与 Artisan](#lr06-migration-registration-and-execution)
+
 ## 2027-01-01 三语迁移注册、快照和运行契约 {#lr06-migration-registration-and-execution}
 
 从三语迁移指南提取并核对迁移注册至建表一节的 21 个 Rust 片段。Windows x64／Rust 1.99.0 使用同一候选框架，SQLite 3.54.1 五项、MySQL 8.4.13 两项、PostgreSQL 18.7 三项，共十项通过，零失败、零忽略。日志为 `target/tmp/lr03-connection-lifecycle/migration-guide.log`。
@@ -356,11 +372,11 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `scheduling.md` | `digging-deeper/scheduling.md` | 独立 Artisan 已验时区、频率、过滤、错误和继续执行。真实 Redis 跨进程通过同分钟选举、重叠锁、共享中断和关停，三语共同示例经编译并用 `schedule:list` 执行。类型化事件和包注册继续核对。 [调度消费者](06-05/README.md#验收) |
 | Digging Deeper | `websockets.md` | `packages/reverb.md` | 实际 Artisan、WebSocket 和 Chrome 已验订阅、私有授权、定向投递与重连。两种本机 HTTPS/WSS 代理组合验证信任和拒绝，独立 Redis 验证双进程分发。正式证书和物理跨主机按部署条件验收。 [用户与定向投递](08-02/README.md#user-sign-in) · [HTTPS 和 WSS](08-02/README.md#nginx-tls-acceptance) |
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
-| Database | `database.md` | `database/getting-started.md` | Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。SQL Server 通过 Windows 和 Linux 的 IPv6 TLS 登录、迁移账本读取及错误 CA 拒绝。其余公开配置及生产拓扑按数据库账本核对。 [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server](rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
+| Database | `database.md` | `database/getting-started.md` | 三语全部 Rust 片段通过三库及 Artisan。Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。SQL Server 通过 Windows 和 Linux 的 IPv6 TLS 登录、迁移账本读取及错误 CA 拒绝。生产拓扑按数据库账本核对。 [三语数据库入门](#lr06-database-guide-examples) · [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server](rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
 | Database | `queries.md` | `database/queries.md` | 三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块。SQL Server 实服务通过绑定脱敏、普通查询、事务回滚及后续写入。其余类型化投影和查询表达式按专项账本核对。 [查询开发回归](02-04/README.md#native-sql-preview) · [SQL Server 查询与事务](02-04/README.md#schema-session-query-errors) |
 | Database | `pagination.md` | `database/pagination.md` | 三语全部 45 个 Rust 示例已用 SQLite、HTTP 与 Blade 实测。三库链式普通、简易与游标分页沿用专项。 [三语分页示例](#lr06-pagination-and-providers) · [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
-| Database | `schema.md` | `database/migrations.md` | 实际数据库已验表、列、索引、外键和限定名。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验在线索引失败的数据库诊断。扩展类型及其他方言组合按各自账本跟踪。 [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
-| Database | `migrations.md` | `database/migrations.md` | 已验编译期注册、Artisan 的迁移与回滚，以及 PostgreSQL 建库和快照。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。其余引擎及事务边界沿用各自账本。 [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
+| Database | `schema.md` | `database/migrations.md` | 三语 Schema、列及索引示例由 SQLite、MySQL、PostgreSQL、MariaDB 和 SQL Server 的适用方言执行。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验临时会话目录、永久表保护及在线索引。 [三语 Schema 示例](#lr06-migration-schema-guide-examples) · [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
+| Database | `migrations.md` | `database/migrations.md` | 三语迁移注册、快照、生产禁令和实际 Artisan 均有消费者。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。 [三语迁移运行](#lr06-migration-registration-and-execution) · [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
 | Database | `seeding.md` | `database/seeding.md` | 三语全部 18 个 Rust 片段有三库 Artisan 消费者证据，覆盖类式、编译期发现、具名连接、工厂和事件抑制。生成与运行命令沿用原证据。 [三语播种示例](#lr06-seeding-guide-examples) · [数据库填充](02-07/README.md#验收) |
 | Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
 | Models | `models.md` | `eloquent/getting-started.md` | 实际 HTTP 已验声明式列、模型单值读取、SQL NULL 及缺失和多行拒绝。三库实测可重复排序的模型游标。其余序列化与模型生命周期示例按专项核对。 [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |

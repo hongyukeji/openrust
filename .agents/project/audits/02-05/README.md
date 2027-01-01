@@ -1,5 +1,13 @@
 # 02-05 Schema 表、列、索引和外键
 
+## PostgreSQL 临时表的会话模式 {#rel-v01-postgres-temporary-schema}
+
+2027-01-01 从 `8445dff72` 的隔离源码接续。三语迁移正文的临时表示例在 PostgreSQL 18.7 上复现 SQLSTATE 42703，原因是建表前错误执行了 MySQL 的 `@@lower_case_table_names`。Schema Session 现在只向 MySQL 系查询该设置。PostgreSQL 使用当前物理会话的 `pg_temp` 别名执行创建和清理，使用目录中分配的实际模式进行元数据查询与重命名。 [PostgreSQL 临时模式说明](https://www.postgresql.org/docs/18/runtime-config-client.html#GUC-SEARCH-PATH)
+
+Windows x64／Rust 1.99.0 的 `database_schema --list` 发现 87 项。定向 SQLite、MySQL 8.4.13 各一项，PostgreSQL 18.7 两项，共四项通过。PostgreSQL 回归实际在同一会话创建、读写、检查列和索引、重命名，随后由原始 SQL 先删除临时表。关闭会话保留同名的永久表及原记录，并归还同一后端。原有失败 SQL 的诊断和参数隐藏继续通过。日志为 `target/tmp/lr03-connection-lifecycle/{migration-schema-postgres-temporary,pg-temporary-cargo,pg-temporary-consumers}.log`。 [三语 Schema 示例](../laravel-rust-navigation.md#lr06-migration-schema-guide-examples)
+
+隔离候选通过构建守卫的 `--final-checks`。879 个 Cargo 目标的格式检查及 `cargo clippy --workspace --all-targets --locked -- -D warnings` 均退出 0。首次 Clippy 触及 32 GB 停线，守卫持锁清理后重跑通过。回执见 `target/tmp/lr03-connection-lifecycle/{pg-temporary-stopline,pg-temporary-final-checks}.log`。
+
 核对固定 Laravel 13.x 的[表](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/migrations.md#tables)、[列](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/migrations.md#columns)、[索引](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/migrations.md#indexes)和[外键](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/migrations.md#foreign-key-constraints)。对照 [Blueprint](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Schema/Blueprint.php)、[MySQL Grammar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Schema/Grammars/MySqlGrammar.php)、[SQLite Grammar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Schema/Grammars/SQLiteGrammar.php)、[MySQL 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseMySqlSchemaGrammarTest.php)和[SQLite 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseSQLiteSchemaGrammarTest.php)。参考固定  通过回调装配 Blueprint，使用驱动语法执行。提取旧版 `6d1a8192` 的 `database/schema.rs`、`schema/grammar.rs` 和 `schema/sqlite_tests.rs` 中写库绑定、参数化目录查询、同一事务读取未提交 DDL 和标识符处理的契约。外键目标表名推断复用旧版锁定的 MIT/Apache-2.0 `pluralizer 0.5.0`。
 
 - 接通应用内 Schema Facade、具名连接及事务 Schema Builder。回调定义表、列、索引和外键，语法编译器负责表前缀、标识符和驱动差异。目录读取走写库，返回结构化表、列、索引与外键。Rust 显式传入字符串长度、精度等参数，使用 `constrainedOn` 表达 PHP 的可选目标参数。

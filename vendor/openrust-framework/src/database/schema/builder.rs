@@ -296,16 +296,22 @@ impl<'connection> Builder<'connection> {
 
     fn temporary_schema(&self, table: &mut Table) -> DatabaseResult<()> {
         if !self.grammar.mysql() {
-            if table
-                .schema
-                .as_deref()
-                .is_some_and(|schema| !schema.eq_ignore_ascii_case("temp"))
-            {
-                return Err(DatabaseError::UnsupportedSchema(
-                    "SQLite temporary table schema",
-                ));
+            let postgres = self.grammar.postgres();
+            let (temporary, error) = if postgres {
+                ("pg_temp", "PostgreSQL temporary table schema")
+            } else {
+                ("temp", "SQLite temporary table schema")
+            };
+            if table.schema.as_deref().is_some_and(|schema| {
+                if postgres {
+                    schema != temporary
+                } else {
+                    !schema.eq_ignore_ascii_case(temporary)
+                }
+            }) {
+                return Err(DatabaseError::UnsupportedSchema(error));
             }
-            table.schema = Some("temp".into());
+            table.schema = Some(temporary.into());
         }
         Ok(())
     }
@@ -629,6 +635,9 @@ impl<'connection> Builder<'connection> {
         };
         if temporary.is_some() {
             self.temporary_schema(&mut to)?;
+            if self.grammar.postgres() {
+                to.schema.clone_from(&from.schema);
+            }
         }
         let target = if self.grammar.mysql() {
             self.grammar.qualified(&to)?

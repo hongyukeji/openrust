@@ -359,7 +359,7 @@ async fn staged_code() -> DatabaseResult<Value> {
 }
 ```
 
-SQLite exposes its temporary table metadata on the same session. In MySQL, `has_table()` checks the session’s managed temporary tables. Use a session SQL statement such as `SHOW COLUMNS` to inspect them.
+SQLite and PostgreSQL expose temporary table metadata on the same session. On PostgreSQL, use `pg_temp.import_codes` to select the temporary table explicitly when a permanent table shares its name. Session cleanup targets the temporary schema. In MySQL, `has_table()` checks the session’s managed temporary tables. Use a session SQL statement such as `SHOW COLUMNS` to inspect them.
 
 ## Columns
 
@@ -407,7 +407,7 @@ table
 
 ### ULID Column Length {#ulid-column-length}
 
-Use `ulid_with(name, length)` and `foreign_ulid_with(name, length)` to declare a different character width for imported identifiers. `ulid` and `foreign_ulid` keep the standard width of 26. These methods set the column width. A standard ULID still contains 26 characters.
+Use `ulid_with(name, length)` and `foreign_ulid_with(name, length)` to set a custom column width for imported identifiers. `ulid` and `foreign_ulid` default to the standard 26-character width. MySQL and PostgreSQL include the width in the column definition. SQLite declares `varchar` without a length.
 
 On PostgreSQL, ULID columns use `varchar` so queries with bound ULID values can use the column's index. This also applies to foreign and polymorphic ULID columns. To adopt the new type for a previously created `char` column, use a migration to change the column explicitly and review any related foreign keys.
 

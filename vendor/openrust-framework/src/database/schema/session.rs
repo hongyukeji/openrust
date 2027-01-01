@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     database::{
-        Bindings, Connection, DatabaseError, DatabaseResult, Row, Value,
+        Bindings, Connection, DatabaseError, DatabaseResult, Driver, Row, Value,
         connection::{PhysicalConnection, TransactionCommand},
         events::QueryExecution,
     },
@@ -37,15 +37,19 @@ impl SchemaSession {
     }
 
     pub(super) fn temporary_index(&self, table: &Table) -> Option<usize> {
-        let sqlite = self.connection.is_sqlite();
+        let driver = self.connection.driver();
         let database = self.connection.get_database_name();
         self.temporary_tables.iter().position(|(existing, _)| {
-            if sqlite {
+            if driver == Driver::Sqlite {
                 table
                     .schema
                     .as_deref()
                     .is_none_or(|schema| schema.eq_ignore_ascii_case("temp"))
                     && existing.name.eq_ignore_ascii_case(&table.name)
+            } else if driver == Driver::Postgres {
+                table.schema.as_deref().is_none_or(|schema| {
+                    schema == "pg_temp" || existing.schema.as_deref() == Some(schema)
+                }) && existing.name == table.name
             } else {
                 let matches = |left: &str, right: &str| {
                     if self.mysql_case_insensitive == Some(true) {
@@ -78,7 +82,10 @@ impl SchemaSession {
             .next()
             .ok_or(DatabaseError::InvalidSchema("temporary table definition"))?;
         self.before_query(&sql, (&[]).into()).await?;
-        if !self.connection.is_sqlite() && self.mysql_case_insensitive.is_none() {
+        let driver = self.connection.driver();
+        if matches!(driver, Driver::MySql | Driver::MariaDb)
+            && self.mysql_case_insensitive.is_none()
+        {
             let value = self
                 .physical()?
                 .select_one("select @@lower_case_table_names", &[])
@@ -100,7 +107,20 @@ impl SchemaSession {
             }
         };
         self.temporary_tables.push((table, cleanup));
+        let index = self.temporary_tables.len() - 1;
         let result = async {
+            if driver == Driver::Postgres {
+                // pg_temp 是会话别名，目录查询需要服务器分配的实际模式名。
+                let row = self
+                    .physical()?
+                    .select_one(
+                        "select nspname::text from pg_catalog.pg_namespace where oid = pg_catalog.pg_my_temp_schema()",
+                        &[],
+                    )
+                    .await?
+                    .ok_or(DatabaseError::InvalidSchema("PostgreSQL temporary schema"))?;
+                self.temporary_tables[index].0.schema = Some(row.try_get(0usize)?);
+            }
             self.after_query(&sql, (&[]).into(), started.elapsed(), false)
                 .await?;
             for sql in statements {
@@ -110,7 +130,6 @@ impl SchemaSession {
         }
         .await;
         if result.is_err() {
-            let index = self.temporary_tables.len() - 1;
             let drop = self.temporary_tables[index].1.clone();
             if self.physical()?.unprepared(&drop).await.is_ok() {
                 self.temporary_tables.pop();
