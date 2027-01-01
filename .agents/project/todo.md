@@ -1435,7 +1435,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] Query Builder。核对工厂构建器签名及直接插入关联语义、子查询、具名关系、写入表达式和 macOS 回归。 [阶段证据](audits/todo-2026-12-16.md#记录-1028)
 - [x] 连接与事务的本机范围。Windows x64 与既有 WSL2 消费者覆盖三库事务、保存点、取消、流式读取、在途连接替换及关停恢复。 [本机证据](audits/02-04/README.md#rel-v01-connection-platform-boundaries)
 - [ ] macOS 原生连接与事务消费者。提供 macOS 实机及隔离数据库后执行事务、保存点、取消和流式读取。 [实机条件](audits/02-04/README.md#rel-v01-connection-platform-boundaries)
-- [ ] 类型化 SQL 与模板。复核无列上下文的中立表达式、其他构建器表达式与 macOS 消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-1030)
+- [x] 类型化 SQL 与模板的本机范围。复用三库 `query!` 和 `raw!` 消费者，覆盖原始绑定、中立标识符、JSON、标量派生及实际事务内诊断。适用的查询构建器表达式沿用五库三语示例证据。 [本机证据](audits/02-02/README.md#rel-v01-lr03-local-sql-contracts)
+- [ ] 类型化 SQL 与模板的 macOS 消费者。其余新增构建器表达式按相应方言实测。 [实机条件](audits/02-04/README.md#rel-v01-connection-platform-boundaries)
 - [ ] 模型查询和关系。复核多态关系宏、序列化往返、关系字段赋值、更新表达式与静默钩子、类型化创建、异步别名、Socialite 凭据及 macOS 消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-1031)
 
 - [ ] 绑定多对多关系。按候选组合复核 WSL2 与三库已验边界，核销前确认是否还有未覆盖的公开入口。 [阶段证据](audits/todo-2026-12-16.md#记录-1034)

@@ -7,6 +7,12 @@
 - Rust 的回调通过借用 `Transaction` 独占会话，异步返回 `DatabaseFuture`。调用方显式设置总尝试次数，零次返回配置错误。上层仍以 `Result` 传播驱动错误。
 - 读库空闲连接丢失时池可换用新物理连接。运行中断线重放、`::direct`、查询事件及跨 Query Builder／Schema 的 `ConnectionInterface` 见[整单元验收](#连接接口与-02-02-整单元验收)。初版事务 SQL 通过显式句柄发送，当前行为见[事务作用域](#lr-03-事务作用域与普通查询)。MySQL 隐式提交语句沿用数据库本身的行为。
 
+## LR-03 类型化 SQL 和表达式的本机证据 {#rel-v01-lr03-local-sql-contracts}
+
+2027-01-02 对账 `d86bfbae5` 的 LR-03。重复使用 WSL2 实库的 `raw!` 构建器、UUID／ULID／IP、JSON 及枚举和新类型消费者。固定 Laravel Rust 的类型化模板、结果映射及列上下文以实际调用核对。早期中立 JSON 的绑定、集合、`FromRow` 和编码失败已有后续三库证据。 [原始表达式](#lr-03-查询构建器原始表达式) · [中立标识符](#lr-03-中立标识符和-ip-地址) · [中立 JSON](#lr-03-中立-json-sql-参数和列值) · [标量派生](#lr-03-枚举与新类型的-sql-绑定)
+
+现行原生 SQLite、MySQL、PostgreSQL 再验显式与默认选库、事务归属、回滚后重试和类型化错误。离散 JSON 值、包装、集合及派生类型实测保留编码错误来源，并隐藏绑定内容。查询指南实际执行五库的适用表达式，核对列与别名、原始绑定、排序、子查询、JSON 和写入。原生 macOS 及新增表达式进入相应运行与方言矩阵。 [类型化诊断](../02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics) · [JSON 参数诊断](../02-04/README.md#rel-v01-union-and-json-parameters) · [三语查询指南](../laravel-rust-navigation.md#lr06-query-builder-write-examples) · [实机条件](../02-04/README.md#rel-v01-connection-platform-boundaries)
+
 ## LR-03 事务作用域与普通查询
 
 从 `master` 的 `a9d4bd2bb8aa374d4a71de0095e25082a20c59f4` 接续。固定 Laravel Rust 让回调中使用同一逻辑连接的普通查询进入事务。手动事务通过 `scope` 开启作用域，同连接可创建保存点。跨任务访问活动事务返回错误，`outside_transaction` 选择池内的独立会话。固定版以任务上下文、活动保存点和物理连接锁控制这些边界。旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的 `vendor/openrust/framework/src/database/transaction_context_mysql_tests.rs` 验证显式借用与同连接隔离，作用域传播以固定 Rust 为准。 [固定事务文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/database.md#transactions) · [固定物理事务](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/transaction.rs) · [固定作用域](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/db/callbacks.rs) · [固定回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/database_joining.rs)
