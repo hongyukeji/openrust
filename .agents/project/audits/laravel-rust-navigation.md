@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 入门的模型声明与读取 {#lr06-eloquent-getting-started-reads}
+
+Windows x64／Rust 1.99.0 从三语 `eloquent/getting-started.md` 核对第 1 至 19 段共 57 个 Rust 片段，字段名称示例分别执行三语数据。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过七项，零失败、零忽略。具名连接在独立的表前缀读取不同数据，核对连接选择、缺失主键、软删除、UUIDv7 与数据库生成列、可重用查询、分组与联集、JSON 路径和空值。验证 `fresh` 脱离原实例、`refresh` 的缺失错误、锁定回读、关系汇总、跨连接事务拒绝及空游标。
+
+`make:model`、`model:show` 和 `model:fields` 沿用已通过的 Artisan 证据。Chrome 在 `/` 与 `/docs/` 检查三语页面共六项，沿用 `6cc46be7d` Rustdoc。消费者日志 `target/tmp/lr03-connection-lifecycle/model-getting-started-guide-retrieval-third.log`，站点日志 `target/tmp/lr06-contracts/model-started-guide-site.log`。模型写入及事件示例继续按本账本跟踪。 [模型生成](05-01/README.md#验收) · [模型概要](00-03/README.md) · [字段生成](model-fields/README.md)
+
 ## 2027-01-02 三语 Eloquent 属性转换示例 {#lr06-eloquent-attribute-casts-guide-examples}
 
 Windows x64／Rust 1.99.0 从三语 `eloquent/mutators.md` 各提取 22 个 Rust 片段，按内容核对 66 个片段。隔离 SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过七项，共 21 项实际消费者，零失败、零忽略。核对访问器、时间和小数、枚举、仅入站转换、多列值对象、加密 JSON、自定义编解码、集合与工厂、二进制 UUID、向量文本、字符串对象和类型化凭据。认证字段使用临时测试值，验证正常写入、异步更新和不合法输入拒绝。

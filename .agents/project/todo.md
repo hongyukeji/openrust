@@ -1697,6 +1697,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语模型序列化和门面共 21 个 Rust 示例通过实际消费者，覆盖模型响应、字段可见性、作用域、回调及服务单例。 [序列化与门面证据](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
 - [x] 三语 Eloquent 集合全章 42 个 Rust 片段及三库十二项消费者通过。修复声明式模型的延迟聚合，保留既有字段并同步计数、存在性和求和。 [集合示例](audits/laravel-rust-navigation.md#lr06-eloquent-collection-guide-examples)
 - [x] 三语 Eloquent 属性转换全章 66 个 Rust 片段及三库 21 项消费者通过，覆盖值对象、编解码、存储类型及类型化凭据。三语站点双前缀通过。 [属性转换示例](audits/laravel-rust-navigation.md#lr06-eloquent-attribute-casts-guide-examples)
+- [x] 三语 Eloquent 入门的模型声明与读取 57 个 Rust 片段及三库 21 项消费者通过，覆盖具名连接、生成列、刷新和显式事务。 [模型声明与读取](audits/laravel-rust-navigation.md#lr06-eloquent-getting-started-reads)
 - [x] 三语 API Resource 全章 39 个 Rust 片段通过 SQLite 与 MySQL HTTP 验收。补验普通包装、分页、Pivot、JSON:API 模型与映射、关系和应用级配置。 [API Resource 实测](audits/laravel-rust-navigation.md#lr06-eloquent-resource-response-examples)
 - [x] 三语扩展开发的三个编译期资源示例通过 HTTP，验证命名空间、GET／HEAD、ETag、缺文件及应用覆盖。 [扩展资源示例](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)
 - [x] 三语迁移指南全章 195 个 Rust 片段、116 项实际消费者通过。覆盖迁移注册、生产禁令、快照、表列变更、索引、外键和事件，使用 SQLite、MySQL、PostgreSQL、MariaDB 及 SQL Server 的适用方言。 [迁移运行](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution) · [三语 Schema 示例](audits/laravel-rust-navigation.md#lr06-migration-schema-guide-examples)
