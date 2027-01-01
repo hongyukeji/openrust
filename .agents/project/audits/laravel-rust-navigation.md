@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 HTTP 测试请求与正文断言 {#lr06-http-testing-guide-examples}
+
+以 `d86bfbae5` 的 `testing/http-tests.md` 为输入，逐语运行第 1、2、3、5、6、7、8、9、13、16、19 段，三语共 33 个实际 HTTP 测试通过，零失败及忽略。Windows x64／Rust 1.99.0 复用配套框架及骨架。应用内核核对健康检查、请求复制、重定向后的 Cookie 回放及手动覆盖、真实 multipart 的 PNG 尺寸与普通字段、Unicode 下载名、HTML 断言、JSON 结构、失败流保留的正文及捕获容量。健康和复制示例复用原骨架装配。 [既有 HTTP 测试回归](00-02/lr-02-http-testing.md#rel-v01-response-redirect-report)
+
+构建守卫 `lr03-connection-lifecycle`，日志 `target/tmp/lr03-connection-lifecycle/testing-http-guide-first.log`。应用鉴权、会话错误、视图和 Inertia 示例按其消费者继续核对。
+
 ## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
 
 逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)
@@ -506,7 +512,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals`、`the-basics/blade.md#date-helpers` | Rust 适配。原生 UTC 时钟、Jiff 导出、Prelude 的 `ToSpan`、`Dates`、`ExactDuration`、`Moment`、应用时间位移及模板日期辅助入口已通过 HTTP、旧测试时钟回归和三语检查。原生队列延迟通过三库，其余时间参数待核对。 [时钟验收](07-01/README.md#lr-04-原生-utc-时钟) |
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 实际 HTTP 处理器和六组 Cargo 目标已验 Prelude 的转写、缩写、词形与换行，包含多语、重复空白及边界。所有辅助方法和标识符入口按各自示例继续核对。 [原生字符串消费者](laravel-rust-v030-delta.md#原生字符串的缩写与换行) |
-| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 三语测试入门与控制台全章已验，含原生并行、生成源、Cargo 发现与真实 Artisan 交互。`create()` 与 `try_create()` 的共享预检已有实测，其他测试子章节按各消费者记录复验。 [三语测试入门](#lr06-testing-getting-started-examples) · [三语控制台](#lr06-redis-and-console-testing-examples) · [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
+| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 三语测试入门与控制台全章已验，含原生并行、生成源、Cargo 发现与真实 Artisan 交互。HTTP 测试的请求、Cookie、上传、下载、结构与流断言 33 个 Rust 示例已验，其他示例按原消费者接续。 [三语测试入门](#lr06-testing-getting-started-examples) · [三语控制台](#lr06-redis-and-console-testing-examples) · [三语 HTTP 测试](#lr06-http-testing-guide-examples) · [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
 
 2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 
