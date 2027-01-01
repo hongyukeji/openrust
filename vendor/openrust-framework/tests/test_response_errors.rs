@@ -1,12 +1,12 @@
 use std::error::Error;
 
 use openrust::{
-    contracts::debug::{SharedException, ShouldntReport},
+    contracts::debug::{Exception, SharedException, ShouldntReport},
     foundation::configuration::Routing,
     http::{HttpError, Response, StatusCode},
     routing::Router,
     support::facades::Exceptions,
-    testing::{TestApp, TestResponse},
+    testing::{MakesHttpRequests, TestApp, TestResponse},
 };
 
 #[derive(Debug)]
@@ -53,6 +53,67 @@ async fn silent() -> Result<Response, HttpError> {
 async fn report_and_continue() -> Result<Response, HttpError> {
     Exceptions::report(PaymentFailed(26)).await?;
     Ok(Response::from("continued"))
+}
+
+#[tokio::test]
+async fn redirect_chain_preserves_report_order_and_isolates_concurrent_responses() {
+    async fn redirect(code: u32, location: &'static str) -> Result<Response, HttpError> {
+        Exceptions::report(PaymentFailed(code)).await?;
+        tokio::task::yield_now().await;
+        Ok(Response::empty(StatusCode::SEE_OTHER).header(
+            http::header::LOCATION,
+            http::HeaderValue::from_static(location),
+        ))
+    }
+
+    let mut fixture = TestApp::create(|builder| {
+        builder.with_routing(|routing, _| {
+            routing.api(|router| {
+                router.post("/first", || redirect(1, "/api/second"));
+                router.get("/second", || redirect(2, "/api/wrapped"));
+                router.get("/wrapped", wrapped);
+                router.get("/silent", silent);
+            });
+        })
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    let request = app.post("/api/first");
+    let (chain, first, other) = tokio::join!(
+        request.clone().follow_redirects().send(),
+        request.send(),
+        app.get("/api/silent").send(),
+    );
+    let chain = chain.unwrap();
+    chain
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR)
+        .assert_error_where(|error: &PaymentFailed| error.0 == 17)
+        .assert_reported::<Wrapped>()
+        .assert_not_reported::<Silent>();
+    let codes: Vec<_> = chain
+        .exceptions()
+        .iter()
+        .map(|error| {
+            Exception::Error(error)
+                .downcast_chain_ref::<PaymentFailed>()
+                .unwrap()
+                .0
+        })
+        .collect();
+    assert_eq!(codes, [1, 2, 17]);
+    let first = first.unwrap();
+    first
+        .assert_status(StatusCode::SEE_OTHER)
+        .assert_reported::<PaymentFailed>()
+        .assert_not_reported::<Wrapped>();
+    assert_eq!(first.exceptions().len(), 1);
+    assert!(first.error().is_none());
+    other
+        .unwrap()
+        .assert_error::<Silent>()
+        .assert_nothing_reported();
+    app.get("/api/silent").await.assert_nothing_reported();
 }
 
 #[tokio::test]

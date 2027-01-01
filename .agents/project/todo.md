@@ -1319,7 +1319,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 类型化校验在可恢复的部分解码中保留比较条件需要的成功字段默认值。真实 HTTP 验证 JSON、稀疏表单和查询，以及占位与实际提交的区别。 [部分解码的条件默认值](audits/00-02/lr-02-validation.md#recovered-conditional-defaults)
 - [x] 类型化校验在部分解码中按类型化映射键关联恢复成员。真实 HTTP 验证 IPv6 展开写法、等价键冲突以及 JSON、表单和查询条件。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)
 - [x] 类型化验证。HTTP 方括号解析、嵌套和相邻字段、候选值与严格 JSON 差异复用原证据。验证规则目录补验数据库写入、邮箱、规则构造器和标识符原值校验。 [三语消费者](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog) · [阶段证据](audits/todo-2026-12-16.md#记录-951)
-- [ ] HTTP 测试应用与异常响应。除下列服务替换和时钟专项外，复核响应契约、客户端组合和实际消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-952)
+- [x] HTTP 测试应用与异常响应。Windows x64 默认组合复验原生和旧客户端、异常报告顺序、响应断言、传输失败、身份、Cookie、附件及实际消费者。[响应验收](audits/00-02/lr-02-http-testing.md#rel-v01-response-redirect-report) [历史范围](audits/todo-2026-12-16.md#记录-952)
 
 - [ ] 路由表处理器目标。核对 MiniJinja 默认装配、配置、模板助手和路由表导出，补 macOS 及交付组合。 [阶段证据](audits/todo-2026-12-16.md#记录-964)
 - [ ] macOS 与 REL-V01 请求回归。覆盖 Header 与 Bearer、客户端 IP、主机、Cookie、正文类型和重复读取、UTC 时钟及并发失效后的会话条件保存。见[逐项证据](audits/todo-2026-12-16.md#路由与请求平台复验)。

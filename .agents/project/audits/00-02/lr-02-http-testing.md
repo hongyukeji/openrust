@@ -1,5 +1,15 @@
 # LR-02 HTTP 测试应用与响应
 
+## 并行测试请求与跨重定向报告 {#rel-v01-response-redirect-report}
+
+对照固定框架 [测试请求](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/request.rs) 和 [响应断言](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing/response.rs)。在 `test_response_errors` 使用实际 `TestApp` 和 `MakesHttpRequests`。同一个 POST 的副本分别跟随与停止跳转，另发无需报告的异常请求。两次 303 切换为 GET，最终响应保留各跳报告，按来源链读取的业务编号为 1、2、17，渲染异常指向最后的 17。未跟随的副本只记录第一次报告，静默请求和后续请求无报告。测试通过内核执行，不需要外部服务。
+
+`response-matrix-all.log` 在 `1dd407919` 加本批改动的快照上执行 24 个目标，通过 183 项，忽略一项由父测试以独立环境启动的路由缓存入口。覆盖原生与旧请求、JSON、Head、元数据、正文截断和超时、响应体失败、Cookie 与身份重放、附件、服务替换、异常上下文与处理器恢复、真实 HTTP 和 Artisan。Inertia、跨平台与正式制品仍以各自清单为准。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`registrar-fixed-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Rust 视图函数与浏览器跨进程重启 {#rel-v01-vite-reload}
 
 新增 `vite_facade` 两项回归。用有效的应用 URL 验证 `view::{vite,vite_react_refresh,use_csp_nonce,csp_nonce}`，仅调试热开发输出重启脚本，nonce 可设置与清空。内核验证调试 GET 以 `boot` 和 32 位十六进制进程标识开流、等待后续事件，同进程重连标识保持不变。现有并发请求回归验证隔离。
