@@ -4,7 +4,9 @@
 
 2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架源码通过同一独立消费者。SQLite 3.54.1 的第二写连接造成 BUSY／LOCKED，MySQL 8.4.13 的第二会话持锁使首轮返回 1205，PostgreSQL 18.7 两个会话产生实际 SERIALIZABLE 写冲突。三库各通过一项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/transaction-conflicts-three-drivers.log`。
 
-`db::transaction` 中的门面查询读到同一事务未提交的行，`db::connection("locker")` 与默认连接分属两个连接池，事务报告实际方言。每库的 `db::transaction_with_attempts(2, …)` 只重试一次，仅首轮回滚回调与第二轮提交回调各执行一次，最终行值与成功的写入次数一致。零次尝试返回 `InvalidTransactionAttempts`。开启失败、异驱动错误、保存点重试边界及提交回调报错另行验收。
+`db::transaction` 中的门面查询读到同一事务未提交的行，`db::connection("locker")` 与默认连接分属两个连接池，事务报告实际方言。每库的 `db::transaction_with_attempts(2, …)` 只重试一次，仅首轮回滚回调与第二轮提交回调各执行一次，最终行值与成功的写入次数一致。零次尝试返回 `InvalidTransactionAttempts`。
+
+后续用竞争 SQLite 数据库采集真实 BUSY 错误，SQLite 在开始钩子注入该错误后重试，确认失败计入预算、内层保存点只执行一次、提交回调失败时已写入的行仍保留且不会重跑事务。MySQL 和 PostgreSQL 事务返回同类 SQLite 错误时均只执行一次并回滚自身写入。三库定向各一项通过，日志为 `target/tmp/lr06-contracts/transaction-retry-boundaries-final.log`。 [事务边界历史设计](#transaction-control-query-diagnostics)
 
 ## 无效 JSON 键的写入和 Eloquent 主键失败 {#rel-v01-invalid-json-keys}
 
@@ -323,7 +325,7 @@ LR-03 手动事务迁移裁决：7837d40d8 db/neutral/transaction.rs:100、113 �
 
 LR-03 连接事务迁移裁决：7837d40d8 db/neutral.rs:273 的 Connection::transaction 接收一个 AsyncFnOnce，不要求 Clone。Rust 不支持按参数个数重载，旧 Connection::transaction(callback, attempts) 迁为 transaction_boxed(callback, attempts)，保留 FnMut、Send 与重试次数。同步迁移框架、扩展、示例、文档与测试。Db 门面、TransactionalService 和 Transaction 保存点方法保持原签名。
 
-7837d40d8 db/backend.rs 与 db/transaction.rs:120：重试判定按当前驱动隔离，SQLx 按实际数据库错误类型判断，旧式 Connection::transaction 将开启失败计入尝试；保留嵌套一次与提交后错误不重试。database_query_template 的 transaction_retries_stop_at_savepoints_and_successful_commits 使用 SQLite 及注入的 BUSY 错误，未执行。外部三库并发验收及连接单参数 transaction 迁移仍开放。
+7837d40d8 db/backend.rs 与 db/transaction.rs:120：重试判定按当前驱动隔离，将开启失败计入尝试，保留嵌套一次和提交后错误不重试。Windows 补验 SQLite 开始失败、保存点和提交后错误，MySQL 与 PostgreSQL 复验异驱动错误隔离。各库实际并发冲突也已通过。 [三库证据](#rel-v01-module-transaction-retries)
 
 对照 7837d40d8 db/literal.rs 与 tests/database_queries.rs，新增 db::Literal、Connection::escape，复用查询方言并扩展 SQL Server Unicode 文本和字节。Schema 二进制默认值接入同一渲染器；database_query_template.rs 已增加文本、二进制、负数、NULL 及非法输入断言。三库与实际 Schema 建表尚待验收。
 

@@ -1372,7 +1372,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 #### 事务、连接与查询
 
 - [ ] LR-03：验证 Connection::transaction、transaction_boxed、SQLite schema:dump 和活动日志消费者，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：验收开启事务并发失败、异驱动错误隔离、保存点重试边界和提交后错误，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：SQLite 验证开启失败、保存点重试边界和提交后错误。MySQL 和 PostgreSQL 验证异驱动错误隔离及回滚。 [事务账本](audits/02-04/README.md#rel-v01-module-transaction-retries)
 - [x] LR-03：三库实测 SQL 字面量往返及输入拒绝。修复 MySQL BLOB 默认值表达式，SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Schema 建表、加列及字节读回。 [字面量与 Schema 回归](audits/02-04/README.md#schema-blob-default)
 - [x] LR-03：SQLite 已实测连接 close、disconnect、purge、管理器 shutdown 和配置快照。MySQL 与 PostgreSQL 已实测写库版本、服务端断连和主从提升，覆盖常驻 HTTP 的原数据库会话及 Artisan 迁移。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证普通游标首次响应前后失败、事务中途失败和 PostgreSQL 跨批取行错误定位，见 [查询账本](audits/02-04/README.md)。
