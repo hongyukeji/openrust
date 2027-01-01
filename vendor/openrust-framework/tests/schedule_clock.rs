@@ -384,6 +384,68 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
 }
 
 #[tokio::test]
+async fn scheduled_commands_require_exact_names_and_keep_second_intervals_separate() -> TestResult {
+    #[derive(clap::Parser)]
+    #[command(name = "schedule:report", alias = "report-alias")]
+    struct Report {
+        label: String,
+    }
+
+    #[openrust::console::command]
+    impl Report {
+        async fn handle(self, console: &mut openrust::console::Console) {
+            console.line(format!("scheduled {}", self.label));
+        }
+    }
+
+    let build = |line: &'static str| {
+        TestApp::create(move |builder| {
+            configure(builder)
+                .with_commands(|commands, _| {
+                    commands.add::<Report>();
+                })
+                .with_schedule(move |schedule, _| {
+                    schedule.command(line).blocking();
+                })
+        })
+    };
+    for line in ["schedule:report 'two words'", "report-alias 'two words'"] {
+        let mut app = build(line)?;
+        app.travel_to(date("2024-01-01T00:30:00Z"));
+        app.artisan(["schedule:run"])
+            .await
+            .assert_successful()
+            .expects_output("scheduled two words");
+    }
+    for line in ["schedule:repo abbreviated", "report-ali abbreviated"] {
+        let mut app = build(line)?;
+        let result = app.artisan(["schedule:list", "--json"]).await;
+        assert_ne!(result.status, 0);
+        assert!(
+            result.stderr.contains("请使用完整命令名或别名"),
+            "{}",
+            result.stderr
+        );
+    }
+
+    // 同一个五段 cron 不能让不同的秒级频率共用防重叠锁。
+    let mut schedule = schedule::Schedule::default();
+    let command = "schedule:report daily";
+    let key = |schedule: &mut schedule::Schedule, seconds| {
+        schedule
+            .command(command)
+            .every_seconds(seconds)
+            .unwrap()
+            .without_overlapping()
+            .schedule_id()
+    };
+    let five = key(&mut schedule, 5);
+    assert_ne!(five, key(&mut schedule, 10));
+    assert_eq!(five, key(&mut schedule::Schedule::default(), 5));
+    Ok(())
+}
+
+#[tokio::test]
 async fn scheduled_command_line_and_literal_arguments_reach_artisan() -> TestResult {
     use openrust::console::AsyncCommandCallback;
 

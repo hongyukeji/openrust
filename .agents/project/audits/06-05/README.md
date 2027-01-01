@@ -1,8 +1,20 @@
 # 06-05 任务调度
 
-## LR-04 命令注册与锁身份（待验）
+## 调度命令的别名、完整名称与秒级锁 {#rel-v01-scheduler-command-names}
 
-对照 7837d40d8 crates/schedule/src/schedule/task.rs 的 check 和 mutex_name。command 只按完整名称或别名解析；本地 command_args 保留进程内延迟查找，两者均拒绝内置调度命令，允许同前缀业务命令。锁摘要采用固定 64 位长度并计入秒级频率，影响选举、重叠锁、清锁及后台交接，切换前须停止旧运行器并排空任务。未编译，待 Artisan 与共享 Redis 多进程核对同频共锁、异频独立及上述命令路径。
+2027-01-01，Windows x64 MSVC、Rust 1.99.0，基于 `1375e96de`。复查固定框架[命令别名示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/schedule.rs#L1073)和[秒级锁字段](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/task.rs#L533)。本仓沿用 clap 派生参数、`#[openrust::console::command]` 处理器、`with_commands` 注册和 `with_schedule` 声明。
+
+`scheduled_commands_require_exact_names_and_keep_second_intervals_separate` 在固定时间通过 Artisan 的 `schedule:run` 分别执行自定义 `schedule:report` 和别名 `report-alias`。两次调用都保留了带空格的单个参数。完整名称和别名的缩写都在 `schedule:list --json` 被拒绝，错误指向完整名称或别名。原有回归另检查内置 `schedule:run` 不能作为调度任务。用公开 `schedule_id` 比较相同命令、参数、五段 cron 和防重叠设置，5 秒与 10 秒不同，同为 5 秒的两个独立计划一致。未据此推断双主机选举结果。
+
+守卫 `rel-v01-api`。定向输出见 `target/tmp/lr06-view/rerun-schedule_clock.log`。
+
+`cargo test --locked --offline -p openrust-framework --test schedule_clock --test scheduler_windows_background` 分别通过 19 项和 2 项。三个子进程夹具由父测试启动。覆盖时区、手动触发、秒级时钟、挂钩错误和后台管道关闭，见 `third-schedule.log`。另用已编译框架库执行默认 `scheduling`，19 项通过，2 个外部进程入口由父测试调用。验证任务组、文件与 SQLite 互斥、传统事件监听器失败隔离，见 `check-next-scheduling.log`。`console::events` 与 `schedule::events` 是不同类型，本批结果不核销后者。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
+## LR-04 命令注册与锁身份
+
+对照 7837d40d8 crates/schedule/src/schedule/task.rs 的 check 和 mutex_name。command 只按完整名称或别名解析；本地 command_args 保留进程内延迟查找，两者均拒绝内置调度命令，允许同前缀业务命令。锁摘要采用固定 64 位长度并计入秒级频率，影响选举、重叠锁、清锁及后台交接，切换前须停止旧运行器并排空任务。[实测命令与任务指纹](#rel-v01-scheduler-command-names)。共享 Redis 多进程竞争单独核对。
 
 ## LR-04 类型化调度事件（待验）
 
