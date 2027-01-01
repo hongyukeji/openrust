@@ -383,6 +383,68 @@ struct Person {
     name: String,
 }
 
+#[tokio::test]
+async fn model_events_without_listeners_record_only_committed_changes() {
+    use openrust::{
+        event,
+        model::{Created, Deleted, Updated, without_events},
+    };
+
+    let mut app = TestApp::create(|builder| builder.with_config(database_config)).unwrap();
+    app.boot().await.unwrap();
+    app.app()
+        .scope(async {
+            let db = Db::connection(None).unwrap();
+            db.unprepared(
+                "CREATE TABLE typed_job_people (id BIGINT PRIMARY KEY, name VARCHAR(100) NOT NULL)",
+            )
+            .await
+            .unwrap();
+            let events = event::fake();
+            let mut tx = Db::begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                Person::create().id(1).name("first").await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.begin_transaction().await.unwrap();
+            tx.scope(async |_| {
+                let mut person = Person::find_or_fail(1).await?;
+                person.update().name("discarded").await?;
+                person.delete().await?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+            tx.roll_back(Some(1)).await.unwrap();
+            events.assert_nothing_dispatched();
+            tx.commit().await.unwrap();
+            events
+                .assert_dispatched_times::<Created<Person>>(1)
+                .assert_dispatched_where::<Created<Person>>(|e| e.model.name == "first")
+                .assert_not_dispatched::<Updated<Person>>()
+                .assert_not_dispatched::<Deleted<Person>>();
+
+            let mut person = Person::find_or_fail(1).await.unwrap();
+            person.update().name("first").await.unwrap();
+            without_events(async { person.update().name("silent").await.unwrap() }).await;
+            assert_eq!(Person::find_or_fail(1).await.unwrap().name, "silent");
+            events.assert_not_dispatched::<Updated<Person>>();
+            person.update().name("published").await.unwrap();
+            person.delete().await.unwrap();
+            events
+                .assert_dispatched_times::<Updated<Person>>(1)
+                .assert_dispatched_where::<Updated<Person>>(|e| {
+                    e.model.name == "published" && e.changes.columns().eq(["name"])
+                })
+                .assert_dispatched_times::<Deleted<Person>>(1)
+                .assert_dispatched_where::<Deleted<Person>>(|e| e.model.id == 1);
+            db.unprepared("DROP TABLE typed_job_people").await.unwrap();
+        })
+        .await;
+}
+
 mod prelude_consumer {
     use super::{ContextProbe, Person, database_config};
     use openrust::{database::Db, testing::prelude::*};

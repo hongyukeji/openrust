@@ -1,5 +1,15 @@
 # LR-04 持久化工作流契约
 
+## 模型事件替身与独立 Worker 缺行恢复 {#rel-v01-model-fake-commits}
+
+对照固定框架的[模型生命周期](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/model/lifecycle.rs#L377)和[提交时记录替身](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/event/mod.rs#L494)。`typed_queue_job::model_events_without_listeners_record_only_committed_changes` 没有注册模型监听器。外层创建后内层更新、删除并回滚，提交前替身无记录，外层提交后仅一次 Created。原值更新和 `without_events` 都没有 Updated，静默写入从数据库回读确认。普通更新只记录 name 列，删除快照保留原主键。
+
+`queue_worker::declared_model_updates_dispatch_through_http_and_independent_worker` 另走 HTTP、显式事务派发和独立 `queue:work`。提交后按连接和主键重新加载，更新载荷只列列名。损坏的模型标识首轮即失败。缺行时按策略分别得到 `missing_models` 和 `failed`，未重复写入回执。
+
+2027-01-01，Windows x64，Rust 1.99.0。SQLite、MySQL 8.4.13、PostgreSQL 18.7 上述两项均通过，MySQL 与 PostgreSQL 的异常预算、批次链单次结算也通过。默认 `queue_worker` 通过 9 项，另以 Redis 8.12.0 实测跨传输嵌套批次及进程退出后恢复链，共 2 项。其他 Redis 队列时间精度用例独立跟踪。守卫 `rel-v01-api`，见 `target/tmp/lr06-view/` 的 `model-sqlite.log`、`second-worker.log`、`six-typedmodels.log`、`six-{mysql,postgres}-{queue_worker,typed_queue_job}.log`、`six-redis.log` 及 `six-build.log`。同一模型回归源码的检查见 `typed-sched-final.log` 的严格 Clippy 和 `six-final.log` 的格式阶段。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 持久化工作流的默认应用与独立 Worker {#rel-v01-jan-workflow-consumers}
 
 2027-01-01，Windows x64、Rust 1.99.0。基于 `1375e96de` 加本批回归，复核[固定版工作流示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#resume-urls)和[恢复测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/workflows.rs#L140)。本仓测试使用 `openrust::workflow` 和 Artisan 入口。守卫 `rel-v01-api` 执行 `cargo test --locked --offline -p openrust-framework --test workflow_store -- --nocapture`，37 项通过。两个独立 Worker 和追踪子进程入口由父测试调用。记录在 `target/tmp/lr06-view/second-workflow.log`。
@@ -630,9 +640,9 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 参照 7837d40d8 search/src/search/sync.rs 的 listen_to 与 changed，自动索引通过同步监听器消费 Created、Updated、Deleted，直接使用变更快照，提交后才同步。未声明软删除列时保留 Restored 回调。普通 save 与计数器写入从原值补建更新前快照。未编译；待实测主键变化、静默边界、事件替身、回滚、软删除恢复次数、独立队列及错误上报。
 
-对照固定版 events/src/event/mod.rs 的 hold 与 fake 记录时机。声明式 Created、Updated、Deleted 共用 observes_model 和 dispatch_model，匹配的类型化替身不依赖真实监听器。显式事务下普通类型化监听器、队列监听器及替身复用事务提交回调，立即监听器仍在派发时执行。待实测 only/except、无监听器、嵌套回滚、独立事务、显式与隐式事务共存和旧监听器接收次数。未编译、未验收。
+对照固定版 events/src/event/mod.rs 的 hold 与 fake 记录时机。声明式 Created、Updated、Deleted 共用 observes_model 和 dispatch_model，匹配的类型化替身不依赖真实监听器。显式事务下普通类型化监听器、队列监听器及替身复用事务提交回调，立即监听器仍在派发时执行。[三库验收](#rel-v01-model-fake-commits)已覆盖无监听器、嵌套回滚和独立事务。显式和隐式事务同时存在及模型替身 only/except 组合仍可补验。
 
-对照 7837d40d8 database/src/model/lifecycle.rs、queue/src/queue/models.rs、events/src/event/mod.rs。新增 model::Created、Deleted、without_events；Created 和 Updated 复用现有主键及连接恢复机制，更新快照只还原声明列名。旧 Updated 原始载荷通过 Listener::wrap_payload 默认方法适配类型化监听器，保留旧监听器输入。尚未编译。待核对事件替身、三库创建更新删除、显式事务提交和回滚、静默范围与独立 Worker 缺行和非法列名失败路径。
+对照 7837d40d8 database/src/model/lifecycle.rs、queue/src/queue/models.rs、events/src/event/mod.rs。新增 model::Created、Deleted、without_events；Created 和 Updated 复用现有主键及连接恢复机制，更新快照只还原声明列名。旧 Updated 原始载荷通过 Listener::wrap_payload 默认方法适配类型化监听器，保留旧监听器输入。[三库模型回归](#rel-v01-model-fake-commits)已通过，非法更新列名的独立载荷用例另验。
 
 ## 队列监听器与事件事务时机
 
