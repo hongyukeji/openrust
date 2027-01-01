@@ -98,6 +98,19 @@ impl ServiceProvider for Lazy {
         })
     }
 }
+struct CommandExtension;
+
+impl ServiceProvider for CommandExtension {
+    fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            app.register_services(|services| {
+                services.commands().discover(env!("CARGO_CRATE_NAME"));
+            })
+            .await
+        })
+    }
+}
+
 fn application(
     root: &Root,
     value: u32,
@@ -107,12 +120,15 @@ fn application(
 ) -> Application {
     Application::configure_at(root.0.clone())
         .with_config(config)
-        .with_providers(vec![Box::new(Lazy {
-            value,
-            trace,
-            pause,
-            fail,
-        })])
+        .with_providers(vec![
+            Box::new(CommandExtension),
+            Box::new(Lazy {
+                value,
+                trace,
+                pause,
+                fail,
+            }),
+        ])
         .with_route_files(Routing::default().web(web))
         .create()
 }
@@ -132,7 +148,17 @@ fn read(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         )))
     })
 }
+#[openrust::console::command("deferred:extension")]
+async fn extension_command(console: &mut openrust::console::Console) {
+    console.line("extension");
+}
+
 fn web() -> Result<(), RoutingError> {
+    Route::get("/commands", || async {
+        let definition = openrust::console::commands();
+        let found = definition.find_subcommand("deferred:extension").is_some();
+        Response::new((StatusCode::OK, Body::from(found.to_string())))
+    })?;
     Route::get("/concurrent", concurrent_facade_read)?;
     Route::get("/deferred", read)?;
     Ok(())
@@ -368,7 +394,10 @@ async fn actual_http_loads_on_demand_keeps_apps_isolated_and_sanitizes_boot_fail
     assert!(b.lock().unwrap().is_empty());
     assert!(bad.lock().unwrap().is_empty());
     send(first, "/missing", 404).await;
+    assert_eq!(send(first, "/commands", 200).await, "true");
+    assert_eq!(send(failed, "/commands", 200).await, "true");
     assert!(a.lock().unwrap().is_empty());
+    assert!(bad.lock().unwrap().is_empty());
     assert!(send(first, "/deferred", 200).await.contains('3'));
     assert!(send(second, "/deferred", 200).await.contains('9'));
     assert!(send(first, "/deferred", 200).await.contains('3'));

@@ -1,5 +1,17 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## HTTP 请求中的静态命令与 Artisan 启动隔离 {#rel-v01-command-http-discovery}
+
+`deferred_lifecycle` 的测试扩展在 Provider 注册阶段仅调用 `Registrar::commands().discover`。实际 TCP 请求在正常和延迟服务会启动失败的两个应用里都能读取静态命令名，延迟服务调用轨迹为空。`console_observation` 同时验证 HTTP 内核和直接启动都拒绝同一 crate 两条同名定义。
+
+`console_artisan_starting` 首先读取清单，确认未触发启动监听器。最初把两个命令并发调用，首条失败时另一条已重试成功，无法观察失败瞬间。改为一次独立请求触发首次失败并核对 500、一次启动和动态定义不可见。随后两次并发调用均成功，动态命令和配置命令可见，启动次数保持为 2。正常路径只启动 1 次。
+
+双参数回调读取最终语言配置，覆盖、去重和 `Commands::add` 见[发现顺序](#rel-v01-command-discovery-failure)，动态生成模板和结构体注入见[命令定义](#rel-v01-console-definition-scopes)。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`provider-suite-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。`provider-suite-all.log` 依次通过 13、18、4、5、2、7 项，3 个忽略入口由父用例启动。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 命令定义副本、嵌套调用及生成命令 {#rel-v01-console-definition-scopes}
 
 `console_observation` 在启动后的应用作用域读取 `console::commands()`，修改副本未影响下次读取。手写 `console::Command` 从嵌套调用返回 23。外层结构体宏注入另一个应用，在那里程序名为 `app` 且看不到外层命令，返回后恢复 `artisan`。失败分支保留错误消息并返回 1。`Application::for_executable` 的命令内读取到 `report-tool`。动态命令仅在 Artisan 初始化后出现在清单中。
@@ -465,11 +477,11 @@ LR-01 接口裁决：按 7837d40d8 crates/console/src/console/mod.rs:166，conso
 
 对照 7837d40d8 crates/console/src/console/mod.rs::commands：应用作用域内构造独立 Clap 定义，优先自定义 Artisan 和当前应用缓存，否则复用内置注册函数与静态命令。动态注册在 Artisan 初始化后可见。[程序名、作用域、手写命令及生成模板](#rel-v01-console-definition-scopes)已实测。
 
-LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改为注册阶段的 FnOnce(&mut Commands, &dyn Repository)，使用本项目配置仓库和生命周期线程约束。既有单参数回调依赖动态 Artisan、ConsoleError、调度作用域和生成清单，改用 with_artisan_commands，保留执行时点。同步迁移 bootstrap/app.rs、框架及扩展测试和三语示例，外部单参数调用也须更名。未编译、未验收。
+LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改为注册阶段的 FnOnce(&mut Commands, &dyn Repository)，使用本项目配置仓库和生命周期线程约束。既有单参数回调依赖动态 Artisan、ConsoleError、调度作用域和生成清单，改用 with_artisan_commands，保留执行时点。同步迁移 bootstrap/app.rs、框架及扩展测试和三语示例，外部单参数调用也须更名。[本机注册与清单复验](#rel-v01-command-http-discovery)。
 
-续对照 7837d40d8 的 macros/core/src/command.rs::expand_impl 和 Commands::add：新增 TypedCommand 适配现有对象安全 Command，在每次派发解析 Clap 参数并调用消费 self 的异步 handle，支持依赖、Console、退出码和 long_running／with_ticks。通过 Registrar::commands 注册。bootstrap/app.rs 和多个测试仍用单参数 with_commands，双参数形式及上游 Command trait 的公开差异待处理。未编译、未验收。
+续对照 7837d40d8 的 macros/core/src/command.rs::expand_impl 和 Commands::add：新增 TypedCommand 适配现有对象安全 Command，在每次派发解析 Clap 参数并调用消费 self 的异步 handle，支持依赖、Console、退出码和 long_running／with_ticks。通过 Registrar::commands 注册。后续以 `Command` 表示消费 self 的结构体契约，动态命令为 `ArtisanCommand`，见[实测](#rel-v01-console-definition-scopes)。
 
-对照 7837d40d8 的 container/registrar.rs::commands 与 console/mod.rs::Commands::discover，增加应用级静态命令集合。Registrar 可单独发现命令，完整发现共用同一去重集合；应用 boot 最终阶段检查静态定义，Artisan 初始化复用定义并另行检查动态回调。不在 HTTP 启动时触发 ArtisanStarting 或加载全部延迟 Provider。仍缺 Commands::add、结构体宏和上游 with_commands 回调形式，实际 HTTP、扩展和 Artisan 未验收。
+对照 7837d40d8 的 container/registrar.rs::commands 与 console/mod.rs::Commands::discover，增加应用级静态命令集合。Registrar 可单独发现命令，完整发现共用同一去重集合；应用 boot 最终阶段检查静态定义，Artisan 初始化复用定义并另行检查动态回调。不在 HTTP 启动时触发 ArtisanStarting 或加载全部延迟 Provider。[扩展、HTTP 和 Artisan 已验](#rel-v01-command-http-discovery)。
 
 续对照 7837d40d8 的 console/src/console/mod.rs::Commands::discover 与 CommandsInternals::validate：隐藏宏注册项由直接注册改为构造命令，由发现器按 crate 和实际命令名判重并报告两个函数。应用命令回调在发现后执行，可显式替换同名命令。Kernel 缓存前检查单条及完整 Clap 定义。宏与框架需同步构建。[Windows 实测](#rel-v01-command-discovery-failure)区分静态命令的应用启动校验和动态命令的内核初始化。
 

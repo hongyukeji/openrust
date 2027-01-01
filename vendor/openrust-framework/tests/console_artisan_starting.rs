@@ -88,6 +88,28 @@ fn application(root: &Path) -> Application {
 }
 
 fn routes() -> Result<(), openrust::routing::RoutingError> {
+    Route::get("/first-command", || async {
+        Artisan::call_captured("event:dynamic", &[])
+            .await
+            .map_err(|source| openrust::http::HttpError::Internal {
+                source: Box::new(source),
+            })?;
+        openrust::http::Response::json(openrust::http::StatusCode::OK, json!(true))
+    })?;
+    Route::get("/command-list", || async {
+        let definition = openrust::console::commands();
+        let attempts = openrust::support::facades::App::make::<Attempts>()
+            .await
+            .unwrap();
+        openrust::http::Response::json(
+            openrust::http::StatusCode::OK,
+            json!([
+                attempts.0.load(Ordering::SeqCst),
+                definition.find_subcommand("event:dynamic").is_some(),
+                definition.find_subcommand("event:configured").is_some(),
+            ]),
+        )
+    })?;
     Route::get("/event-fixture", || async {
         let (left, right) = tokio::join!(
             Artisan::call_captured("event:dynamic", &[]),
@@ -166,14 +188,29 @@ async fn real_http_boots_each_registry_once_and_can_retry_a_listener_failure() {
             .unwrap();
         });
         let url = format!("http://{address}/event-fixture");
+        let snapshot = || async {
+            reqwest::get(format!("http://{address}/command-list"))
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        };
+        assert_eq!(snapshot().await, json!([0, false, false]));
         if retry {
-            assert_eq!(reqwest::get(&url).await.unwrap().status(), 500);
+            // 单独触发首轮失败，避免并发的另一条命令立即完成第二次注册。
+            let first = reqwest::get(format!("http://{address}/first-command"))
+                .await
+                .unwrap();
+            assert_eq!(first.status(), 500);
+            assert_eq!(snapshot().await, json!([1, false, false]));
         }
         for _ in 0..2 {
             let response = reqwest::get(&url).await.unwrap();
             assert_eq!(response.status(), 200);
             let parsed: Value = response.json().await.unwrap();
             let attempt = if retry { 2 } else { 1 };
+            assert_eq!(snapshot().await, json!([attempt, true, true]));
             assert_eq!(
                 parsed,
                 json!([[0, format!("starting={attempt}")], [0, "normal command"]])

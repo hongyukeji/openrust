@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 LR-01 扩展仅发现命令时，实际 HTTP 可读取静态清单，未提前加载延迟服务。Artisan 首次启动失败后，清单仍只含静态定义，恢复后才能看到动态命令。 [启动隔离](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-http-discovery)
+
 2027-01-02 LR-04 已验证类型化和匿名广播任务的显示名与退避，以及独立 Reverb Worker 的 400、408、409、429 和 503 分支。 [广播任务](audits/06-04/README.md#rel-v01-reverb-queued-delivery)
 
 2027-01-02 LR-01 已验证定义副本、程序名和跨应用嵌套恢复，手写命令和结构体宏传递退出码，另编译并运行两种生成命令。 [命令定义](audits/00-02/lr-01-macos-skeleton.md#rel-v01-console-definition-scopes)
