@@ -18,6 +18,12 @@ Windows x64、Rust 1.99.0 使用同一框架制品与临时 SQLite，三项通�
 - 真实终端入口拒绝无值的 `--env`，退出 1。监控数据库解析入口，确认这条启动前失败路径在收尾期间保持零解析。成功命令返回 0，借出的事务使关停等待配置的一秒上限，之后新借用被拒绝，原事务仍能读取、回滚及归还。默认会话服务可以在正常启动时解析管理器，启动阶段和关闭阶段的证据分别记录。
 - `Connection::transaction` 回滚失败闭包，`transaction_boxed` 提交成功闭包。实际 Artisan 执行 `schema:dump`、`db:wipe` 和 `migrate`，从快照恢复表结构和一条迁移历史，业务表保持空。活动日志的事务准备和 HTTP／Artisan 消费者复用原有两项。 [活动日志回归](#interrupted-transaction-callbacks)
 
+## 具名连接的播种、测试槽与认证消费者 {#rel-v01-named-connection-consumers}
+
+2027-01-01 接续 `957fc3234` 核对现有实际入口。该提交的 Windows x64／Rust 1.99.0 定向 `database_seeding` 有四项通过，实际执行并发具名默认值、取消恢复、执行时解析所属应用和显式连接、事务所属异步任务以及普通查询加入保存点。播种复用 `c828f0caa` 的三库 Artisan 九项。 [定向框架证据](#rel-v01-cross-driver-connection-replacement) · [播种证据](../laravel-rust-navigation.md#lr06-seeding-guide-examples)
+
+SQLite 复用原生测试槽的独占及恢复；MySQL、PostgreSQL 槽位复用 `68209882d` 的五项和六项，覆盖并发占用、不同测试库的独立连接、所有权变化与失败回收。Fortify 沿用 SQLite 具名迁移与真实登录，以及 MySQL、PostgreSQL 安装后真实 HTTP 与回滚。Passport 的具名 `oauth` 连接复用 MySQL 客户端工厂与 HTTP 读取，两个服务端的初始化安装也已核对 Passport 守卫。此处记录本地连接契约，真实外部 OAuth 仍由供应商验收跟踪。 [槽位证据](../rel-v01-msrv.md) · [Fortify 具名迁移](../02-06/lr-03-initial-migrations.md#框架骨架与生成器) · [认证安装](../testing-rust.md#testing-rust-batch-94) · [Passport HTTP](#faker-native-internet-fixtures)
+
 ## 连接 purge 与管理器关闭 {#rel-v01-connection-purge-and-shutdown}
 
 2027-01-01 从 `9ef85a75a` 接续。Windows x64／Rust 1.99.0 使用原生 SQLite 3.54.1、项目独占 MySQL 8.4.13 和 PostgreSQL 18.7，三库各两项通过，零失败、零忽略。SQLite 以两个文件标记读写池，MySQL、PostgreSQL 以会话设置和服务器连接 ID 识别各池。日志为 `target/tmp/lr06-contracts/lr03-connection-pools-second.log`。
@@ -421,7 +427,7 @@ LR-03 具名连接签名影响：对照 7837d40d8 的 db.rs 和 tests/database_m
 
 对照 7837d40d8 的 db.rs、tests/database.rs，add_connection/remove_connection 使用管理器内的覆盖表，注册变更淘汰角色缓存，构建后核对版本。事务作用域以单独身份匹配，替换保留、移除重建隔离。三库已验并发替换、跨驱动事务、读写角色和旧池关闭。 [三库证据](#rel-v01-cross-driver-connection-replacement)
 
-对照 7837d40d8 的 db.rs 和 tests/database.rs，db::manager() 从当前应用容器取得管理器，connection_names 按配置排序，connect 使用配置快照构建独立连接。database_query_template 补两个 SQLite 内存库分别建同名表及注册表不变断言，未运行。运行时注册、替换、移除、生命周期关闭仍开放。
+对照 7837d40d8 的 db.rs 和 tests/database.rs，db::manager() 从当前应用容器取得管理器，connection_names 按配置排序，connect 使用配置快照构建独立连接。三库核对按需连接互相隔离，以及运行时注册、替换、移除和关停。 [连接账本](#rel-v01-cross-driver-connection-replacement)
 
 对照 7837d40d8 的 model/faker.rs，boolean 接受 u8 百分比并限制到 100，保留 Option<i64> 及默认 50%。tests/seeding.rs 增加直接百分比、上界及两种入参共用唯一值历史断言。未运行。
 

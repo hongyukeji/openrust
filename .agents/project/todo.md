@@ -1382,7 +1382,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库验证事务控制语句的 `QueryInfo` 通知、两级查询监听、事务前置钩子及事件消费者。修复连接和事务查询别名的应用来源，Telescope 实际 HTTP 与仓储通过。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
 - [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
 - [x] LR-03：实测终端前置失败期间无数据库解析、借出连接关闭超时，以及 HTTP 监听、伴随服务、数据库依次关停。 [查询账本](audits/02-04/README.md#rel-v01-database-runtime-shutdown)
-- [ ] LR-03：实测具名连接作用域、播种、并行测试库和 Fortify、Passport 消费者，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：具名连接的并发作用域、取消恢复及三库播种已有实测。并行测试库与 Fortify、Passport 的本地 HTTP 和安装消费者复用既有证据。 [具名连接消费者](audits/02-04/README.md#rel-v01-named-connection-consumers)
 - [x] LR-03：三库实测 purge 的在途事务、旧句柄、新池、sticky 路由和独立关闭。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
 - [x] LR-03：SQLite、MySQL、PostgreSQL 通过配置副本、驱动设置及具名 Artisan 迁移与回滚。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
 - [x] LR-03：三库实测数据库管理器关闭、取消等待、已退役和按需连接归还后重试等待。其他驱动按目标矩阵验收。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
