@@ -1,5 +1,16 @@
 # 06-06 邮件与通知
 
+## 生成通知与骨架 User 的即时、队列和门面投递 {#rel-v01-generated-notification-smtp}
+
+2027-01-01，与[分段邮件投递](#rel-v01-generated-mail-smtp)使用同一应用制品和 SMTP 夹具。执行 `make:notification InvoicePaid`、`make:notification OrderConfirmed --markdown`，再 `stub:publish`，将已发布的 Markdown 通知模板主题设为 `Custom Override` 后生成 `OverrideNotice`。Rust 消费者按路径引入实际生成的三份源码和骨架 `app/models/user.rs`，复用生成的 Blade 模板与独立 SQLite 任务表。
+
+- `notification::to(&user)` 在邮箱仅为空白时分别走 send 和 queue，没有 SMTP 记录或任务。有效地址下，两种通知分别即时发送和排入 `generated`，入队数为 2。独立进程执行 `queue:work database --queue=generated --stop-when-empty --sleep=0 --tries=1`，队列表和失败表都为空。
+- 旧 `Notification::send_now` 门面使用原 `Notifiable` 接收者，分别投递纯文本和覆盖模板。SMTP 按完整主题、收件人和次数匹配六封通知，含 `Custom Override` 一封。加三封分段邮件共九封，与 `stub-consumer.log` 的 `verified SMTP 9` 对应。
+
+`mail_generator` 的 6 项用例及 SMTP 结果共用同一份证据，不重复计数。供应商工作区和外部送达另验。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Artisan 分段邮件生成与 SMTP 投递 {#rel-v01-generated-mail-smtp}
 
 2027-01-01，Windows x64、Rust 1.99.0。沿用[分段邮件及派生对照](#rel-v01-typed-mail-preview-fake)。守卫 `rel-v01-api` 在隔离快照用 `cargo test --locked --offline --no-run` 同批构建骨架与框架，启用 Redis 支持。运行 `mail_generator` 全部 6 项通过，含发布覆盖、拒绝无效路径、无交互缺名称与视图重建。
@@ -76,9 +87,9 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 对照 7837d40d8 macros/queue/src/mailable.rs 及 notifications/src/mail/message.rs。派生宏支持主题、HTML 与文本视图、地址和附件标注，生成 build、分段接口及 HTTP 响应。保留本地手写 envelope/content 和生成模板，补充转换到 Message 的默认 build。派生 HTTP 与断言、手写 build 已通过[同步预览和类型化替身](#rel-v01-typed-mail-preview-fake)。生成模板与真实投递另验。
 
-## LR-04 通知生成器（待验）
+## LR-04 通知生成器
 
-按 7837d40d8 notifications/src/notification.rs 的 ReceivesMail 和 ToMail 接入本地 Artisan 生成器。纯文本及 Markdown 模板新增 #[openrust::notification]，保留旧 Notification 实现，两者共用 mail_message；骨架 User 复用既有地址转换。尚需 Artisan 生成、消费者编译和实际队列验收。
+按 7837d40d8 notifications/src/notification.rs 的 ReceivesMail 和 ToMail 接入本地 Artisan 生成器。纯文本及 Markdown 模板新增 #[openrust::notification]，保留旧 Notification 实现，两者共用 mail_message；骨架 User 复用既有地址转换。[生成、编译和实际队列验收](#rel-v01-generated-notification-smtp)已通过。
 
 ## LR-04 类型化通知替身（待验）
 
