@@ -46,7 +46,8 @@ impl ServiceProvider for TeamProvider {
 }
 
 fn register() -> Result<(), RoutingError> {
-    Route::post("/team", ControllerDispatcher::new(TeamController::show))
+    Route::post("/team", ControllerDispatcher::new(TeamController::show))?;
+    Ok(())
 }
 ```
 

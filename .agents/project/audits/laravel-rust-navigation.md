@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语控制器章节 {#lr06-controller-guide-examples}
+
+Windows x64、Rust 1.99.0 从三语控制器章节提取并运行四个 Rust 示例，三语共十二项通过。基础控制器按当前 `Route::post` 签名处理 `RegisteredRoute` 并返回 `Ok(())`，Web 请求验证容器分发和嵌套输入。单动作控制器验证 POST 202、GET 405；浅层嵌套核对集合、成员及旧嵌套成员 404；SQLite 作用域注册核对所属记录、跨父级和缺父级。基线三语均因错误的返回类型编译失败，修正后零失败、零忽略。
+
+三语共 48 个其他 Rust 示例和九条 Artisan 命令按原片段摘要核对，复用已有控制器教程及 LR-02 的运行证据。全章 60 个 Rust 示例均有消费者记录。批量登记、软删除与缺失回跳、注册期错误、依赖缺失、中间件属性和执行顺序沿用专项。固定 Laravel Rust 的普通处理器和模块资源入口按 LR-02 实测，控制器类型与 Artisan 生成器按本项目契约核对。 [控制器专项](controllers-tutorial/README.md) · [路由与中间件验收](00-02/lr-02-routing.md) · [固定处理器章节](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/handlers.md)
+
+三语 VitePress 构建和内容检查通过，Chrome 在 `/` 与 `/docs/` 通过六项检查，覆盖基础控制器、处理器资源、嵌套范围和动作注入锚点。API 继续使用已验的 `6cc46be7d` Rustdoc。日志位于 `target/tmp/lr06-contracts/`，分别为 `controllers-baseline.log`、`controllers-consumers-second.log`、`controllers-evidence-sha.log` 和 `controllers-docs-site.log`。
+
 ## 2027-01-01 三语 URL 生成示例 {#lr06-url-guide-examples}
 
 Windows x64、Rust 1.99.0 从三语 URL 章节提取剩余每语八个 Rust 示例和一个 Blade 示例。27 项通过，零失败、零忽略。复用已通过的路径编码、资产回退和具名 `Uri` 九项，三语全部 33 个 Rust 示例及三个 Blade 示例均有实际证据。正文位置、Rust 例子的摘要和结果见 `target/tmp/lr06-contracts/url-guide-consumers-final.log`。 [此前九项](#lr06-container-and-entry-examples)
@@ -274,7 +282,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 已实测类型与 trait 服务替换、跨应用隔离、延迟 Provider 及移除替身后的恢复或错误。其余容器生命周期入口继续核对。 [应用服务消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 实际 HTTP 已验类型化公开与隐藏值、序列化失败、并发请求隔离和任务传递。`once` 与 `once_for` 已验共享计算、错误、取消及 panic 后重试。独立进程组合按原账本接续。 [原生作用域](06-04/lr-04-workflows.md#原生-context-数据与作用域) · [记忆化消费者](06-04/lr-04-workflows.md#原生-context-记忆化函数) |
 | The Basics | `routing.md` | `the-basics/routing.md` | 三语全部 90 个 Rust 示例已有实际 HTTP 和 SQLite 运行证据。冷启动与路由缓存的入口继续复用专项证据。 [细分消费者](#lr06-requests-and-routing) · [路径分派及缓存](00-02/lr-02-routing.md) |
-| The Basics | `handlers.md` | `the-basics/controllers.md` | 函数、处理器参数和同步响应用真实 HTTP 验证。按值 `Request`、类型化路由参数和容器服务经过实际应用。第三方提取器通过 `AxumParts`、`AxumBody` 接入，直接把第三方类型写入签名的上游入口继续跟踪。 [按值请求](00-02/lr-02-routing.md#处理器按值接收-request) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
+| The Basics | `handlers.md` | `the-basics/controllers.md` | 三语全部 60 个 Rust 示例及 Artisan 生成命令有消费者记录。HTTP 覆盖控制器容器分发、单动作、浅层路径、作用域绑定与处理器参数。第三方提取器经 `AxumParts`、`AxumBody` 接入，上游直接签名继续跟踪。 [三语控制器示例](#lr06-controller-guide-examples) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
 | The Basics | `middleware.md` | `the-basics/middleware.md` | 三语全 24 个 Rust 示例通过 HTTP，含路由抽取、命名限流、组追加、输入规范化、Tower 层与正文边界。提前关停及在线部署按原账本。 [中间件正文实测](#lr06-middleware-and-errors) · [HTTP 中间件回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | The Basics | `requests.md` | `the-basics/requests.md` | 三语全部 54 个 Rust 示例和补充主机契约通过。覆盖原生 Axum 往返、查询、精确 JSON、代理和主机限制及真实 multipart 和文件落盘。 [请求示例与主机契约](#lr06-requests-and-routing) |
 | The Basics | `validation.md` | `the-basics/validation.md` | 三语 246 个 Rust 示例均有实际消费者证据。声明式和程序化规则、数据库、multipart、错误袋、回跳及本地化均已验证。其他数据库和目标平台按专项验收。 [三语规则目录](#lr06-validation-rule-catalog) · [稀疏列表](00-02/lr-02-validation.md#rel-v01-sparse-set-members) |
