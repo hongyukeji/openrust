@@ -1,5 +1,14 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 工厂预热后的种子与唯一值历史 {#rel-v01-factory-cached-seed}
+
+2027-01-01，Windows x64 MSVC，Rust 1.99.0。以 `1375e96de` 为基线，对照[固定版工厂随机源](#faker-application-seed)，保留 `Faker::seed` 与可失败的 `Faker::seed_factory`。新增断言先在启动后的应用作用域创建模型，记录唯一布尔值，再通过 `__with_application` 注入测试名。比较冷启动和缓存命中的前两个模型值，同时验证首次显式设种、测试名变化、重放及重新设种后唯一值仍被占用。复查 `e67594d1` 的 `crates/database/src/model/faker.rs:96–116、156、300、492–511`。原生百分比以 100 为上限，普通 UUID 用 v4，ULID 用应用时钟。本仓另保留可选参数和文件名 v3。
+
+- 守卫 `rel-v01-api` 的 `cargo test --locked --offline -p openrust --test seeding -- --exact faker_sampling_and_shuffle_follow_collection_boundaries faker_file_copies_bytes_and_preserves_upstream_catalog faker_seed_restarts_formats_without_touching_other_generators faker_unique_words_replay_beyond_the_dictionary faker_named_uniqueness_claims_results_across_threads` 通过五项。实测直接百分比和可选参数共享历史、超过 100 的截断、复制文件名 UUID v3 与普通 UUID v4、跨线程去重及固定种子重放。
+- `cargo test --locked --offline -p openrust-framework --test eloquent_factories` 按连接拆分，默认运行排除 MySQL 的三项。MySQL 8.4.13 夹具显式映射 `TEST_ELOQUENT_MYSQL_URL` 与 `REQUIRE_ELOQUENT_MYSQL=1`，单独运行 `factories_make_and_persist_related_models_on_mysql`。HTTP 与 SQLite 另核对 ULID 的应用时间、模型写入读回、随机源隔离。日志在 `target/tmp/lr06-view/` 的 `continuation-seeding.log`、`second-six.log`、`second-mysql-eloquent_factories.log`。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 混合搜索排名窗口与回表次数 {#rel-v01-search-hybrid-windows}
 
 2027-01-01，基于 `1375e96de` 及本批测试，Windows x64 MSVC、Rust 1.99.0。按[固定基线](../../plans/laravel-rebuild-baseline.md)和此前 `7837d40d8` 的 `crates/search/src/search/query.rs` 对照记录，复核本仓 `SearchBuilder::database_ranking`、`ranked_models` 与各公开终端。保持现有融合规则和 OpenRust 的 `paginate_with` 入口。复查 `e67594d1` 的 `crates/search/src/search/query.rs:394–480`、`tests/search.rs` 与 `docs/search.md`。融合主键可直接解码，分页使用完整候选集，简单分页额外读取一项。
@@ -334,11 +343,11 @@ macOS arm64、Rust 1.100.0、SQLite、MySQL 8.4.13、PostgreSQL 18.7。`database
 
 LR-03 唯一生成迁移：按 7837d40d8 model/faker.rs:523-650 提供 unique() 和 model::Unique 的 12 个直接取值方法。原 unique(reset) 迁往 unique_with_reset(reset)，Result 和格式扩展能力不变，两套入口共用记录；不更改 JSON Schema 等同名 API。
 
-LR-03：eloquent_factories 的两次 SQLite 模型创建已使用 Faker::seed，seeding、locale_bcp47、naming_data_contracts 的实例调用迁至 reseed；三语 factories 示例同步。尚未运行。
+LR-03：eloquent_factories 的两次 SQLite 模型创建已使用 Faker::seed，seeding、locale_bcp47、naming_data_contracts 的实例调用迁至 reseed；三语 factories 示例同步。已复验模型工厂与种子用例。 [工厂复验](#rel-v01-factory-cached-seed)
 
 LR-03 种子迁移裁决（取代保留实例 seed 原名的旧安排）：7837d40d8 model/faker.rs:96-108、156 的 Faker::seed(u64) 设置应用工厂随机源，缺少应用上下文时 panic。实例方法迁往 reseed，保留 seed_factory 的 Result 入口；不清空唯一值历史。数据库 Seeder 的同名方法不变。
 
-LR-03 对照 7837d40d8 model/faker.rs:550-670，默认唯一文本连续 10 次重复后从 2 开始编号，编号值也写入共享历史。显式 unique_with_retries 保留硬上限。tests/seeding.rs 新增 1024 个单词的固定种子重放与重试耗尽断言，未运行。
+LR-03 对照 7837d40d8 model/faker.rs:550-670，默认唯一文本连续 10 次重复后从 2 开始编号，编号值也写入共享历史。显式 unique_with_retries 保留硬上限。tests/seeding.rs 新增 1024 个单词的固定种子重放与重试耗尽断言，已通过。 [工厂复验](#rel-v01-factory-cached-seed)
 
 LR-03 Faker 文本迁移裁决：7837d40d8 model/faker.rs:196-225、592 要求 words/paragraphs 返回文本，sentence、paragraph、slug 无参。旧向量入口迁往 word_list、paragraph_list，旧参数入口迁往 sentence_in、paragraph_with_sentence_count、slug_with_word_count。动态命名格式及参数保留原义，UniqueFaker 保留可失败结果。
 
@@ -454,15 +463,15 @@ LR-03 具名连接签名影响：对照 7837d40d8 的 db.rs 和 tests/database_m
 
 对照 7837d40d8 的 db.rs 和 tests/database.rs，db::manager() 从当前应用容器取得管理器，connection_names 按配置排序，connect 使用配置快照构建独立连接。三库核对按需连接互相隔离，以及运行时注册、替换、移除和关停。 [连接账本](#rel-v01-cross-driver-connection-replacement)
 
-对照 7837d40d8 的 model/faker.rs，boolean 接受 u8 百分比并限制到 100，保留 Option<i64> 及默认 50%。tests/seeding.rs 增加直接百分比、上界及两种入参共用唯一值历史断言。未运行。
+对照 7837d40d8 的 model/faker.rs，boolean 接受 u8 百分比并限制到 100，保留 Option<i64> 及默认 50%。tests/seeding.rs 增加直接百分比、上界及两种入参共用唯一值历史断言。已通过。 [工厂复验](#rel-v01-factory-cached-seed)
 
-Faker 的 uuid、uuid3、ulid 已接入类型化、唯一值和具名格式化器。tests/seeding.rs 保留文件名 v3 检查并区分普通 v4，eloquent_factories 增加 HTTP 时间戳和种子重放断言。未运行。
+Faker 的 uuid、uuid3、ulid 已接入类型化、唯一值和具名格式化器。tests/seeding.rs 保留文件名 v3 检查并区分普通 v4，eloquent_factories 增加 HTTP 时间戳和种子重放断言。已通过。 [工厂复验](#rel-v01-factory-cached-seed)
 
 LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 v4，ulid() 使用应用时钟。原 tests/seeding.rs 断言 uuid() 为 v3，文件名、UuidExtension::uuid3 和具名格式化器也调用旧入口。保留 v3 为 uuid3() 并明确迁移文件与扩展，普通 uuid()、唯一值和具名 uuid 改用 v4。种子生成序列会改变，既有数据无需转换。
 
-对照 7837d40d8 的 model/faker.rs、model/factory.rs 与 testing.rs，已有实例方法 seed 保持不变，应用工厂通过 Faker::seed_factory 显式设种。测试名默认种子通过 OnceLock 仅初始化未设种的生成器。eloquent_factories 新增两次 SQLite 创建结果比较，尚未编译或运行。
+固定版工厂随机源已由 `Faker::seed` 对齐。实例方法改为 `reseed`，另支持 `Faker::seed_factory` 返回错误。实测应用测试名默认种子、已缓存的生成器和显式设种优先级。 [工厂复验](#rel-v01-factory-cached-seed)
 
-对照 7837d40d8 的 model/faker.rs 与 tests/model_factories.rs，唯一整数最多随机尝试十次后扫描剩余范围，定长编码最多抽取千次。保留 unique(reset) 和耗尽返回错误的本地契约。eloquent_factories 补重叠区间、重置及定长断言，未编译或运行。
+对照 7837d40d8 的 model/faker.rs 与 tests/model_factories.rs，唯一整数最多随机尝试十次后扫描剩余范围，定长编码最多抽取千次。保留 unique(reset) 和耗尽返回错误的本地契约。eloquent_factories 补重叠区间、重置及定长断言，已通过。 [工厂复验](#rel-v01-factory-cached-seed)
 
 对照 7837d40d8 的 model/faker.rs 与 tests/model_factories.rs，新增 FakeInteger 和 Faker::number、decimal、float、pick、alphanumeric、postal_code。复用现有种子随机源和地区邮编格式。eloquent_factories 增补 HTTP、重放和失败断言，尚未执行。
 

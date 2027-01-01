@@ -1390,9 +1390,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库实测连接注册表并发替换、跨驱动事务、角色缓存和按需连接隔离。独占测试库所有权及重建沿用既有证据。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
 - [x] LR-03：SQLite、MySQL、PostgreSQL 通过运行时连接替换与移除、旧句柄和按需池隔离、关闭与归还。其他目标驱动按部署矩阵复验。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
 - [x] PostgreSQL 预备语句命中复用原键。实际 PostgreSQL 核对 16／17 个参数、参数类型、LRU 和失效恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
-- [ ] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：验证 UUID 版本、文件名、应用时间及种子重放，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：验证模型工厂显式设种、缓存命中时默认种子与去重历史，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史。 [工厂账本](audits/02-04/README.md#rel-v01-factory-cached-seed)
+- [x] LR-03 验证 UUID 版本、文件名、应用时间及种子重放。 [工厂账本](audits/02-04/README.md#rel-v01-factory-cached-seed)
+- [x] LR-03 验证模型工厂显式设种、缓存命中时默认种子与去重历史。 [工厂账本](audits/02-04/README.md#rel-v01-factory-cached-seed)
 - [x] LR-03 已实测唯一整数跨类型去重、范围耗尽、定长编码与重置。 [Faker 回归](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的邮件、URL 和 IP 使用保留域名及文档网段，地区模板由 Provider 方法和具名 formatter 保留。 [Faker 原生网络样本](audits/02-04/README.md#faker-native-internet-fixtures)
 - [x] LR-03 类型化 Faker 的电话号码使用保留的虚构号码段，地区展示模板及具名 formatter 保留。实测原生唯一号码的编号和有限重试。 [原生虚构电话号码](audits/02-04/README.md#faker-native-phone-fixtures)

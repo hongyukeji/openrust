@@ -133,9 +133,9 @@ async fn test_factory_seed_takes_precedence_and_is_scoped_to_its_application() {
         .clone()
     }
 
-    async fn fixture(test_name: &str, seed: Option<u64>) -> [Value; 2] {
+    async fn fixture(test_name: &str, seed: Option<u64>, warm: bool) -> [Value; 2] {
         let root = tempfile::tempdir().unwrap();
-        let app = Application::configure_at(root.path().to_owned())
+        let mut app = Application::configure_at(root.path().to_owned())
             .with_config(|_, _| {
                 Ok(BTreeMap::from([
                     ("app".into(), json!({"locale":"en"})),
@@ -149,13 +149,31 @@ async fn test_factory_seed_takes_precedence_and_is_scoped_to_its_application() {
                 ]))
             })
             .create();
+        // 在测试名种子注入前解析工厂，保留已占用的唯一值。
+        let claim = || {
+            Factory::<Author>::with_faker(|faker| {
+                let claimed = faker.unique_with_retries(false, 1).boolean(100).is_ok();
+                Attributes::from([("name".into(), claimed.to_string().into())])
+            })
+        };
+        if warm {
+            app.boot().await.unwrap();
+            app.scope(async {
+                let author = claim().make().await.unwrap();
+                assert_eq!(author.get_attribute("name"), Some(&Value::from("true")));
+                if let Some(seed) = seed {
+                    Faker::seed_factory(seed).unwrap();
+                }
+            })
+            .await;
+        }
         __with_application(app, test_name, async |_| {
             let helper = fake(None).unwrap();
             helper.reseed(31_u64);
             let independent = Faker::new("en-US").unwrap();
             independent.reseed(31_u64);
             assert_eq!(helper.alphanumeric(24), independent.alphanumeric(24));
-            if let Some(seed) = seed {
+            if let Some(seed) = seed.filter(|_| !warm) {
                 Faker::seed(seed);
             }
             let first = sample().await;
@@ -167,21 +185,31 @@ async fn test_factory_seed_takes_precedence_and_is_scoped_to_its_application() {
                 assert_eq!(sample().await, first);
                 assert_eq!(sample().await, second);
             }
+            if warm {
+                let author = claim().make().await.unwrap();
+                assert_eq!(author.get_attribute("name"), Some(&Value::from("false")));
+            }
             [first, second]
         })
         .await
     }
 
     let (baseline, explicitly_seeded) = tokio::join!(
-        fixture("shared_factory_fixture", None),
-        fixture("shared_factory_fixture", Some(731)),
+        fixture("shared_factory_fixture", None, false),
+        fixture("shared_factory_fixture", Some(731), false),
     );
-    assert_eq!(baseline, fixture("shared_factory_fixture", None).await);
-    assert_ne!(baseline, fixture("another_factory_fixture", None).await);
+    assert_eq!(
+        baseline,
+        fixture("shared_factory_fixture", None, true).await
+    );
+    assert_ne!(
+        baseline,
+        fixture("another_factory_fixture", None, false).await
+    );
     assert_ne!(baseline, explicitly_seeded);
     assert_eq!(
         explicitly_seeded,
-        fixture("another_factory_fixture", Some(731)).await
+        fixture("another_factory_fixture", Some(731), true).await
     );
 }
 

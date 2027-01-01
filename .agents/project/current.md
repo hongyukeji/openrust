@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-03 模型工厂验证启动预热、缓存命中时注入默认种子、显式种子优先及唯一值历史。Faker 补验直接与可选百分比、UUID 文件名、应用时钟和重放。 [工厂账本](audits/02-04/README.md#rel-v01-factory-cached-seed)
+
 2027-01-01 LR-03 在 PostgreSQL／pgvector 和 MariaDB 验证混合排名窗口、隐藏记录筛选、回表次数、空页及自定义分页。SQLite 复验拒绝路径。 [搜索账本](audits/02-04/README.md#rel-v01-search-hybrid-windows)
 
 2027-01-01 LR-04 通过五条 HTTP 路由验证同步邮件预览、手写与派生邮件、原分段邮件及传输隔离。类型化替身已验嵌套、错配、事务、延迟和附件。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
