@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 多态关系、路径和聚合 {#lr06-eloquent-relationships-morph-filters}
+
+Windows x64／Rust 1.99.0 从 `eloquent/relationships.md` 核对第 11 至 24 段共 42 个三语 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各新增五项消费者，连同前十段每库八项通过，零失败、零忽略。实测类型化多态的创建、重新关联、工厂、未知别名拒绝，动态关系的继承和存在查询，关联列及具名路径筛选、通配别名、记录身份、加载及延迟聚合。在实际联结结果中确认匹配与空值。SQLite 读取整数求和，MySQL 与 PostgreSQL 返回精确十进制文本；延迟聚合保留无关的待保存字段。
+
+Chrome 在 `/` 与 `/docs/` 核对三语正文六项，沿用 `6cc46be7d` Rustdoc。消费者回执 `target/tmp/lr03-connection-lifecycle/relation-guide-filter-third.log`，站点回执 `target/tmp/lr06-contracts/relation-guide-queries-site.log`。 [关系声明与穿透读取](#lr06-eloquent-relationships-intro-examples)
+
 ## 2027-01-02 三语 Eloquent 关系声明与穿透读取 {#lr06-eloquent-relationships-intro-examples}
 
 Windows x64／Rust 1.99.0 从三语 `eloquent/relationships.md` 核对第 1 至 10 段共 30 个 Rust 片段，SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各通过三项，共九项，零失败、零忽略。核对自动水合反向父模型、关系默认过滤与创建值、父键改写和身份比较、无父记录时的未保存默认模型、多态别名拒绝、相同分值按键择一及穿透关系的组合和空结果。
