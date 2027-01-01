@@ -1805,7 +1805,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 ## E07 AI SDK 与模型网关接续
 
-- E07 未闭合条目移交独立对话。Windows 交接基线为 `e96e767b7`，共享工作区当时无未提交的 AI 改动，也未发现本批在途构建或后台夹具进程。以[专项待办](audits/ai/todo.md)为准，S13 和 S14 已闭合。S15 的 Windows 后台广播夹具使用 16 MiB 线程栈通过，默认栈开发夹具的两个子进程启动后未出站或写入完成标记，正式入口与 Release 待复验。夹具和日志位于 `target/tmp/ai-f03-1d24ab7ba/`，文件名以 `s15-background` 或 `s15_background` 开头。
+- E07 从 Windows 交接基线 `e96e767b7` 接续，未闭合条目移交独立对话，以[专项待办](audits/ai/todo.md)为准。S13、S14 和 S15 已完成本地验收。
+
+- [x] **S15 Windows 后台广播。** 2027-01-01 复核专项记录和 `build.rs`。默认 PE 栈的独立夹具曾因栈溢出退出。应用 `main` 沿用 16 MiB 栈，既有 Debug 和 Release 验收都通过 Artisan 启动两个子进程，核对两条连接的凭据、模型和私有频道事件。调试夹具和应用结果分别见[队列与广播组合](audits/ai/todo.md#ai-sdk)。
 
 - **当前停点。** Responses 压缩、持久响应、输入条目分页与后台 JSON 的提交、查询、取消及终态结算已完成本地三库验收。后台批次的 HTTP、Artisan、计量和预算证据见[网关账本](audits/ai/gateway.md#responses-后台执行与终态结算)。E07 保持未完成。
 

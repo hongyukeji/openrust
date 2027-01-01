@@ -2316,7 +2316,7 @@ Sightengine、腾讯云和阿里云签名回调已在 WSL2 通过 SQLite、Postg
 | 专项 | 接续条件 |
 | --- | --- |
 | Webhook 与内容审核 | 内容审核回调依赖 Webhook 的可靠接收与待关联恢复。回调关联按应用、租户、供应商和账号隔离。腾讯云与阿里云补验 MySQL、PostgreSQL 数据库队列以及 SQLite 配独立 Redis 的断连恢复，共六组实际 HTTP、Artisan 和 Worker。公开 HTTPS 真实回调与跨主机共享后端继续跟踪。 [回调复验](audits/content-moderation/README.md#腾讯云和阿里云回调的数据库与队列复验) · [Webhook 账本](audits/webhooks/README.md) · [内容审核账本](audits/content-moderation/README.md) |
-| AI SDK 与模型网关 | 从 G04／G22 的后台流式创建、续读、重启与终态结算接续。S15 默认栈的后台广播子进程此前未写入完成标记，16 MiB 线程栈的定向夹具已通过，正式入口及 Release 仍待复验。其余协议与账务按专项清单。 [E07 交接](todo.md#e07-ai-handoff) · [专项待办](audits/ai/todo.md) |
+| AI SDK 与模型网关 | S15 已通过 Windows 应用 Debug 和 Release 后台广播验收，G22 本地兼容路径已核对。G04 本地后台流续读与结算已有三库证据。继续核对生产上游的过期信号、报价、账单与共享资源归属。 [E07 交接](todo.md#e07-ai-handoff) · [专项待办](audits/ai/todo.md) |
 | Tinker | 冻结候选 `5af36abe7` 的 Windows x64 标准 Release 通过公开应用模型、真实 Evcxr、命令允许清单、SQLite 跨输入事务和 ConPTY。目标平台及分发条件继续随发布范围核对。 [候选验收](plans/tinker-native-repl.md#windows-standard-release-lockfile) |
 | Pulse、Telescope、Horizon | Pulse 的 Recorder／Livewire、Telescope 的 Watcher／异步来源及 Horizon 的目标 Redis、故障转移和服务管理器继续按账本。 [观测交接](todo.md#observability-handoff) · [扩展账本](audits/extension-parity.md) |
 | PCRE2、语言审校与真实供应商 | PCRE2 等上游具备等价规则后再替换补丁。运行时 18 语已有技术验收，母语编辑审校待审。真实支付、登录、投递、云服务、机器翻译与 New Relic 需授权凭据及目标环境。 [PCRE2 待办](todo.md#laravel-对齐后续边界) · [18 语验收](audits/03-07/localization-18-locales-2026-11-23.md) · [真实服务待办](todo.md#external-acceptance) |
