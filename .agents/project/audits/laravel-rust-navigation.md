@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 属性转换示例 {#lr06-eloquent-attribute-casts-guide-examples}
+
+Windows x64／Rust 1.99.0 从三语 `eloquent/mutators.md` 各提取 22 个 Rust 片段，按内容核对 66 个片段。隔离 SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过七项，共 21 项实际消费者，零失败、零忽略。核对访问器、时间和小数、枚举、仅入站转换、多列值对象、加密 JSON、自定义编解码、集合与工厂、二进制 UUID、向量文本、字符串对象和类型化凭据。认证字段使用临时测试值，验证正常写入、异步更新和不合法输入拒绝。
+
+三语内容、VitePress 和 Chrome 的 `/`、`/docs/` 共六项通过，沿用 `6cc46be7d` Rustdoc。消费者日志 `target/tmp/lr03-connection-lifecycle/{model-cast-guide-third,model-cast-advanced-final}.log`，站点日志 `target/tmp/lr06-contracts/cast-guide-site.log`。 [属性与转换专项](05-03/README.md)
+
 ## 2027-01-02 三语 Eloquent 集合示例 {#lr06-eloquent-collection-guide-examples}
 
 Windows x64／Rust 1.99.0 从三语 `eloquent/collections.md` 提取并核对全部 42 个 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过四项消费者，共十二项，零失败、零忽略。验证主键顺序及缺失拒绝、原始字节字典访问、重新查询、嵌套关系刷新、聚合、集合键与保留位置、合并和补空填充、队列标识及混用连接拒绝。 [延迟聚合修复](05-02/README.md#rel-v01-deferred-aggregate-attributes)
