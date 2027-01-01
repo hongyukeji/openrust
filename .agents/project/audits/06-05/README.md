@@ -1,5 +1,16 @@
 # 06-05 任务调度
 
+## 类型化调度事件与后台完成命令 {#rel-v01-typed-schedule-events}
+
+2027-01-01，Windows x64 MSVC、Rust 1.99.0。对照固定框架的[调度事件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/events.rs)与[命令执行顺序](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L339)。`typed_schedule_events_distinguish_lock_and_listener_failures` 通过 `with_events` 订阅 `openrust::schedule::events` 下四种类型，走实际 Artisan 命令。
+
+- `schedule:run` 在冻结时钟下按顺序记录事件。过滤只发 Skipped，锁目录指向普通文件时只发 Failed，退出码为空。命令返回 7 时依次收到 Starting、Finished 和携带退出码的 Failed。Starting 监听器返回错误后，当前任务主体和下一任务都执行并完成。
+- 用同一计划的 `schedule_id` 构造交接参数，直接调用 `schedule:finish`。未知键被拒绝且无事件，正确键执行任务并返回 7，只发一次 Finished 和一次 Failed。这里模拟父进程交接，Windows 后台进程与管道关闭另由 `scheduler_windows_background` 覆盖。
+
+构建守卫 `rel-v01-api` 下 `cargo test --locked --offline -p openrust-framework --test schedule_clock` 通过 20 项，独立进程夹具由父测试调用。`schedule_clock` 在启用 Redis 的同批构建也通过 20 项。调度文件的全仓严格 Clippy 和 879 个目标格式检查均通过。日志位于 `target/tmp/lr06-view/`，见 `background-sched-tests.log`、`six-schedule_clock.log`、`typed-sched-final.log` 和 `six-final.log` 的格式阶段。`background-sched-final.log` 的第二次 Clippy 被磁盘停线中断，不作为通过证据。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 调度命令的别名、完整名称与秒级锁 {#rel-v01-scheduler-command-names}
 
 2027-01-01，Windows x64 MSVC、Rust 1.99.0，基于 `1375e96de`。复查固定框架[命令别名示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/schedule.rs#L1073)和[秒级锁字段](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/task.rs#L533)。本仓沿用 clap 派生参数、`#[openrust::console::command]` 处理器、`with_commands` 注册和 `with_schedule` 声明。
@@ -16,11 +27,11 @@
 
 对照 7837d40d8 crates/schedule/src/schedule/task.rs 的 check 和 mutex_name。command 只按完整名称或别名解析；本地 command_args 保留进程内延迟查找，两者均拒绝内置调度命令，允许同前缀业务命令。锁摘要采用固定 64 位长度并计入秒级频率，影响选举、重叠锁、清锁及后台交接，切换前须停止旧运行器并排空任务。[实测命令与任务指纹](#rel-v01-scheduler-command-names)。共享 Redis 多进程竞争单独核对。
 
-## LR-04 类型化调度事件（待验）
+## LR-04 类型化调度事件
 
 公开 schedule::Task 指向调度 Event，命令和进程直接返回该类型的可变引用，回调和队列任务保留 CallbackEvent 并通过 DerefMut 传入共享配置函数。待独立消费者验证。
 
-对照 7837d40d8 crates/schedule/src/schedule/events.rs 与 commands.rs:320。原 console::events 保持独立，新增 schedule::events 的 Starting/Skipped 携带 TaskInfo、Finished/Failed 携带 TaskResult。执行完成后合入钩子和解锁错误，准入异常仅发 Failed；后台启动成功后由 schedule:finish 发送完成结果。待实际 Artisan 订阅核对非零退出、任务及监听器异常、后续任务继续、过滤与缓存错误、后台仅完成一次。未编译验收。
+对照 7837d40d8 crates/schedule/src/schedule/events.rs 与 commands.rs:320。原 console::events 保持独立，新增 schedule::events 的 Starting/Skipped 携带 TaskInfo、Finished/Failed 携带 TaskResult。执行完成后合入钩子和解锁错误，准入异常仅发 Failed；后台启动成功后由 schedule:finish 发送完成结果。[实际 Artisan 订阅与完成命令](#rel-v01-typed-schedule-events)已通过。
 
 ## LR-04 运行器选举和环境筛选（待验）
 

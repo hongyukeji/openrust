@@ -2,6 +2,8 @@
 
 2027-01-01 LR-04 工作流默认配置复验 37 项，含签名恢复、Artisan 运维、替身、存储故障与独立 Worker 接管。 [工作流复验](audits/06-04/lr-04-workflows.md#rel-v01-jan-workflow-consumers)
 
+2027-01-01 LR-04 已核对调度过滤、取锁失败、监听器异常与退出码 7 的事件顺序。直接调用 `schedule:finish` 验证交接键和完成次数。 [调度记录](audits/06-05/README.md#rel-v01-typed-schedule-events)
+
 2027-01-01 LR-04 两种 Artisan 通知模板均经独立消费者编译，本机 SMTP 收到六封通知。空邮箱未入队或投递，覆盖模板的自定义主题已送达。 [通知记录](audits/06-06/README.md#rel-v01-generated-notification-smtp)
 
 2027-01-01 LR-04 通过 Artisan 生成、编译和实际投递三种分段邮件，本机 SMTP 核对全部主题和收件人。 [生成及投递](audits/06-06/README.md#rel-v01-generated-mail-smtp)

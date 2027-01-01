@@ -384,6 +384,156 @@ async fn typed_filters_order_injection_and_failures_in_artisan() -> TestResult {
 }
 
 #[tokio::test]
+async fn typed_schedule_events_distinguish_lock_and_listener_failures() -> TestResult {
+    use openrust::{
+        console::AsyncCommandCallback,
+        container::Inject,
+        event::Event,
+        schedule::events::{
+            ScheduledTaskFailed, ScheduledTaskFinished, ScheduledTaskSkipped, ScheduledTaskStarting,
+        },
+    };
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct History(Mutex<Vec<String>>);
+
+    impl History {
+        fn record(&self, state: &str, name: &str) {
+            self.0.lock().unwrap().push(format!("{state} {name}"));
+        }
+    }
+
+    fn background(schedule: &mut schedule::Schedule) -> String {
+        schedule
+            .command("fixture:nonzero")
+            .name("background")
+            .daily_at("12:00")
+            .unwrap()
+            .run_in_background()
+            .schedule_id()
+    }
+
+    let history = Arc::new(History::default());
+    let shared = history.clone();
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, _| {
+                let bad = root.join("not-a-directory");
+                std::fs::write(&bad, "blocked").unwrap();
+                Ok([
+                    ("app".into(), json!({"env":"testing"})),
+                    (
+                        "cache".into(),
+                        json!({"default":"file","stores":{"file":{
+                            "driver":"file","path":root.join("entries"),"lock_path":bad
+                        }}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_services(move |services| {
+                services.instance_as(shared);
+            })
+            .with_events(|events, _| {
+                events.listen(
+                    |event: Event<ScheduledTaskStarting>, log: Inject<History>| async move {
+                        log.record("starting", &event.task.name);
+                        if event.task.name == "listener" {
+                            return Err(openrust::fail("scheduled listener failed"));
+                        }
+                        Ok(())
+                    },
+                );
+                events.listen(
+                    |event: Event<ScheduledTaskSkipped>, log: Inject<History>| async move {
+                        log.record("skipped", &event.task.name);
+                    },
+                );
+                events.listen(
+                    |event: Event<ScheduledTaskFinished>, log: Inject<History>| async move {
+                        log.record("finished", &event.result.task.name);
+                    },
+                );
+                events.listen(
+                    |event: Event<ScheduledTaskFailed>, log: Inject<History>| async move {
+                        assert!(event.result.error.is_some());
+                        let code = event.result.exit_code;
+                        log.record(&format!("failed {code:?}"), &event.result.task.name);
+                    },
+                );
+            })
+            .with_artisan_commands(|artisan| {
+                artisan.command_with(
+                    "fixture:nonzero",
+                    AsyncCommandCallback::new(|_, _, _| Box::pin(async { Ok(7) })),
+                )?;
+                Ok(())
+            })
+            .with_schedule(|schedule, _| {
+                background(schedule);
+                schedule
+                    .call(|| async {})
+                    .name("filtered")
+                    .skip_app(|_| true)
+                    .blocking();
+                schedule
+                    .call(|| async {})
+                    .name("locked")
+                    .without_overlapping()
+                    .blocking();
+                schedule
+                    .command("fixture:nonzero")
+                    .name("command")
+                    .blocking();
+                schedule
+                    .call(|log: Inject<History>| async move {
+                        log.record("ran", "listener");
+                    })
+                    .name("listener")
+                    .blocking();
+                schedule.call(|| async {}).name("last").blocking();
+            })
+    })?;
+    app.travel_to(date("2024-01-01T00:30:00Z"));
+    let result = app.artisan(["schedule:run"]).await;
+    assert_eq!(result.status, 1, "{}", result.stderr);
+    assert_eq!(
+        *history.0.lock().unwrap(),
+        [
+            "skipped filtered",
+            "failed None locked",
+            "starting command",
+            "finished command",
+            "failed Some(7) command",
+            "starting listener",
+            "ran listener",
+            "finished listener",
+            "starting last",
+            "finished last",
+        ]
+    );
+    // 在真实的完成命令中执行先前已派发的任务，不再触发第二次开始事件。
+    history.0.lock().unwrap().clear();
+    let invalid = app
+        .artisan(["schedule:finish", "0", "schedule:unknown"])
+        .await;
+    assert_ne!(invalid.status, 0);
+    assert!(history.0.lock().unwrap().is_empty());
+    let key = format!(
+        "schedule:{}",
+        background(&mut schedule::Schedule::default())
+    );
+    let finished = app.artisan(["schedule:finish", "0", &key]).await;
+    assert_eq!(finished.status, 7, "{}", finished.stderr);
+    assert_eq!(
+        *history.0.lock().unwrap(),
+        ["finished background", "failed Some(7) background"]
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn scheduled_commands_require_exact_names_and_keep_second_intervals_separate() -> TestResult {
     #[derive(clap::Parser)]
     #[command(name = "schedule:report", alias = "report-alias")]
