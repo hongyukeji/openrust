@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 工厂完整复验 {#lr06-eloquent-factories-guide-examples}
+
+以 `a49537e42` 加本批文档为输入，逐字核对三语 `eloquent/factories.md` 的 154 段 Rust 示例，每语正文代码一致。Windows x64／Rust 1.99.0 复用已验框架库，SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各跑 17 项实际消费者，合计 462 个原样片段、51 项通过，零失败及忽略。
+
+覆盖批量状态、预览、回调持久化、关联父对象复用、具名和类型化多态、类型化中间表、JSON 和空值、区域提供器及种子重放。三库实际 `db:seed --class=GuideFactory --database=review --no-interaction` 核对生成记录、软删除和具名关系。三处类型化批量 `create()` 的返回签名改为 `Vec`。初测在未登记多态别名时 Artisan 回报 `unknown morph type`，补明具名 `MorphTo` 所依赖的应用 `MorphMap` 后三库通过。文件复制与其他工厂消费者沿用 [首批证据](#lr06-eloquent-factory-definitions-and-formatters) 和 [工厂专项](05-04/README.md)。
+
+实际运行使用构建守卫 `lr03-connection-lifecycle` 与 Rust 测试宿主，日志 `target/tmp/lr03-connection-lifecycle/factory-guide-complete-fourth.log`。三语站点和冻结 Rustdoc 在 Chrome 的 `/`、`/docs/` 两个前缀，核对工厂返回类型、具名多态和关系示例，日志 `target/tmp/lr06-contracts/factory-full-site.log`。
+
 ## 2027-01-02 三语 Eloquent 工厂定义、种子和区域格式化 {#lr06-eloquent-factory-definitions-and-formatters}
 
 三语 `eloquent/factories.md` 第 1 至 46 段共 138 个 Rust 片段。Windows x64／Rust 1.99.0 在 SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过九项，共 27 项，零失败、零忽略。通过实际持久化核对类型化工厂、数组创建共用父模型、显式值覆盖、回收现有所有者、`FactoryDefinition` 快捷入口和生成属性。另核对种子重放、应用时区、格式扩展、日期范围、集合、尼泊尔 URL、乌克兰公司标签、地区电话与条码校验、本机文件复制及失败路径、占位图片地址、合成测试数据及浏览器标识。`make:factory` 与播种命令沿用既有实际入口证据。 [工厂专项](05-04/README.md) · [播种示例](#lr06-seeding-guide-examples)
@@ -466,7 +474,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
 | Models | `models.md` | `eloquent/getting-started.md` | 三语全部 144 个 Rust 片段有实际消费者证据。三库覆盖模型声明、查询、写入、观察者与数据库 Worker。实际 HTTP 的单值读取和 SQL NULL、可重复排序的模型游标沿用专项证据。 [三语模型入门](#lr06-eloquent-getting-started-guide-examples) · [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
 | Models | `model-relationships.md` | `eloquent/relationships.md` | 三语全部 324 个 Rust 片段已通过三库消费者。覆盖具名及类型化关系、预加载、穿透和多态筛选、中间表写入与读取、关系游标、批处理和时间戳触碰。 [三语关系全章](#lr06-eloquent-relationships-guide-examples) · [中间表调用位置](telescope/README.md#typed-join-write-callers) |
-| Models | `factories.md` | `eloquent/factories.md` | 前 46 段三语 Rust 片段已验工厂定义、关联创建、种子重放和区域格式。三库实际 HTTP 的最终状态、静默创建与异步延迟写入沿用专项证据。 [三语工厂实测](#lr06-eloquent-factory-definitions-and-formatters) · [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
+| Models | `factories.md` | `eloquent/factories.md` | 三语全部 462 个 Rust 片段有三库消费者，覆盖定义、批量状态、具名和类型化多态、中间表、种子重放和区域格式。实际 Artisan 验证具名连接播种。三库实际 HTTP 的静默创建和异步延迟写入沿用专项。 [三语工厂全章](#lr06-eloquent-factories-guide-examples) · [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
 | Models | `search.md` | `digging-deeper/search.md` | 实际 Meilisearch 和应用入口已验 Artisan 索引、导入、应用向量、Hugging Face 真模型语义分页、索引删除和 Worker。Typesense 与 Turbopuffer 按各自账本跟踪，OpenAI 与托管向量服务待授权。 [真实 Meilisearch](02-04/README.md#meilisearch-hugging-face-consumer) · [模型向量及同步](02-04/README.md#lr-03-数据库向量存储与排名) |
 | Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 [类型化用户与会话](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [改密后主动回收](00-02/lr-02-authentication.md#密码更新后的会话主动回收) |
 | Security | `authorization.md` | `security/authorization.md` | 真实 TCP、SQLite 和三语 Artisan 示例已验类型化策略、前置允许与拒绝、访客分派和动作回退。编译拒绝错误签名，Inertia 与 Sanctum 组合有独立消费者。更多能力组合按认证账本接续。 [策略与授权验证](00-02/lr-02-authentication.md#类型化策略属性与授权前置钩子) |

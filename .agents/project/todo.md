@@ -1706,7 +1706,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语 Eloquent 绑定查询与预加载共 51 个 Rust 片段及三库 15 项新增消费者通过，修正声明式穿透查询的返回类型。 [绑定查询与预加载](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-bound-eager)
 - [x] 三语 Eloquent 嵌套预加载与列投影共 33 个 Rust 片段及三库六项新增消费者通过。评论投影保留关联匹配键 `post_id`。 [嵌套投影](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-nested-projections)
 - [x] 三语 Eloquent 关系全章 324 个 Rust 片段、三库 81 项实际消费者通过，补齐中间表、类型化键、游标批次与时间戳触碰。 [关系全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-guide-examples)
-- [x] 三语 Eloquent 工厂前 46 段共 138 个 Rust 片段及三库 27 项消费者通过，覆盖工厂定义、种子、地区格式及文件复制。 [工厂正文实测](audits/laravel-rust-navigation.md#lr06-eloquent-factory-definitions-and-formatters)
+- [x] 三语 Eloquent 工厂全章 462 个 Rust 片段及三库 51 项消费者通过，覆盖批量状态、具名播种、关联复用、中间表和地区格式。 [工厂全章实测](audits/laravel-rust-navigation.md#lr06-eloquent-factories-guide-examples)
 - [x] 三语 API Resource 全章 39 个 Rust 片段通过 SQLite 与 MySQL HTTP 验收。补验普通包装、分页、Pivot、JSON:API 模型与映射、关系和应用级配置。 [API Resource 实测](audits/laravel-rust-navigation.md#lr06-eloquent-resource-response-examples)
 - [x] 三语扩展开发的三个编译期资源示例通过 HTTP，验证命名空间、GET／HEAD、ETag、缺文件及应用覆盖。 [扩展资源示例](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)
 - [x] 三语迁移指南全章 195 个 Rust 片段、116 项实际消费者通过。覆盖迁移注册、生产禁令、快照、表列变更、索引、外键和事件，使用 SQLite、MySQL、PostgreSQL、MariaDB 及 SQL Server 的适用方言。 [迁移运行](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution) · [三语 Schema 示例](audits/laravel-rust-navigation.md#lr06-migration-schema-guide-examples)

@@ -2556,7 +2556,7 @@ Pass a declared `HasMany`, `HasOne`, `MorphMany`, or `MorphOne` method to `has`.
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
     model::{BelongsTo, HasMany, create, model},
 };
 
@@ -2576,7 +2576,7 @@ pub struct Shipment {
     pub dispatch: BelongsTo<Dispatch>,
 }
 
-pub async fn dispatch_batch() -> DatabaseResult<Collection<Dispatch>> {
+pub async fn dispatch_batch() -> DatabaseResult<Vec<Dispatch>> {
     Factory::<Dispatch>::new(|| Attributes::from([("title".into(), "Scheduled".into())]))
         .count(2)
         .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new).count(3))
@@ -2598,7 +2598,7 @@ With a declared `BelongsToMany` method, `has` can create related records from a 
 ```rust
 use openrust::{
     database::{DatabaseResult, Values, eloquent::factories::Factory},
-    model::{BelongsToMany, Model, create, join_row, joined, model},
+    model::{BelongsToMany, create, join_row, joined, model},
 };
 
 #[model]
@@ -2641,7 +2641,7 @@ Pass a declared `BelongsTo` or `MorphTo` method to `r#for`, with an existing own
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
     model::{MorphTo, MorphType, model, morph},
 };
 
@@ -2665,7 +2665,7 @@ pub struct Activity {
     pub subject: MorphTo<Subject>,
 }
 
-pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activity>> {
+pub async fn activity_for(article: &Article) -> DatabaseResult<Vec<Activity>> {
     Factory::<Activity>::new(Attributes::new)
         .count(3)
         .r#for(Activity::subject, article)
@@ -2675,7 +2675,7 @@ pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activi
 
 pub async fn activity_with_article(
     articles: Factory<Article>,
-) -> DatabaseResult<Collection<Activity>> {
+) -> DatabaseResult<Vec<Activity>> {
     Factory::<Activity>::new(Attributes::new)
         .count(2)
         .r#for(Activity::subject, articles)
@@ -2702,6 +2702,8 @@ fn override_factory_owner<Child: Model, Owner: Model>(
         .set("owner_id", Value::Null)
 }
 ```
+
+For a named `MorphTo` descriptor, the owner model’s `get_morph_class()` must match one of the descriptor’s targets. Register custom aliases with the application’s `MorphMap` before seeding.
 
 ```rust
 use openrust::database::{

@@ -2556,7 +2556,7 @@ fn children_with_parent<P: Model, C: Model>() -> FactoryBatch<C> {
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
     model::{BelongsTo, HasMany, create, model},
 };
 
@@ -2576,7 +2576,7 @@ pub struct Shipment {
     pub dispatch: BelongsTo<Dispatch>,
 }
 
-pub async fn dispatch_batch() -> DatabaseResult<Collection<Dispatch>> {
+pub async fn dispatch_batch() -> DatabaseResult<Vec<Dispatch>> {
     Factory::<Dispatch>::new(|| Attributes::from([("title".into(), "Scheduled".into())]))
         .count(2)
         .has(Dispatch::shipments, Factory::<Shipment>::new(Attributes::new).count(3))
@@ -2598,7 +2598,7 @@ pub async fn dispatch_one() -> DatabaseResult<Dispatch> {
 ```rust
 use openrust::{
     database::{DatabaseResult, Values, eloquent::factories::Factory},
-    model::{BelongsToMany, Model, create, join_row, joined, model},
+    model::{BelongsToMany, create, join_row, joined, model},
 };
 
 #[model]
@@ -2641,7 +2641,7 @@ pub fn with_generated_members(projects: Factory<Project>, members: Factory<Membe
 
 ```rust
 use openrust::{
-    database::{DatabaseResult, eloquent::{Attributes, Collection, factories::Factory}},
+    database::{DatabaseResult, eloquent::{Attributes, factories::Factory}},
     model::{MorphTo, MorphType, model, morph},
 };
 
@@ -2665,7 +2665,7 @@ pub struct Activity {
     pub subject: MorphTo<Subject>,
 }
 
-pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activity>> {
+pub async fn activity_for(article: &Article) -> DatabaseResult<Vec<Activity>> {
     Factory::<Activity>::new(Attributes::new)
         .count(3)
         .r#for(Activity::subject, article)
@@ -2675,7 +2675,7 @@ pub async fn activity_for(article: &Article) -> DatabaseResult<Collection<Activi
 
 pub async fn activity_with_article(
     articles: Factory<Article>,
-) -> DatabaseResult<Collection<Activity>> {
+) -> DatabaseResult<Vec<Activity>> {
     Factory::<Activity>::new(Attributes::new)
         .count(2)
         .r#for(Activity::subject, articles)
@@ -2702,6 +2702,8 @@ fn override_factory_owner<Child: Model, Owner: Model>(
         .set("owner_id", Value::Null)
 }
 ```
+
+使用具名 `MorphTo` 描述符时，所属模型的 `get_morph_class()` 必须匹配描述符的目标之一。使用自定义别名时，在播种前通过应用的 `MorphMap` 注册别名。
 
 ```rust
 use openrust::database::{

@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 三语 Eloquent 工厂全章 462 个 Rust 片段和三库 51 项实际消费者通过。实测具名 Artisan 播种，修正类型化批量返回签名及多态别名登记说明。 [工厂全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-factories-guide-examples)
+
 2027-01-02 三语 Eloquent 关系全章 324 个 Rust 示例通过 SQLite、MySQL、PostgreSQL 的 81 项实际消费者。构建守卫回收后重建框架库，三语浏览器复验通过。 [关系全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-guide-examples)
 
 2027-01-02 Rust 视图函数、调试事件流和 Chrome 跨进程重启通过。第一次重启取消，第二次刷新一次，Ctrl+Break 结束现有流。[浏览器验收](audits/00-02/lr-02-http-testing.md#rel-v01-vite-reload)
