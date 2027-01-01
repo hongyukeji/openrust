@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 关系完整复验 {#lr06-eloquent-relationships-guide-examples}
+
+三语 `eloquent/relationships.md` 各 108 个 Rust 片段，共 324 个。Windows x64／Rust 1.99.0 使用守卫停线后重建并核对摘要的框架库，在 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各运行 27 项，共 81 项通过，零失败、零忽略。补验第 53 至 108 段的关系链自动加载、禁止隐式加载、普通与多态中间表、类型化键和游标页、关系创建与恢复、缺失键、批处理及触碰时间戳。事务回归核对关联写入失败回滚和未知别名拒绝，分别用 SQLite、MySQL 和 PostgreSQL 的隔离库运行。
+
+三语内容检查、VitePress 和 Chrome `/`、`/docs/` 六项通过，沿用 `6cc46be7d` Rustdoc。消费者及站点回执 `target/tmp/lr03-connection-lifecycle/relation-guide-full-fourth.log`、`target/tmp/lr06-contracts/relation-factory-full-site.log`。 [绑定查询](#lr06-eloquent-relationships-bound-eager) · [嵌套投影](#lr06-eloquent-relationships-nested-projections)
+
 ## 2027-01-02 三语 Eloquent 嵌套预加载与列投影 {#lr06-eloquent-relationships-nested-projections}
 
 三语 `eloquent/relationships.md` 第 42 至 52 段共 33 个 Rust 片段在 Windows x64／Rust 1.99.0 核对。SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各新增两项实际消费者，整段合计每库 15 项，共 45 项通过，零失败、零忽略。核对类型化聚合、默认预加载、已加载数据补齐、限定列查询、显式筛选和模型集合自动加载。
@@ -452,8 +458,8 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Database | `migrations.md` | `database/migrations.md` | 三语迁移注册、快照、生产禁令和实际 Artisan 均有消费者。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。 [三语迁移运行](#lr06-migration-registration-and-execution) · [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
 | Database | `seeding.md` | `database/seeding.md` | 三语全部 18 个 Rust 片段有三库 Artisan 消费者证据，覆盖类式、编译期发现、具名连接、工厂和事件抑制。生成与运行命令沿用原证据。 [三语播种示例](#lr06-seeding-guide-examples) · [数据库填充](02-07/README.md#验收) |
 | Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
-| Models | `models.md` | `eloquent/getting-started.md` | 实际 HTTP 已验声明式列、模型单值读取、SQL NULL 及缺失和多行拒绝。三库实测可重复排序的模型游标。其余序列化与模型生命周期示例按专项核对。 [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
-| Models | `model-relationships.md` | `eloquent/relationships.md` | SQLite、MySQL 和 PostgreSQL 上的真实 HTTP 核对了具名关联、不同关联的预加载及多态筛选。多对多中间表写入已验实际读写及调用行。其余关系声明组合按专项账本核对。 [多态类型发现](telescope/README.md#morph-discovery-callers) · [关联预加载](02-04/README.md#chained-morph-target-types) · [中间表操作](telescope/README.md#typed-join-write-callers) |
+| Models | `models.md` | `eloquent/getting-started.md` | 三语全部 144 个 Rust 片段有实际消费者证据。三库覆盖模型声明、查询、写入、观察者与数据库 Worker。实际 HTTP 的单值读取和 SQL NULL、可重复排序的模型游标沿用专项证据。 [三语模型入门](#lr06-eloquent-getting-started-guide-examples) · [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
+| Models | `model-relationships.md` | `eloquent/relationships.md` | 三语全部 324 个 Rust 片段已通过三库消费者。覆盖具名及类型化关系、预加载、穿透和多态筛选、中间表写入与读取、关系游标、批处理和时间戳触碰。 [三语关系全章](#lr06-eloquent-relationships-guide-examples) · [中间表调用位置](telescope/README.md#typed-join-write-callers) |
 | Models | `factories.md` | `eloquent/factories.md` | 三库实际 HTTP 已验模型工厂的最终状态、父模型及静默创建和异步延迟写入。实际行数、调用位置和同一工厂重复调用已核对。其余序列、自定义状态和关联组合见工厂账本。 [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
 | Models | `search.md` | `digging-deeper/search.md` | 实际 Meilisearch 和应用入口已验 Artisan 索引、导入、应用向量、Hugging Face 真模型语义分页、索引删除和 Worker。Typesense 与 Turbopuffer 按各自账本跟踪，OpenAI 与托管向量服务待授权。 [真实 Meilisearch](02-04/README.md#meilisearch-hugging-face-consumer) · [模型向量及同步](02-04/README.md#lr-03-数据库向量存储与排名) |
 | Security | `authentication.md` | `security/authentication.md` | 已实测原生请求守卫、跨请求隔离、类型化提供器、密码从写库读取、当前设备保留及其他设备回收。真实外部登录仍按供应商范围验收。 [类型化用户与会话](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [改密后主动回收](00-02/lr-02-authentication.md#密码更新后的会话主动回收) |

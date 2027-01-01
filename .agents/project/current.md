@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 三语 Eloquent 关系全章 324 个 Rust 示例通过 SQLite、MySQL、PostgreSQL 的 81 项实际消费者。构建守卫回收后重建框架库，三语浏览器复验通过。 [关系全章验收](audits/laravel-rust-navigation.md#lr06-eloquent-relationships-guide-examples)
+
 2027-01-02 Rust 视图函数、调试事件流和 Chrome 跨进程重启通过。第一次重启取消，第二次刷新一次，Ctrl+Break 结束现有流。[浏览器验收](audits/00-02/lr-02-http-testing.md#rel-v01-vite-reload)
 
 2027-01-02 Windows x64 的真实 multipart 上传、流式暂存、具名磁盘写回和公开挂载已通过。macOS 与托管存储仍待目标环境。[上传落盘](audits/00-02/lr-02-routing.md#rel-v01-multipart-windows)
