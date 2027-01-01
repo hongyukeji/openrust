@@ -1,5 +1,15 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 搜索配置、亚秒窗口及重复导入 {#rel-v01-search-subsecond-imports}
+
+`search_write_sync::search_configuration_only_validates_the_selected_engine` 核对默认数据库引擎，以及仅在选择 Typesense 或 Meilisearch 时拒绝 65536 端口、嵌入器与嵌入来源冲突。配置缓存及自定义驱动由同目标 `cached_search_configuration_and_engine_registrations_are_application_local` 覆盖。
+
+`subsecond_search_deadline_survives_the_next_update_and_repeated_imports_coalesce` 用应用时钟从第 750 毫秒起算，防抖 300 毫秒，最长等待 500 毫秒。在跨秒截止前 1 纳秒恰可替换，到期保留原任务，之后 1 纳秒可替换新任务。测试将任务可领取时间提前后通过真实 Artisan Worker 核对最终文档，再从模型和索引名称两次导入并合并更新。该方式验证合并及处理结果，未测操作系统唤醒精度。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-search-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`six-search-cargo.log` 和 `seven-search.log` 在 Redis 功能下分别运行同一组 11 项，均通过。筛去 2 项独立外库测试，本轮新增边界未在外库执行。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 搜索同步缩短等待窗口与派发失败恢复 {#rel-v01-search-debounce-retention}
 
 2027-01-01，Windows x64、Rust 1.99.0，`1375e96de` 加本批回归。按[固定基线](../../plans/laravel-rebuild-baseline.md)及 `7837d40d8` 的 `queue/debounce.rs`、`search/sync.rs` 既有对照核实本仓 `search/queued.rs`。沿用新旧记录保留期取较大值、入队失败恢复原记录的实现。复查 `e67594d1` 的 `crates/search/src/search/sync.rs:565–620` 和 `crates/queue/src/queue/debounce.rs`。固定版将手动同步的延迟设为零，本仓另外保留历史任务标识以识别迟到投递。
@@ -573,13 +583,13 @@ Pennant 库、`features` 和 `typed_middleware` 的严格 Clippy、全仓 879 �
 
 ### LR-03 类型化搜索配置
 
-基点 `52f5bc8da`，开发中。对照固定版 `7837d40d8` 的 crates/search/src/search/config.rs 和 tests/search_engines.rs，新增 config::search 的 Search、EngineConfig、内置引擎及自定义驱动设置。应用 config/search.rs 改用类型化加载，仅解析选定驱动。依照本仓数据库与工作流配置约定，from_env 返回 Result，自定义设置须可序列化。运行时 EngineDefinition 不在 Debug 输出设置。
+基点 `52f5bc8da`，本机开发验收见[亚秒窗口与重复导入](#rel-v01-search-subsecond-imports)。对照固定版 `7837d40d8` 的 crates/search/src/search/config.rs 和 tests/search_engines.rs，新增 config::search 的 Search、EngineConfig、内置引擎及自定义驱动设置。应用 config/search.rs 改用类型化加载，仅解析选定驱动。依照本仓数据库与工作流配置约定，from_env 返回 Result，自定义设置须可序列化。运行时 EngineDefinition 不在 Debug 输出设置。
 
 搜索自动同步保留整数秒配置，亚秒窗口用 Duration 序列化；通过应用时钟记录首条更新，连续派发按剩余等待时间截断延迟。实际执行仍受驱动精度和 Worker 轮询限制。
 
 对照固定框架 `crates/search/src/search/sync.rs` 的 `SyncRows::debounce_id`，手动同步与导入按带前缀索引、连接和有序主键列表去重，不等待静默窗口。事务内经 `Db::after_commit` 延后占位和派发。
 
-待集中验收：默认配置、无效端口与嵌入参数冲突、配置缓存重载、自定义驱动、搜索 Artisan 与 Worker、重复导入、事务回滚、亚秒窗口、零等待、连续更新及派发失败恢复，及三语文档。
+配置解析、缓存重载、自定义驱动、搜索 Artisan 与 Worker、重复导入、事务回滚和亚秒边界见[本机复验](#rel-v01-search-subsecond-imports)。零等待、派发失败恢复和三语文档按各自证据核对。
 
 ## LR-03 查询作用域与读写路由
 

@@ -1445,6 +1445,116 @@ async fn search_worker_compares_uuid_values_and_retries_unreadable_claims() {
     }
 }
 
+#[test]
+fn search_configuration_only_validates_the_selected_engine() {
+    use openrust::config::{Environment, search::Search as SearchConfig};
+
+    let invalid = [
+        ("TYPESENSE_PORT", "65536"),
+        ("MEILISEARCH_EMBEDDER", "existing"),
+        ("MEILISEARCH_EMBEDDING_SOURCE", "huggingFace"),
+        ("MEILISEARCH_EMBEDDING_MODEL", "local"),
+    ];
+    let defaults = SearchConfig::from_env(&Environment::from_iter(invalid)).unwrap();
+    assert_eq!(defaults, SearchConfig::default());
+    assert_eq!(
+        defaults.into_value().unwrap(),
+        json!({"engine":"database","prefix":"","queue":false})
+    );
+    for (driver, key) in [
+        ("typesense", "TYPESENSE_PORT"),
+        ("meilisearch", "MEILISEARCH_EMBEDDING_SOURCE"),
+    ] {
+        let env = Environment::from_iter(invalid.into_iter().chain([("SEARCH_ENGINE", driver)]));
+        let error = SearchConfig::from_env(&env).unwrap_err();
+        assert!(error.to_string().contains(key), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn subsecond_search_deadline_survives_the_next_update_and_repeated_imports_coalesce() {
+    use openrust::{config::search::Search as SearchConfig, time::Timestamp};
+
+    let (mut app, recording) = queued_app(None, false).await;
+    create_search_tables(&app).await;
+    let db = app
+        .app()
+        .scope(async {
+            let settings = app.app().config().unwrap();
+            let windows = SearchConfig {
+                debounce_for: Duration::from_millis(300).into(),
+                max_wait: Duration::from_millis(500).into(),
+                ..Default::default()
+            }
+            .into_value()
+            .unwrap();
+            for field in ["debounce_for", "max_wait"] {
+                settings
+                    .set(&format!("search.{field}"), windows[field].clone())
+                    .unwrap();
+            }
+            let db = Db::connection(None).unwrap();
+            app.app()
+                .travel_to(Timestamp::new(2_000_000_000, 750_000_000).unwrap());
+            let mut entry = add_entry(1, "initial", true).await.unwrap();
+            for (id, nanos, name, replaceable) in [
+                (2, 249_999_999, "before", true),
+                (3, 250_000_000, "deadline", false),
+                (4, 250_000_001, "next", true),
+            ] {
+                app.app()
+                    .travel_to(Timestamp::new(2_000_000_001, nanos).unwrap());
+                entry.title = name.into();
+                entry.save().await.unwrap();
+                let raw = db
+                    .table("jobs")
+                    .r#where("id", "=", id)
+                    .value::<String>("payload")
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let payload: Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    payload["data"]["debounce"].is_string(),
+                    replaceable,
+                    "{name}"
+                );
+            }
+            db
+        })
+        .await;
+
+    // 数据库队列按整秒领取，统一放行以单独核验任务的替代关系。
+    db.unprepared("UPDATE jobs SET available_at = 0")
+        .await
+        .unwrap();
+    let worker = [
+        "queue:work",
+        "database",
+        "--queue=search",
+        "--stop-when-empty",
+        "--sleep=0",
+        "--memory=0",
+    ];
+    app.artisan(worker).await.assert_successful();
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(recording.changes(), 2);
+    assert_eq!(
+        recording.fields("site_entries", 1).unwrap()["title"],
+        "next"
+    );
+
+    for target in ["Entry", "site_entries"] {
+        app.artisan(["search:import", target])
+            .await
+            .assert_successful();
+    }
+    assert_eq!(db.table("jobs").count().await.unwrap(), 2);
+    app.artisan(worker).await.assert_successful();
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    assert_eq!(recording.changes(), 3);
+}
+
 #[tokio::test]
 async fn shorter_search_windows_keep_superseded_and_restored_claims_until_delivery() {
     use openrust::time::ToSpan;
