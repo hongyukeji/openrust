@@ -1044,7 +1044,7 @@ pub async fn fill_selected_comments<M: Model>(
     comment_id: i64,
 ) -> DatabaseResult<()> {
     authors
-        .load_missing_path_with("posts.comments:id,subject_id,body", move |conditions, table| {
+        .load_missing_path_with("posts.comments:id,post_id,body", move |conditions, table| {
             conditions.r#where(&format!("{table}.id"), "=", comment_id)
         })
         .await
@@ -1063,7 +1063,7 @@ pub async fn fill_post_relations<M: Model>(
     authors
         .load_missing_paths_with([
             MissingRelation::new("posts.author"),
-            MissingRelation::new("posts.comments:id,subject_id,body").constrain(
+            MissingRelation::new("posts.comments:id,post_id,body").constrain(
                 move |conditions, table| conditions.r#where(&format!("{table}.id"), "=", comment_id),
             ),
         ])
@@ -1088,7 +1088,7 @@ fn named_relations() -> NamedRelations<Self> {
     NamedRelations::default().nested("posts", || HasMany::<Self, Post>::new("id", "author_id"))
 }
 
-// Post registers "comments" in its own namedRelations implementation.
+// Post registers "comments" in its own named_relations implementation.
 async fn authors_with_comments(connection: &Connection) -> DatabaseResult<Collection<Author>> {
     Author::query_on(connection).with_paths(&["posts.comments"])?.get_collection().await
 }
@@ -1107,7 +1107,7 @@ pub async fn authors_with_selected_columns<A: Model>(
     connection: &Connection,
 ) -> DatabaseResult<Collection<A>> {
     A::query_on(connection)
-        .with_paths(&["posts:id,author_id,title", "posts.comments:id,subject_id,body"])?
+        .with_paths(&["posts:id,author_id,title", "posts.comments:id,post_id,body"])?
         .get_collection()
         .await
 }
@@ -1116,7 +1116,7 @@ pub async fn fill_missing_comments<A: Model>(
     authors: &mut Collection<A>,
 ) -> DatabaseResult<()> {
     authors
-        .load_missing_paths(&["posts:id,author_id", "posts.comments:id,subject_id,body"])
+        .load_missing_paths(&["posts:id,author_id", "posts.comments:id,post_id,body"])
         .await
 }
 ```

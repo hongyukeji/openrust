@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 嵌套预加载与列投影 {#lr06-eloquent-relationships-nested-projections}
+
+三语 `eloquent/relationships.md` 第 42 至 52 段共 33 个 Rust 片段在 Windows x64／Rust 1.99.0 核对。SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各新增两项实际消费者，整段合计每库 15 项，共 45 项通过，零失败、零忽略。核对类型化聚合、默认预加载、已加载数据补齐、限定列查询、显式筛选和模型集合自动加载。
+
+路径 `posts.comments` 以 `post_id` 匹配父记录。原示例投影 `subject_id` 时，实际存在的相关行未能回填。改为选出 `post_id` 后，三库均验证筛选命中的评论和空集合分支。三语内容、VitePress 及 Chrome `/`、`/docs/` 六项通过。消费者和站点回执为 `target/tmp/lr03-connection-lifecycle/relation-guide-nested-third.log`、`target/tmp/lr06-contracts/relation-guide-nested-site.log`。 [绑定查询与预加载](#lr06-eloquent-relationships-bound-eager)
+
 ## 2027-01-02 三语 Eloquent 绑定查询与预加载 {#lr06-eloquent-relationships-bound-eager}
 
 从三语 `eloquent/relationships.md` 核对第 25 至 41 段共 51 个 Rust 片段。Windows x64／Rust 1.99.0 在 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各新增五项消费者，连同前批每库 13 项，共 39 项通过，零失败、零忽略。核对默认计数和显式投影、多态目标的软删除、分组加载和缓存写回、方法注册与嵌套预加载合并、绑定父键筛选和更新、空与多行拒绝、限定中间表、嵌套存在性及每组限额。修正声明式穿透示例，`get()` 返回 `Vec<Deployment>`，沿用本来的查询调用。
