@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-01-E 在 Windows x64、Rust 1.99.0 的默认应用通过 55 项启动回归。完整预设及正式制品随目标组合冻结后复验。 [启动账本](audits/00-02/lr-01-macos-skeleton.md#rel-v01-startup-callbacks-windows)
+
 2027-01-01 LR-03 三库通过 purge 与管理器关闭共六项。Purge 保留活动事务及 sticky 路由，新池和旧池可独立使用及关闭。Shutdown 在等待之前停止借用，取消后仍关闭，归还已退役和按需连接后可重复等待。 [连接生命周期](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
 
 2027-01-01 LR-06 三语控制器章节补验 12 个 Rust 示例，按摘要复用 48 个 Rust 及九条 Artisan 命令证据。修正基础控制器路由注册签名，实测容器分发、单动作和浅层嵌套，SQLite 复验父子作用域。三语站点双前缀通过。 [三语控制器账本](audits/laravel-rust-navigation.md#lr06-controller-guide-examples)

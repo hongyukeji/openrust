@@ -1047,6 +1047,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01-C SMS 独立扩展。通过 `openrust-sms` 装配，默认不启用。已验启用及关闭、SQLite 数据库队列配文件缓存、无 Redis 的独立 Worker、重放防重和完整安装预览。未重跑的数据库、Redis 集群和发布平台矩阵见[短信账本](audits/06-06/sms-refactor.md)。
 - [x] LR-01-D 安装与扩展清单。B、C 变更后复核交互选择、完整预设、三语说明及生成源码，见[完整安装账本](audits/00-03/init-full.md)。最终制品安装归 P0-07。
 - [x] LR-01-E 显式启动被取消等待后可由后续 HTTP 接续。实测启动钩子只运行一次，应用释放后清理挂起的启动资源。[启动接续回归](audits/00-02/lr-01-macos-skeleton.md#explicit-boot-cancellation)
+- [x] LR-01-E Windows x64 默认应用复验同步回调、缓存、延迟启动与 HTTP／Artisan 失败传播，共 55 项通过。 [启动账本](audits/00-02/lr-01-macos-skeleton.md#rel-v01-startup-callbacks-windows)
 - [ ] LR-01-E 启动回调。同步构造、非 Send 回调及 Artisan 环境选择已通过 macOS 定向验收。延迟 Provider 启动配置和按需工厂已通过 Windows x64 定向验收。持续验证候选组合的配置缓存及发布平台，见[骨架账本](audits/00-02/lr-01-macos-skeleton.md)。
 - [ ] LR-01-F 交付。已推送的骨架及按需编译基线为 `897e882a7`。核对 B–E 的剩余差异与交付范围，验收相关批次并记录提交。
 

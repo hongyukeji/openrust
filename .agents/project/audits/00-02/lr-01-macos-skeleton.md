@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Windows 默认应用启动与配置缓存联验 {#rel-v01-startup-callbacks-windows}
+
+2027-01-01，Windows x64 MSVC，`9ef85a75a` 的应用和框架源码。按[固定基线](../../plans/laravel-rebuild-baseline.md)的框架 `e67594d1` 与骨架 `fbfe5334`，沿用[同步启动裁决](../rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth)。本轮 GitHub 原文访问受限，复用既有对照，未重新核对全部上游接口。
+
+隔离源码 `target/tmp/lr06-view/src`，守卫 `rel-v01-api`。Rust 和 Cargo 1.99.0，锁文件 SHA-256 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e`。执行 `cargo test --locked --offline -p openrust --test local_startup_callbacks --test config_cache --test deferred_lifecycle --test startup`，依次通过 3、7、18、27 项，零失败、零忽略、零过滤。日志为 `target/tmp/lr06-view/continuation-startup.log`。
+
+- 同步认证、路由和中间件回调捕获 `Rc`，构造完成后换线程启动及执行 Artisan。Provider 配置错误提前中止。延迟工厂、环境选择和缓存值在独立进程核实。
+- 验证缓存冻结、清除、自定义路径、损坏缓存保护和无效驱动拒绝发布。真实 HTTP 验证按需启动、跨应用隔离和失败脱敏。独立 Artisan 验证生成、命令退出码及错误传播。
+- 只计默认预设的开发构建。完整预设与最终生产制品仍依赖 P0-00 的目标组合和 P0-08 的冻结提交。
+
 ## 2026-12-31 Windows 维护状态的并发更新 {#rel-v01-windows-maintenance-file}
 
 Windows x64、Rust 1.99.0。在 `8f6709137` 基线，两个处于同一存储根的应用同时覆盖 `storage/framework/down`，其中一个 `activate` 返回 Windows `PermissionDenied`。32 组并发回归复现。原子文件操作探针也确认只提前关闭临时文件句柄仍会竞争。Windows 现在对暂时的拒绝访问或共享冲突在 100 毫秒内重试同一次原子替换，持续失败继续返回 I/O 错误，旧的完整状态留在原路径。 [原子移动接口](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) · [Laravel 文件维护模式契约](https://laravel.com/php/docs/13.x/configuration#maintenance-mode)
