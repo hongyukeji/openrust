@@ -816,7 +816,7 @@ pub async fn enabled_account_name(invoice: &Invoice) -> DatabaseResult<Option<St
 需要明確傳入父模型的關聯 API 可透過 `descriptor()` 呼叫。建立部署記錄時使用 `environment.deployments()`。透過專案的穿越關聯建立記錄時，錯誤會指出應使用的中間關聯。
 
 ```rust
-use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::database::DatabaseResult;
 use openrust::model::{HasMany, HasManyThrough, HasOneThrough, model};
 
 #[model]
@@ -851,7 +851,7 @@ pub struct Deployment {
     pub name: String,
 }
 
-pub async fn production(project: &Project) -> DatabaseResult<Collection<Deployment>> {
+pub async fn production(project: &Project) -> DatabaseResult<Vec<Deployment>> {
     project.deployments().filter(Environment::name.eq("production")).get().await
 }
 

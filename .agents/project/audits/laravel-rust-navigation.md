@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 绑定查询与预加载 {#lr06-eloquent-relationships-bound-eager}
+
+从三语 `eloquent/relationships.md` 核对第 25 至 41 段共 51 个 Rust 片段。Windows x64／Rust 1.99.0 在 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各新增五项消费者，连同前批每库 13 项，共 39 项通过，零失败、零忽略。核对默认计数和显式投影、多态目标的软删除、分组加载和缓存写回、方法注册与嵌套预加载合并、绑定父键筛选和更新、空与多行拒绝、限定中间表、嵌套存在性及每组限额。修正声明式穿透示例，`get()` 返回 `Vec<Deployment>`，沿用本来的查询调用。
+
+三语内容检查、VitePress 和 Chrome `/`、`/docs/` 六项通过，沿用 `6cc46be7d` Rustdoc。消费者及站点日志分别为 `target/tmp/lr03-connection-lifecycle/relation-guide-bound-second.log` 和 `target/tmp/lr06-contracts/relation-guide-bound-final-site.log`。 [多态与筛选](#lr06-eloquent-relationships-morph-filters)
+
 ## 2027-01-02 三语 Eloquent 多态关系、路径和聚合 {#lr06-eloquent-relationships-morph-filters}
 
 Windows x64／Rust 1.99.0 从 `eloquent/relationships.md` 核对第 11 至 24 段共 42 个三语 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各新增五项消费者，连同前十段每库八项通过，零失败、零忽略。实测类型化多态的创建、重新关联、工厂、未知别名拒绝，动态关系的继承和存在查询，关联列及具名路径筛选、通配别名、记录身份、加载及延迟聚合。在实际联结结果中确认匹配与空值。SQLite 读取整数求和，MySQL 与 PostgreSQL 返回精确十进制文本；延迟聚合保留无关的待保存字段。

@@ -816,7 +816,7 @@ The bound method returns a query across both tables. Call `sole()`, `cursor()`, 
 Use `descriptor()` for relation APIs that take the parent explicitly. Create deployments through `environment.deployments()`. Creating through the project's relationship returns an error that identifies the intermediate relationship.
 
 ```rust
-use openrust::database::{DatabaseResult, eloquent::Collection};
+use openrust::database::DatabaseResult;
 use openrust::model::{HasMany, HasManyThrough, HasOneThrough, model};
 
 #[model]
@@ -851,7 +851,7 @@ pub struct Deployment {
     pub name: String,
 }
 
-pub async fn production(project: &Project) -> DatabaseResult<Collection<Deployment>> {
+pub async fn production(project: &Project) -> DatabaseResult<Vec<Deployment>> {
     project.deployments().filter(Environment::name.eq("production")).get().await
 }
 
