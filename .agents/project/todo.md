@@ -1682,6 +1682,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
 - [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。六份 Blade 与三份语言文件示例也通过 Web 渲染和实际 422 响应。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)
+- [x] 三语 URL 章节 33 个 Rust 及三个 Blade 示例全部有实际消费者证据。补验模型和处理器链接、签名失败、请求级默认值、动作与嵌入资产。 [三语 URL 示例](audits/laravel-rust-navigation.md#lr06-url-guide-examples)
 - [x] 三语分页与服务提供者全部 51 个 Rust 示例通过。隔离 SQLite、HTTP 和 Blade 验证分页关系、游标和链接，修正分页视图返回类型。服务提供者通过注册、首个请求及事件触发消费者。 [分页与 Provider 证据](audits/laravel-rust-navigation.md#lr06-pagination-and-providers)
 - [x] 三语生命周期和限流全部六个 Rust 示例通过实际 Windows HTTP 与隔离应用。验证启动失败的健康状态、额度耗尽和恢复。 [生命周期与限流示例](audits/laravel-rust-navigation.md#lr06-lifecycle-rate-limiting)
 - [x] 三语视图的全部 Rust 示例及 Provider 启动共享数据通过本机实测。包含框架修复的候选按 REL-V01 重新冻结并复验。 [本机视图消费者](audits/laravel-rust-navigation.md#lr06-view-examples)

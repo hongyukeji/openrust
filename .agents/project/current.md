@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-06 补验三语 URL 章节 24 个 Rust 与三个 Blade 示例，复用此前九个 Rust 示例。本章 33 个 Rust 与三个 Blade 示例均通过。实际 HTTP 覆盖模型与处理器链接、签名、请求默认值和嵌入资产。 [三语 URL 示例](audits/laravel-rust-navigation.md#lr06-url-guide-examples)
+
 2027-01-01 LR-03 在隔离三库通过模块级联合查询和 JSON 参数诊断共六项。覆盖联合去重、模型作用域、空输入延迟报错，以及四类序列化失败的调试脱敏、原始来源和事务可继续使用。 [三库联合与 JSON](audits/02-04/README.md#rel-v01-union-and-json-parameters)
 
 2027-01-01 在 SQLite 3.54.1、MySQL 8.4.13、PostgreSQL 18.7 通过九项 LR-03／LR-05 验收。覆盖借用保存点、动态排序与非法方向 HTTP 400，以及 Socialite 借用列表的绑定、读回和空列表。真实供应商登录继续按外部条件验收。 [三库查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)

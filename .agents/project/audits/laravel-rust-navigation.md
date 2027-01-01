@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语 URL 生成示例 {#lr06-url-guide-examples}
+
+Windows x64、Rust 1.99.0 从三语 URL 章节提取剩余每语八个 Rust 示例和一个 Blade 示例。27 项通过，零失败、零忽略。复用已通过的路径编码、资产回退和具名 `Uri` 九项，三语全部 33 个 Rust 示例及三个 Blade 示例均有实际证据。正文位置、Rust 例子的摘要和结果见 `target/tmp/lr06-contracts/url-guide-consumers-final.log`。 [此前九项](#lr06-container-and-entry-examples)
+
+HTTP 消费者回访按名模型 slug、处理器可选参数、域名路由、签名和临时链接，验证缺少模型字段、无签名和修改受签数据时的结果。请求内的语言默认值未泄漏到应用作用域。动作地址实际访问返回 204，验签谓词仅忽略已声明的查询项，错误渲染返回 403。绑定消费者验证显式优先级之后仍先执行 URL 默认值中间件。Blade 使用与 Rust 相同的嵌入资产版本 URL，实际请求返回 CSS。 [路由及签名专项](00-02/lr-02-routing.md#rel-v01-handler-links) · [固定 URL 章节](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/urls.md)
+
 ## 2027-01-01 三语验证规则目录 {#lr06-validation-rule-catalog}
 
 Windows x64、Rust 1.99.0。逐语从 `the-basics/validation.md` 提取尚未验收的 65 个 Rust 代码块，在真实 HTTP 内核、隔离 SQLite 和公开验证入口运行 195 项，零失败、零忽略。复用此前每语 17 项的证据，本章每语 82 个 Rust 代码块均已有消费者记录，三语共 246 项。相同代码在三语分别提取，日志记录各自正文位置和摘要。支持平台和驱动组合沿用专项账本。
@@ -273,7 +279,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `requests.md` | `the-basics/requests.md` | 三语全部 54 个 Rust 示例和补充主机契约通过。覆盖原生 Axum 往返、查询、精确 JSON、代理和主机限制及真实 multipart 和文件落盘。 [请求示例与主机契约](#lr06-requests-and-routing) |
 | The Basics | `validation.md` | `the-basics/validation.md` | 三语 246 个 Rust 示例均有实际消费者证据。声明式和程序化规则、数据库、multipart、错误袋、回跳及本地化均已验证。其他数据库和目标平台按专项验收。 [三语规则目录](#lr06-validation-rule-catalog) · [稀疏列表](00-02/lr-02-validation.md#rel-v01-sparse-set-members) |
 | The Basics | `responses.md` | `the-basics/responses.md` | 三语全部 123 个 Rust 示例已有 HTTP 内核运行证据，覆盖 JSON、流式正文、条件缓存、Cookie、文件、视图及重定向。 [本章示例及消费者](#lr06-response-and-session-followup) · [此前响应构造与流式示例](#lr06-http-response-examples) |
-| The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 验证类型化处理器链接、通配符斜杠、有序重复查询、编码、签名、过期拒绝和模型字段重定向。其他 URL 入口按专题复验。 [处理器链接补验](00-02/lr-02-routing.md#rel-v01-handler-links) · [三语浏览器](#lr06-configuration-and-handler-urls) |
+| The Basics | `urls.md` | `the-basics/urls.md` | 三语全部 33 个 Rust 与三个 Blade 示例已有实际消费者证据。HTTP 与 Artisan 补验类型化处理器链接、通配符、有序重复查询及到期拒绝。 [三语 URL 示例](#lr06-url-guide-examples) · [处理器链接补验](00-02/lr-02-routing.md#rel-v01-handler-links) · [三语浏览器](#lr06-configuration-and-handler-urls) |
 | The Basics | `session.md` | `the-basics/session.md` | 三语正文 18 个 Rust 示例在当前候选通过 HTTP，会话缓存、按会话阻塞和自定义驱动均有实际消费者。真实三库会话到期、并发和加密沿用专项证据。 [三语会话示例](#lr06-response-and-session-followup) · [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |
 | The Basics | `cookies.md` | `the-basics/requests.md#cookies` | 真实 HTTP、Artisan 教程和测试客户端已验设置、加密回传、指定路径删除、重定向 Cookie 和无效 Cookie 响应。应用密钥轮换及旧值撤销另有会话消费者。 [Cookie 设置与回传](00-02/lr-02-routing.md#响应-cookie-构造与回传) · [会话密钥轮换](00-02/lr-02-authentication.md#2026-12-18-密钥轮换与凭据撤销) |
 | The Basics | `csrf.md` | `the-basics/csrf.md` | 当前候选的三语配置示例通过，默认 Web 缺令牌或令牌错配返回 403，正确令牌和排除路径通过。历史路由缓存、子域和代理继续按各自账本与源码版本跟踪。 [当前三语 CSRF 实测](#lr06-response-and-session-followup) · [中间件排除](00-02/lr-02-routing.md#按类型排除路由中间件) |
