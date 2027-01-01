@@ -1,5 +1,19 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 搜索同步缩短等待窗口与派发失败恢复 {#rel-v01-search-debounce-retention}
+
+2027-01-01，Windows x64、Rust 1.99.0，`1375e96de` 加本批回归。按[固定基线](../../plans/laravel-rebuild-baseline.md)及 `7837d40d8` 的 `queue/debounce.rs`、`search/sync.rs` 既有对照核实本仓 `search/queued.rs`。沿用新旧记录保留期取较大值、入队失败恢复原记录的实现。复查 `e67594d1` 的 `crates/search/src/search/sync.rs:565–620` 和 `crates/queue/src/queue/debounce.rs`。固定版将手动同步的延迟设为零，本仓另外保留历史任务标识以识别迟到投递。
+
+`search_write_sync::shorter_search_windows_keep_superseded_and_restored_claims_until_delivery` 用独立 SQLite、数组缓存及记录型搜索引擎，先按 86400 秒窗口入队三个任务，再把延迟与最长等待均调为一秒。第一条记录手动替换成功，第二条用拒绝插入的触发器模拟队列表不可写。先执行立即可用的任务，再将应用时钟推进一小时并把三个旧任务调至可领取，模拟延迟投递。三次 `queue:work --once` 分别核对剩余数量和索引写入。前两个旧任务未写索引，恢复的最后一个任务只写一次。另验提交重读、回滚、重试、零等待以及文件缓存的独立进程领取。未模拟真实等待一天。
+
+另增 `search_worker_compares_uuid_values_and_retries_unreadable_claims`。文件缓存中的大写无连字符 UUID 仍认作同一任务。损坏 UUID 或保留期非正的记录不能阻止投递，另一有效 UUID 可以阻止旧任务。破坏文件后读取失败，本次 Worker 不写索引且任务仍在队列。恢复文件后再领取，核对最终写入和空队列。对照 `typed_queue_job::typed_job_debounce_keeps_latest_per_key`，普通任务同样按 UUID 值比较，默认策略在缓存读取失败时仍可执行。两个路径都模拟队列表写入失败并验证原持有者继续生效。
+
+守卫 `rel-v01-api`。定向日志为 `target/tmp/lr06-view/current-search_write_sync.log` 和 `current-typed_queue_job.log`。
+
+`cargo test --locked --offline -p openrust-framework --test search_write_sync` 按连接拆分。默认 9 项及 MySQL、PostgreSQL 各 1 项 `model_write_sync` 通过。新增故障注入限于 SQLite，三库共同核对写入、回读与回滚。见 `second-six.log`、`second-{mysql,postgres}-search_write_sync.log` 及[普通任务记录](../06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 工厂预热后的种子与唯一值历史 {#rel-v01-factory-cached-seed}
 
 2027-01-01，Windows x64 MSVC，Rust 1.99.0。以 `1375e96de` 为基线，对照[固定版工厂随机源](#faker-application-seed)，保留 `Faker::seed` 与可失败的 `Faker::seed_factory`。新增断言先在启动后的应用作用域创建模型，记录唯一布尔值，再通过 `__with_application` 注入测试名。比较冷启动和缓存命中的前两个模型值，同时验证首次显式设种、测试名变化、重放及重新设种后唯一值仍被占用。复查 `e67594d1` 的 `crates/database/src/model/faker.rs:96–116、156、300、492–511`。原生百分比以 100 为上限，普通 UUID 用 v4，ULID 用应用时钟。本仓另保留可选参数和文件名 v3。
@@ -539,9 +553,9 @@ Pennant 库、`features` 和 `typed_middleware` 的严格 Clippy、全仓 879 �
 
 ### LR-03 搜索同步去重保留期
 
-关联 LR-04：对照固定框架 `queue/debounce.rs` 的 `get::<JobId>`，通用 Worker 与搜索同步按 UUID 值比较。搜索记录还要求正保留期。损坏记录告警并忽略；缓存读取故障时通用任务继续，搜索同步仍传播错误供重试。派发失败时通用任务清理自身标记的错误不再静默丢弃。待真实 Worker 验收。
+关联 LR-04：对照固定框架 `queue/debounce.rs` 的 `get::<JobId>`，通用 Worker 与搜索同步按 UUID 值比较。搜索记录还要求正保留期。损坏记录告警并忽略；缓存读取故障时通用任务继续，搜索同步仍传播错误供重试。派发失败时通用任务清理自身标记的错误不再静默丢弃。[Worker 缓存故障与 UUID 验收](#rel-v01-search-debounce-retention)
 
-对照 7837d40d8 crates/queue/src/queue/debounce.rs 与 crates/search/src/search/sync.rs，搜索与通用队列共用保留期计算，Worker 开始执行只清除等待起点。替换任务不缩短既有保留期，派发失败恢复原记录。待真实 Worker 验证跨五分钟的延迟旧任务、配置缩短、手动同步和派发失败；未编译。
+对照 7837d40d8 crates/queue/src/queue/debounce.rs 与 crates/search/src/search/sync.rs，搜索与通用队列共用保留期计算，Worker 开始执行只清除等待起点。替换任务不缩短既有保留期，派发失败恢复原记录。[长窗口与失败恢复实测](#rel-v01-search-debounce-retention)
 
 ### LR-03 Redis 命名连接
 

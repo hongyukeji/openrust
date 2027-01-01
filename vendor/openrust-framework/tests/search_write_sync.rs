@@ -1342,6 +1342,179 @@ async fn search_worker_reloads_claims_across_processes() {
 }
 
 #[tokio::test]
+async fn search_worker_compares_uuid_values_and_retries_unreadable_claims() {
+    use openrust::cache::{Cache, Value as Cached};
+
+    let shared = tempfile::tempdir().unwrap();
+    let root = shared.path();
+    std::fs::File::create(root.join("search.sqlite")).unwrap();
+    let (mut app, recording) = queued_app(Some(root), false).await;
+    create_search_tables(&app).await;
+    let db = app
+        .app()
+        .scope(async { Db::connection(None).unwrap() })
+        .await;
+    let worker = [
+        "queue:work",
+        "database",
+        "--queue=search",
+        "--once",
+        "--sleep=0",
+        "--memory=0",
+    ];
+    for (id, case, writes) in [
+        (1, "compact", 1),
+        (2, "invalid", 2),
+        (3, "superseded", 2),
+        (4, "expired", 3),
+        (5, "unreadable", 4),
+    ] {
+        let key = app
+            .app()
+            .scope(async {
+                add_entry(id, case, true).await.unwrap();
+                let raw = db
+                    .table("jobs")
+                    .value::<String>("payload")
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let payload: Value = serde_json::from_str(&raw).unwrap();
+                let key = payload["data"]["debounce"].as_str().unwrap();
+                let Cached::Json(mut claim) = Cache::get(key).await.unwrap().unwrap() else {
+                    panic!("搜索同步记录必须是 JSON")
+                };
+                assert_eq!(claim["latest"], payload["uuid"]);
+                match case {
+                    "compact" => {
+                        claim["latest"] = json!(
+                            payload["uuid"]
+                                .as_str()
+                                .unwrap()
+                                .replace('-', "")
+                                .to_uppercase()
+                        )
+                    }
+                    "invalid" => claim["latest"] = json!("invalid-id"),
+                    "superseded" | "expired" => {
+                        claim["latest"] = json!("00000000-0000-4000-8000-000000000001");
+                        if case == "expired" {
+                            claim["retention_seconds"] = json!(0);
+                        }
+                    }
+                    "unreadable" => {}
+                    _ => unreachable!(),
+                }
+                assert!(
+                    Cache::put(key, &Cached::Json(claim), Duration::from_secs(600))
+                        .await
+                        .unwrap()
+                );
+                key.to_owned()
+            })
+            .await;
+        let release = "UPDATE jobs SET available_at = 0";
+        if case == "unreadable" {
+            // 文件读取失败与可读取的非法标识不同。恢复原文件后由 Worker 重试。
+            let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, key.as_bytes());
+            let file = digest
+                .as_ref()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
+            let path = root.join("cache/entries").join(format!("{file}.record"));
+            let original = std::fs::read(&path).unwrap();
+            std::fs::write(&path, b"invalid cache record").unwrap();
+            app.app()
+                .scope(async { assert!(Cache::get(&key).await.is_err()) })
+                .await;
+            db.unprepared(release).await.unwrap();
+            app.artisan(worker).await.assert_successful();
+            assert_eq!(recording.changes(), writes - 1);
+            assert_eq!(db.table("jobs").count().await.unwrap(), 1);
+            std::fs::write(path, original).unwrap();
+        }
+        db.unprepared(release).await.unwrap();
+        app.artisan(worker).await.assert_successful();
+        assert_eq!(recording.changes(), writes, "{case}");
+        assert_eq!(
+            recording.fields("site_entries", id).is_some(),
+            case != "superseded"
+        );
+        assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+    }
+}
+
+#[tokio::test]
+async fn shorter_search_windows_keep_superseded_and_restored_claims_until_delivery() {
+    use openrust::time::ToSpan;
+
+    let (mut app, recording) = queued_app(None, false).await;
+    create_search_tables(&app).await;
+    let db = app
+        .app()
+        .scope(async {
+            add_entry(1, "replaced", true).await.unwrap();
+            let mut entry = add_entry(2, "stale", true).await.unwrap();
+            entry.title = "restored".into();
+            entry.save().await.unwrap();
+            let db = Db::connection(None).unwrap();
+            assert_eq!(db.table("jobs").count().await.unwrap(), 3);
+            let config = app.app().config().unwrap();
+            config.set("search.debounce_for", json!(1)).unwrap();
+            config.set("search.max_wait", json!(1)).unwrap();
+            search::sync(Entry::query().filter(Entry::id.eq(1_i64)))
+                .await
+                .unwrap();
+            db.unprepared(
+                "CREATE TRIGGER reject_search BEFORE INSERT ON jobs \
+             BEGIN SELECT raise(abort, 'queue unavailable'); END",
+            )
+            .await
+            .unwrap();
+            let rejected = search::sync(Entry::query().filter(Entry::id.eq(2_i64))).await;
+            db.unprepared("DROP TRIGGER reject_search").await.unwrap();
+            assert!(rejected.is_err());
+            assert_eq!(db.table("jobs").count().await.unwrap(), 4);
+            db
+        })
+        .await;
+
+    let args = [
+        "queue:work",
+        "database",
+        "--queue=search",
+        "--once",
+        "--sleep=0",
+        "--memory=0",
+    ];
+    app.artisan(args).await.assert_successful();
+    assert_eq!(recording.changes(), 1);
+    assert_eq!(
+        recording.fields("site_entries", 1).unwrap()["title"],
+        "replaced"
+    );
+
+    // 越过短窗口的五分钟保留期。两个旧任务应跳过，只有恢复的任务可写入。
+    app.app().travel(1.hour());
+    db.unprepared("UPDATE jobs SET available_at = 0")
+        .await
+        .unwrap();
+    for remaining in [2, 1] {
+        app.artisan(args).await.assert_successful();
+        assert_eq!(recording.changes(), 1);
+        assert_eq!(db.table("jobs").count().await.unwrap(), remaining);
+    }
+    app.artisan(args).await.assert_successful();
+    assert_eq!(recording.changes(), 2);
+    assert_eq!(
+        recording.fields("site_entries", 2).unwrap()["title"],
+        "restored"
+    );
+    assert_eq!(db.table("jobs").count().await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn queued_search_models_are_reloaded_by_artisan_after_commit() {
     let (mut app, recording) = queued_app(None, false).await;
     create_search_tables(&app).await;

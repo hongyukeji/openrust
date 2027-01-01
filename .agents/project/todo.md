@@ -1421,8 +1421,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：实测 MariaDB 原生驱动的向量绑定、空值、非有限分量及 SQLite、MySQL 拒绝路径。 [向量账本](audits/02-04/README.md#rel-v01-native-vector-bindings)
 - [x] LR-03：PostgreSQL／pgvector 和 MariaDB 验证混合搜索排名窗口、SQL 次数、空页和自定义分页参数。 [搜索账本](audits/02-04/README.md#rel-v01-search-hybrid-windows)
 - [x] LR-03：Search 整体注册配置、驱动工厂延迟初始化及原类型借用、错类型拒绝、初始化后拒绝替换、跨应用隔离与 JSON 配置缓存读回均通过实际消费者。 [搜索配置消费者](audits/02-04/README.md#search-runtime-cached-consumers)
-- [ ] LR-03/04：集中验收通用任务及搜索同步在无效 UUID、等价 UUID 表示、有效替代、缓存故障与派发回滚时的 Worker 行为。
-- [ ] 搜索同步：验证长窗口任务替换、配置缩短和派发失败后恢复原去重记录。[搜索账本](audits/02-04/README.md#lr-03-搜索同步去重保留期)
+- [x] LR-03/04 普通任务和搜索同步均验证无效 UUID、等价写法、合法替换、缓存故障和派发回滚。 [搜索同步](audits/02-04/README.md#rel-v01-search-debounce-retention) · [普通任务](audits/06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)
+- [x] 搜索同步：SQLite 实测长窗口替换、缩短配置和派发失败后恢复去重记录。 [搜索同步账本](audits/02-04/README.md#rel-v01-search-debounce-retention)
 - [x] LR-03 Redis 具名连接、TTL 与原生消费者。独立 Redis 8.12.0 通过三种 TTL 返回、过期快捷入口、脚本缓存、类型化连接、管道、事务失败、独占阻塞连接及订阅重连。 [实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
 - [x] LR-03 Redis 模块级快捷命令。实际 HTTP 覆盖字符串、计数器、哈希、列表、集合、有序集合和多键读删，核对与旧门面共用键前缀。集群与正式部署继续沿运行环境账本验收。 [实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
 - [ ] 类型化搜索配置已接入骨架，待集中验收配置缓存、亚秒派发、最长等待、重复导入和事务回滚。 [开发记录](audits/02-04/README.md#lr-03-类型化搜索配置)
