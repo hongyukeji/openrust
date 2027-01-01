@@ -1,5 +1,12 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 无效 JSON 键的写入和 Eloquent 主键失败 {#rel-v01-invalid-json-keys}
+
+2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架源码运行独立消费者。原生 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过两项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/json-failure-three-drivers-final.log`。
+
+- 位置绑定经实际查询将 `Value::json(Vec<u8>)` 解码为 JSON 数组。含元组键的 JSON 序列化失败后，写入返回类型化编码错误且表仍为空。原事务继续写入合法值，提交后再从连接读回。
+- Eloquent 的整数主键列表与排除列表拒绝无效 JSON 值，批量查找在准备阶段拒绝含非法值和重复项的输入。字符串主键保留未能编码的绑定，查询预览隐藏原始消息。SQLite 和 MySQL 拒绝参数，PostgreSQL 驱动错误保留原始编码来源且查询诊断不暴露该值。两张实际表的正常主键查询随后仍通过。SQL Server、替代驱动及连接模式仍按各自矩阵记录。
+
 ## 模块级联合查询与 JSON 参数诊断 {#rel-v01-union-and-json-parameters}
 
 2027-01-01 以 `952b1fec5` 的框架源码在 Windows x64、Rust 1.99.0 运行独立消费者。原生 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过两项，共六项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/query-contract-three-engines-final.log`。
@@ -396,7 +403,7 @@ LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 
 
 Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Debug 隐藏错误原文，类型化绑定保留 serde_json 错误来源和原始 Display，已在三库验证。Eloquent 整数列表通过 deferred_raw 报错，批量查找在去重前拒绝失败值，字符串主键保留失败值交给驱动。Eloquent 主键和失败写入使用独立待办。 [三库证据](#rel-v01-union-and-json-parameters)
 
-对照 7837d40d8 db/neutral/value.rs 新增 db::Value::json，沿用 RawJson 并新增隐藏 InvalidJson 分支传递序列化失败。涉及类型化和位置参数、原生及 SQLx 驱动、模拟预备和 SQL Server。database_query_template.rs 补字节数组和非法键事务用例，待编译及实库验证。
+对照 7837d40d8 db/neutral/value.rs 新增 db::Value::json，沿用 RawJson 并新增隐藏 InvalidJson 分支传递序列化失败。位置绑定的字节数组解码、非法键写入、事务后续写入和模型键已实测三库。原生驱动以外的组合分别跟踪。 [三库证据](#rel-v01-invalid-json-keys)
 
 对照 7837d40d8 db/neutral/temporal.rs guard_postgres。原生和 SQLx 二进制日期及时间戳按 2000 年纪元检查加法范围，TIME 限于一天内，保留微秒。database_time_boundary.rs 补无穷、24 点、合法列和空值混合读取，待编译及 PostgreSQL 双驱动实测。
 
