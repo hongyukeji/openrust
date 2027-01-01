@@ -1,5 +1,15 @@
 # 06-06 邮件与通知
 
+## Slack 安装回调、表单和敏感字段 {#rel-v01-slack-installation-callback}
+
+对照固定框架的[工作区安装](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/slack/install.rs#L101)。`mail_notifications::slack_installation_checks_session_state_before_exchanging_the_code` 通过 `openrust::slack::authorize_url` 核对主机、路径以及含加号、空格与 `&` 的 state、client_id 和两个 scope。应用夹具在 Web 路由中取出并消费会话 state。无会话或错误 state 返回 403，错误 state 已删除，出站请求数仍为零。正确 state 交换授权码后返回 204，且不保留 state。
+
+使用 `Http::prevent_stray_requests` 和应用 HTTP 替身，验证 POST 地址、表单类型及实际解码结果。成功响应还原工作区、权限与 Webhook，Debug 隐藏令牌和地址。业务拒绝不暴露响应机密，缺少 access_token 时返回对应错误。该验证在本机 HTTP 内核和出站替身内完成，没有联系真实 Slack。工作区实测须获授权应用、可用回调和测试账户。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`six-mail.log` 48 项通过，3 项专用夹具忽略，另筛去 1 项依赖外部服务的组合。`six-notification.log`、`six-mysql-notification_store.log` 和 `six-postgres-notification_store.log` 的具名通知存储各通过 1 项。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 生成通知与骨架 User 的即时、队列和门面投递 {#rel-v01-generated-notification-smtp}
 
 2027-01-01，与[分段邮件投递](#rel-v01-generated-mail-smtp)使用同一应用制品和 SMTP 夹具。执行 `make:notification InvoicePaid`、`make:notification OrderConfirmed --markdown`，再 `stub:publish`，将已发布的 Markdown 通知模板主题设为 `Custom Override` 后生成 `OverrideNotice`。Rust 消费者按路径引入实际生成的三份源码和骨架 `app/models/user.rs`，复用生成的 Blade 模板与独立 SQLite 任务表。
@@ -123,9 +133,9 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 参照 7837d40d8 notifications/src/slack/interaction.rs。slack::interactions 对原始正文验签后解析动作，#[slack::action] 同时注册动作和队列任务，Worker 解密恢复。回复暂用本地 SlackMessage，类型化按钮、菜单与 Message 仍需衔接，尚无实际 HTTP/Worker 通过证据。
 
-## LR-04 Slack 安装（待验）
+## LR-04 Slack 安装（实际工作区待验）
 
-对照 7837d40d8 notifications/src/slack/install.rs。新增 slack::authorize_url、install、Installation 和 Webhook。复用应用 HTTP 表单和超时，禁止跟随重定向，隐藏请求载荷和调试输出中的令牌与 Webhook URL。应用持有并校验 state。待实际 HTTP 回调及授权工作区验收。
+对照 7837d40d8 notifications/src/slack/install.rs。新增 slack::authorize_url、install、Installation 和 Webhook。复用应用 HTTP 表单和超时，禁止跟随重定向，隐藏请求载荷和调试输出中的令牌与 Webhook URL。应用持有并校验 state。[HTTP 回调与出站替身](#rel-v01-slack-installation-callback)已验，授权工作区未验。
 
 ## LR-04 Slack 配置（待验）
 

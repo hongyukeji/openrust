@@ -5341,6 +5341,118 @@ async fn advance_delivery_retry(db: &openrust::database::Connection, queue: &str
 }
 
 #[tokio::test]
+async fn slack_installation_checks_session_state_before_exchanging_the_code() {
+    use http::StatusCode;
+    use openrust::{
+        contracts::session::Session as _,
+        http::client::Response as ClientResponse,
+        slack,
+        support::facades::Http,
+        testing::{MakesHttpRequests, TestApp},
+    };
+
+    fn callback(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let saved = request.session_mut()?.pull("slack_state");
+            let query =
+                url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
+                    .collect::<std::collections::HashMap<_, _>>();
+            let Some(state) = saved.as_ref().and_then(Json::as_str) else {
+                return Ok(Response::empty(StatusCode::FORBIDDEN));
+            };
+            if query.get("state").map(|v| v.as_ref()) != Some(state) {
+                return Ok(Response::empty(StatusCode::FORBIDDEN));
+            }
+            let Some(code) = query.get("code") else {
+                return Ok(Response::empty(StatusCode::BAD_REQUEST));
+            };
+            let installed = slack::install(code).await.unwrap();
+            assert_eq!(installed.bot_token, "private-bot-token");
+            assert_eq!(installed.team_id, "T42");
+            assert_eq!(installed.scopes, ["chat:write", "incoming-webhook"]);
+            assert_eq!(installed.webhook.as_ref().unwrap().channel_id, "C42");
+            let debug = format!("{installed:?}");
+            assert!(!debug.contains("private-bot-token") && !debug.contains("private-webhook"));
+            Ok(Response::empty(StatusCode::NO_CONTENT))
+        })
+    }
+
+    let mut fixture = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"key":"a".repeat(32)})),
+                    ("session".into(), json!({"driver":"array"})),
+                    (
+                        "services".into(),
+                        json!({"slack":{"client_id":"id+42","client_secret":"private&secret"}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/slack/callback", callback)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    fixture.boot().await.unwrap();
+    let app = fixture.app();
+    app.scope(async {
+        let link = slack::authorize_url("token& +", ["chat:write", "incoming-webhook"]).unwrap();
+        let link = url::Url::parse(&link).unwrap();
+        assert_eq!(link.origin().ascii_serialization(), "https://slack.com");
+        assert_eq!(link.path(), "/oauth/v2/authorize");
+        let fields = link.query_pairs().collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(fields["state"], "token& +");
+        assert_eq!(fields["scope"], "chat:write,incoming-webhook");
+        assert_eq!(fields["client_id"], "id+42");
+        assert_eq!(fields.len(), 3);
+        Http::prevent_stray_requests(true).unwrap();
+        Http::fake(|request| {
+            assert_eq!(request.method(), http::Method::POST);
+            assert_eq!(request.url().as_str(), "https://slack.com/api/oauth.v2.access");
+            assert_eq!(request.headers()["content-type"], "application/x-www-form-urlencoded");
+            let fields = url::form_urlencoded::parse(request.body().unwrap().as_bytes().unwrap())
+                .collect::<std::collections::HashMap<_, _>>();
+            assert_eq!(fields["client_id"], "id+42");
+            assert_eq!(fields["client_secret"], "private&secret");
+            let body = match fields["code"].as_ref() {
+                "code&+" => json!({"ok":true,"access_token":"private-bot-token","team":{"id":"T42"},
+                    "scope":"chat:write,,incoming-webhook","incoming_webhook":{"channel_id":"C42","url":"https://example.test/private-webhook"}}),
+                "rejected" => json!({"ok":false,"error":"private&secret"}),
+                "missing" => json!({"ok":true}),
+                _ => panic!("意外的授权码"),
+            };
+            Some(ClientResponse::from_json(StatusCode::OK, &body))
+        }).unwrap();
+    }).await;
+    let path = "/slack/callback?state=token%26+%2B&code=code%26%2B";
+    MakesHttpRequests::get(app, path).await.assert_status(403);
+    MakesHttpRequests::get(app, path)
+        .with_session(json!({"slack_state":"wrong"}))
+        .await
+        .assert_status(403)
+        .assert_session_missing("slack_state");
+    app.scope(async { Http::assert_sent_count(0).unwrap() })
+        .await;
+    MakesHttpRequests::get(app, path)
+        .with_session(json!({"slack_state":"token& +"}))
+        .await
+        .assert_status(204)
+        .assert_session_missing("slack_state");
+    app.scope(async {
+        for (code, reason) in [("rejected", "拒绝"), ("missing", "access_token")] {
+            let error = slack::install(code).await.unwrap_err();
+            assert!(error.to_string().contains(reason));
+            assert!(!format!("{error:?}").contains("private&secret"));
+        }
+        Http::assert_sent_count(3).unwrap();
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_plaintext() {
     use axum::response::IntoResponse as _;
     use std::sync::atomic::{AtomicBool, Ordering};

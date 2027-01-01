@@ -1550,7 +1550,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：实测类型化通知替身嵌套、跨应用隔离、独立通知宏、邮件短信与 Slack 多接收人、重复渠道、整批地址校验、无效队列、延迟和回滚。
 - [ ] LR-04：接续类型化通知派发入口，验收独立渠道宏、加密队列、Slack 路由转换、凭据脱敏、工作区令牌覆盖和缺失路由跳过。
 - [ ] LR-04：验收 Slack 类型化按钮、菜单、Markdown 转义、签名和时间窗口、非法表单、动作解码、依赖注入、加密队列与交互回复。
-- [ ] LR-04：验证 Slack OAuth 安装链接编码、回调 state、表单、令牌脱敏、拒绝与缺字段；实际安装需授权工作区。
+- [x] LR-04 Slack OAuth 链接编码、会话 state 消费、出站表单、令牌与 Webhook 脱敏、拒绝与缺字段。 [安装回调](audits/06-06/README.md#rel-v01-slack-installation-callback)
+- [ ] LR-04 实际 Slack 工作区安装须有获准应用、工作区及回调地址。取得授权后核对真实回调、令牌和受控频道送达。 [安装回调](audits/06-06/README.md#rel-v01-slack-installation-callback)
 - [ ] LR-04：验证 Slack 配置加载、调试脱敏、无效配置及 Bot/Webhook 超时。
 - [ ] LR-04：通过 Worker 验证 Slack Bot 和 Webhook 的临时错误、永久拒绝、脱敏、令牌优先级及显式重试覆盖。
 - [x] LR-04：独立 Artisan Worker 验证邮件和通知邮件的永久拒绝、408/409/429/503、失败记录及通知重试配置覆盖。附件超限沿用 25 MiB 实测，正式供应商按真实服务范围验收。 [重试矩阵](audits/06-06/README.md#rel-v01-mail-worker-retry) · [附件限额](audits/06-06/README.md#remote-attachment-size-limit)
