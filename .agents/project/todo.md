@@ -1382,9 +1382,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
 - [ ] LR-03：实测终端命令、HTTP 与伴随服务退出顺序、无数据库解析及借出连接超时，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：实测具名连接作用域、播种、并行测试库和 Fortify、Passport 消费者，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测 purge 对在途事务、旧句柄、读写路由及连接池释放的影响，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测 purge 的在途事务、旧句柄、新池、sticky 路由和独立关闭。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
 - [ ] LR-03：实测连接配置副本、各驱动设置往返与迁移器读取，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测数据库管理器关闭、取消等待、旧连接归还及驱动组合，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测数据库管理器关闭、取消等待、已退役和按需连接归还后重试等待。其他驱动按目标矩阵验收。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
 - [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：运行时连接配置替换、移除和 shutdown 已实现。复验按需连接隔离、旧句柄和其他驱动组合，见 [查询账本](audits/02-04/README.md)。
 - [x] PostgreSQL 预备语句命中复用原键。实际 PostgreSQL 核对 16／17 个参数、参数类型、LRU 和失效恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)

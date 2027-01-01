@@ -1,5 +1,12 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 连接 purge 与管理器关闭 {#rel-v01-connection-purge-and-shutdown}
+
+2027-01-01 从 `9ef85a75a` 接续。Windows x64／Rust 1.99.0 使用原生 SQLite 3.54.1、项目独占 MySQL 8.4.13 和 PostgreSQL 18.7，三库各两项通过，零失败、零忽略。SQLite 以两个文件标记读写池，MySQL、PostgreSQL 以会话设置和服务器连接 ID 识别各池。日志为 `target/tmp/lr06-contracts/lr03-connection-pools-second.log`。
+
+- `purge("primary")` 后重取的基础句柄在活动事务内仍使用旧会话，读到尚未提交的写入。事务提交后，新句柄使用新池，保留 sticky 写路由，旧句柄继续可用。单独关闭旧池会拒绝旧句柄查询，新池继续读回已提交的值。复用 SQLite 既有物理关闭、重连及旧池回收证据。 [既有连接测试](#2026-12-18-三库分段写入和事务故障)
+- `shutdown()` 在等待前拒绝新借用，取消等待仍保持关闭。旧池和按需池已经借出的连接都可继续查询并结束事务。归还各连接后再次等待成功，重复关闭成功。关闭后的注册、按需连接和旧句柄重连均无法取得连接。其他驱动和目标部署按环境矩阵跟踪。
+
 ## 原生向量查询的绑定、空值与搜索路径 {#rel-v01-native-vector-bindings}
 
 2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架库复验四个独立消费者，零失败、零忽略。使用项目 Docker 夹具和本机已有的 PostgreSQL 18.4／pgvector 0.8.2、MariaDB 11.8.10、MySQL 8.4.13 镜像，另执行原生 SQLite 3.54.1。日志为 `target/tmp/lr06-contracts/native-vectors-confirmed.log`。
@@ -388,11 +395,11 @@ Rust 1.99.0 在 Docker Desktop Linux x86_64 使用 `cargo test --locked --releas
 
 LR-03 具名连接签名影响：对照 7837d40d8 的 db.rs 和 tests/database_management.rs，管理器 connection、purge、disconnect 将同时接收 &str 与 Option<&str>。泛型参数不再对 Some(&String) 做隐式解引用，迁移 Fortify、Passport、关系、播种、并行测试库和 SQL 用例到显式切片。保留 ConnectionResolverInterface、Db 门面原签名。
 
-对照 7837d40d8 的 db.rs 和 tests/database_management.rs，purge 不再主动 disconnect 或删除事务身份，后续句柄复用读写路由状态。database_query_template 增加事务内重新解析、旧池可用与新池隔离断言，尚未编译或运行。
+对照 7837d40d8 的 db.rs 和 tests/database_management.rs，purge 保留事务身份及后续句柄的读写路由状态。三库补验事务内重新解析、旧池继续可用、新池隔离和独立关闭。 [三库证据](#rel-v01-connection-purge-and-shutdown)
 
 对照 7837d40d8 的 db.rs、tests/database_management.rs，新增 DatabaseManager::configuration(name)，读取副本不建池。配置仓库的驱动专用参数由 Source::Configured 保存，运行时注册的 ConnectionConfig 延迟至连接解析时转换。迁移器内部配置仓库入口改名 repository。database_query_template 新增副本修改、移除和无效 URL 断言，尚未运行。
 
-对照 7837d40d8 的 db/pools.rs 与 tests/database_management.rs，DatabaseManager::shutdown 在调用时关闭连接池，等待时回收在用连接，登记按需、已替换及重建的连接池。SQL Server 增加租约等待。database_query_template 新增 SQLite 原生事务、旧 SQLx 连接、取消与再次等待用例。尚未编译和运行。
+对照 7837d40d8 的 db/pools.rs 与 tests/database_management.rs，DatabaseManager::shutdown 在调用时关闭连接池，等待时回收在用连接，登记按需、已替换及重建的连接池。SQLite、MySQL、PostgreSQL 已补验取消、归还及再次等待。 [三库证据](#rel-v01-connection-purge-and-shutdown)
 
 对照 7837d40d8 的 db.rs、tests/database.rs，add_connection/remove_connection 使用管理器内的覆盖表，注册变更淘汰角色缓存，构建后核对版本。事务作用域以单独身份匹配，替换保留、移除重建隔离。database_query_template 增补 SQLite 活动事务与旧句柄用例，未编译或运行。跨驱动及测试库场景待核，shutdown 未完成。
 
