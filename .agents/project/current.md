@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-04 工作流默认配置复验 37 项，含签名恢复、Artisan 运维、替身、存储故障与独立 Worker 接管。 [工作流复验](audits/06-04/lr-04-workflows.md#rel-v01-jan-workflow-consumers)
+
 2027-01-01 LR-03 补验搜索同步从一天窗口缩短至一秒，验证手动替换、队列表写入失败后的恢复和迟到任务防重。 [搜索同步账本](audits/02-04/README.md#rel-v01-search-debounce-retention)
 
 2027-01-01 LR-04 验证事件声明 at_dispatch 时立即判断，数据库队列仍可等待提交。SQLite、MySQL 和 PostgreSQL 复验回滚、保存点、普通监听器、异常钩子与独立 Worker。 [事件账本](audits/06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)

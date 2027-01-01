@@ -1,5 +1,15 @@
 # LR-04 持久化工作流契约
 
+## 持久化工作流的默认应用与独立 Worker {#rel-v01-jan-workflow-consumers}
+
+2027-01-01，Windows x64、Rust 1.99.0。基于 `1375e96de` 加本批回归，复核[固定版工作流示例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/workflows.md#resume-urls)和[恢复测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/workflows.rs#L140)。本仓测试使用 `openrust::workflow` 和 Artisan 入口。守卫 `rel-v01-api` 执行 `cargo test --locked --offline -p openrust-framework --test workflow_store -- --nocapture`，37 项通过。两个独立 Worker 和追踪子进程入口由父测试调用。记录在 `target/tmp/lr06-view/second-workflow.log`。
+
+- 内存及 SQLite 验证签名链接恢复等待中的运行、令牌改派后不会恢复另一运行、HTTP 取消，以及替身只记录已提交启动。队列模型可重载，替身保留快照。
+- Artisan 验证列表筛选、查看、缺失编号、按名称及数量取消、归档与清理。恢复预演不产生写入，实际扫描处理已到期的运行。
+- 独立进程验证存储异常后重试、租约未能释放时的到期接管、进程中断、唤醒确认丢失及重复通知。已完成步骤不会重复产生副作用。此处没有把单机多进程计作跨物理主机。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 事件判断时机与队列连接的提交策略 {#rel-v01-queued-dispatch-commit}
 
 2027-01-01，Windows x64 MSVC、Rust 1.99.0。以 `1375e96de` 为基线，沿用[固定框架](../../plans/laravel-rebuild-baseline.md)及 `7837d40d8` 的 `events/src/event/mod.rs` 和 `queued.rs` 对照记录。核对 `event::invoke_listener` → `push` → 数据库队列，保留事件与连接分别决定判断和写入时机的契约。复查 `e67594d1` 的 `crates/events/src/event/mod.rs:486–510`、`event/queued.rs:212–224` 和 `docs/events.md` 的示例，确认事件级标记决定同步派发时的监听器等待策略。
