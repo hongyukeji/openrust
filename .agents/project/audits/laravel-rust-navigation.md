@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语测试入门与原生并行入口 {#lr06-testing-getting-started-examples}
+
+以 `6f919147d` 的三语 `testing/getting-started.md` 为起点，核对每语六段 Rust 和十一条命令的正文一致性。Windows x64／Rust 1.99.0 复用同一构建产出的应用与框架库。Rust 消费者发现并运行九项，包含实测启动钩子收到调用方解析的令牌、所有测试宏示例、应用工厂、HTTP `/up` 和 Faker 回放。
+
+实际 Artisan 启动 Cargo 子进程并转交参数。普通模式透传测试环境，原生并行模式验证列举不运行、精确匹配、两个独立子令牌、失败返回 1 和未知选项拒绝。执行正文各并行选项，三库复用、重建、删除及禁用的实际语义复用 [ParallelTesting 专项](facade-alignment/upstream-entries.json)。两条 `make:test` 实际生成源文件，复验重名拒绝及强制覆盖。把生成源按正文声明为独立 feature／unit 模块，由实际 Cargo 列举，再跑正文三个 Cargo 命令。工作区命令针对隔离消费者工作区执行。
+
+构建守卫 `lr03-connection-lifecycle`，日志 `target/tmp/lr03-connection-lifecycle/testing-getting-started-final.log`。三语站点与 Rustdoc 在 `/`、`/docs/` 六项 Chrome 检查通过，日志 `target/tmp/lr06-contracts/testing-guide-site.log`。原生 Linux、数据库测试策略的自动装配及取消时的异步清理继续跟踪。
+
 ## 2027-01-02 三语 Eloquent 工厂完整复验 {#lr06-eloquent-factories-guide-examples}
 
 以 `a49537e42` 加本批文档为输入，逐字核对三语 `eloquent/factories.md` 的 154 段 Rust 示例，每语正文代码一致。Windows x64／Rust 1.99.0 复用已验框架库，SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各跑 17 项实际消费者，合计 462 个原样片段、51 项通过，零失败及忽略。
@@ -490,7 +498,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals`、`the-basics/blade.md#date-helpers` | Rust 适配。原生 UTC 时钟、Jiff 导出、Prelude 的 `ToSpan`、`Dates`、`ExactDuration`、`Moment`、应用时间位移及模板日期辅助入口已通过 HTTP、旧测试时钟回归和三语检查。原生队列延迟通过三库，其余时间参数待核对。 [时钟验收](07-01/README.md#lr-04-原生-utc-时钟) |
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 实际 HTTP 处理器和六组 Cargo 目标已验 Prelude 的转写、缩写、词形与换行，包含多语、重复空白及边界。所有辅助方法和标识符入口按各自示例继续核对。 [原生字符串消费者](laravel-rust-v030-delta.md#原生字符串的缩写与换行) |
-| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 部分对应。三语测试入门已核对 `create()` 与 `try_create()` 的共享预检。Windows x64／Rust 1.99.0 的 `refuses_production_and_never_migrates_an_existing_database` 通过。服务替换启动顺序和测试时钟按专项记录复验。 [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
+| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 三语测试入门的全部 Rust 片段和命令已验，含 Windows x64 原生并行、生成源及 Cargo 发现。`create()` 与 `try_create()` 的共享预检已有实测，其他测试子章节按各消费者记录复验。 [三语测试入门](#lr06-testing-getting-started-examples) · [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
 
 2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 

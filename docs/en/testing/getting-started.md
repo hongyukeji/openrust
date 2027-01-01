@@ -56,7 +56,7 @@ When `view.compiled` is enabled, the process creates `original_path/test_<token>
 
 The application binding enables these defaults. A standalone `testing::ParallelTesting::new` remains a bare lifecycle service; use `with_default_isolation()` when creating a custom replacement that should retain the standard isolation behavior.
 
-The current native adapter uses an isolated process per test, rather than keeping a worker alive across multiple cases. Existing owned MySQL fixtures still create and clean their own databases. Automatic database-testing strategy integration, asynchronous hook/database cleanup on cancellation, and native Linux/Windows process acceptance remain separate open items; they are not provided by the lifecycle API alone.
+The native runner starts an isolated process for each test. Owned MySQL fixtures create and clean their own databases. Windows x64 acceptance covers test discovery, exact filtering, distinct child tokens and failure status. Native Linux process acceptance, automatic wiring of database-testing strategies and asynchronous cleanup on cancellation remain open.
 
 Test-case teardown invokes registered cleanup callbacks without preparing cache prefixes or compiled-view paths again; configuration changes made by the test remain visible to those callbacks.
 

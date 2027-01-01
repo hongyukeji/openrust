@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 三语测试入门的 18 个 Rust 片段和正文命令通过隔离消费者。Windows x64 实测 Artisan 并行发现、独立令牌、失败退出及生成测试的 Cargo 发现和执行。 [测试入门验收](audits/laravel-rust-navigation.md#lr06-testing-getting-started-examples)
+
 2027-01-02 HTTP 测试客户端、异常与响应 24 个目标通过 183 项。新回归覆盖同时发送的请求副本、两次 303 后的报告顺序、最终渲染错误和静默错误隔离。[响应验收](audits/00-02/lr-02-http-testing.md#rel-v01-response-redirect-report)
 
 2027-01-02 修复扩展命令文件和频道声明丢失、应用无法移除扩展中间件两处问题。Windows 实测双扩展、提前建内核、路由缓存和纯命令启动。构造回调仍同步运行，执行时看不到稍后注册的成员。[装配实测](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-http)
