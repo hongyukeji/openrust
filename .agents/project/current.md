@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-03 在 PostgreSQL／pgvector 和 MariaDB 验证混合排名窗口、隐藏记录筛选、回表次数、空页及自定义分页。SQLite 复验拒绝路径。 [搜索账本](audits/02-04/README.md#rel-v01-search-hybrid-windows)
+
 2027-01-01 LR-04 通过五条 HTTP 路由验证同步邮件预览、手写与派生邮件、原分段邮件及传输隔离。类型化替身已验嵌套、错配、事务、延迟和附件。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
 
 2027-01-01 LR-02 通过 Artisan 和 HTTP 验证启动前 swap 与 TestApp::instance 的先后顺序、具体类型和 trait 独立替换，以及移除替身后的失败恢复。 [服务替换](audits/00-02/lr-02-http-testing.md#rel-v01-testing-instance-order)

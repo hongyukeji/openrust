@@ -4,6 +4,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, Json},
     model::{Model, create, model},
+    pagination::PageOptions,
     routing::Router,
     search::{self, Searchable},
     testing::TestApp,
@@ -30,6 +31,78 @@ async fn nearest() -> Result<Json<Vec<i64>>, HttpError> {
     Ok(Json(ids))
 }
 
+async fn ranked_page() -> Result<Json<Vec<i64>>, HttpError> {
+    let page = Note::search("travel")
+        .hybrid()
+        .weights(1.0, 2.0)
+        .limit(1)
+        .paginate_with(PageOptions {
+            page_name: "rank",
+            total_using: Some(&|| Ok(Some(7))),
+            per_page_using: Some(&|total| {
+                assert_eq!(total, 7);
+                Ok(Some(2))
+            }),
+            ..PageOptions::default()
+        })
+        .await?;
+    assert_eq!(page.total(), 7);
+    assert_eq!(page.page_name(), "rank");
+    Ok(Json(page.items().iter().map(|note| note.id).collect()))
+}
+
+async fn verify_ranked_windows() {
+    let db = Db::connection(None).unwrap();
+    db.enable_query_log();
+    let check_queries = |expected| {
+        let queries = db.get_query_log();
+        assert_eq!(queries.len(), expected);
+        db.flush_query_log();
+    };
+    let ranked = || Note::search("travel").hybrid().weights(1.0, 2.0);
+    // 文本和向量各取一次主键，只有非空窗口才回表。
+    assert_eq!(ranked().limit(2).keys().await.unwrap(), [2, 1]);
+    check_queries(2);
+    assert_eq!(ranked().first().await.unwrap().unwrap().id, 2);
+    check_queries(3);
+    let notes = ranked().limit(2).get().await.unwrap();
+    assert_eq!(notes.iter().map(|note| note.id).collect::<Vec<_>>(), [2, 1]);
+    check_queries(3);
+    let first = ranked().simple_paginate(2).await.unwrap();
+    assert_eq!(first.items().len(), 2);
+    assert!(first.has_more_pages());
+    check_queries(3);
+    let last = ranked().simple_paginate(2).page(2).await.unwrap();
+    assert_eq!(last.items()[0].id, 3);
+    assert!(!last.has_more_pages());
+    check_queries(3);
+    let empty = ranked().paginate(2).page(3).await.unwrap();
+    assert_eq!(empty.total(), 3);
+    assert!(empty.items().is_empty());
+    check_queries(2);
+    let zero = ranked()
+        .paginate_with(PageOptions {
+            total: Some(0),
+            ..PageOptions::default()
+        })
+        .await
+        .unwrap();
+    assert!(zero.items().is_empty());
+    check_queries(2);
+    assert!(
+        ranked()
+            .paginate_with(PageOptions {
+                page: Some(u64::MAX),
+                per_page: Some(2),
+                ..PageOptions::default()
+            })
+            .await
+            .is_err()
+    );
+    check_queries(2);
+    db.disable_query_log();
+}
+
 fn application(connection: Value) -> TestApp {
     let app = TestApp::create(|builder| {
         builder
@@ -54,6 +127,7 @@ fn application(connection: Value) -> TestApp {
             })
             .with_route_files(Routing::default().api(|router: &mut Router| {
                 router.get("/nearest-notes", nearest);
+                router.get("/ranked-notes", ranked_page);
                 Ok(())
             }))
     })
@@ -148,7 +222,7 @@ async fn database_vectors_are_written_and_ranked_through_application_entrypoints
                 .await?;
                 create!(Note {
                     id: 4_i64,
-                    title: "holiday",
+                    title: "travel hidden",
                     visible: false
                 })
                 .await?;
@@ -170,8 +244,14 @@ async fn database_vectors_are_written_and_ranked_through_application_entrypoints
         .unwrap()
         .assert_ok()
         .assert_exact_json(json!([1, 2]));
+    app.get("/api/ranked-notes?rank=2&page=1")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_exact_json(json!([3]));
     app.app()
         .scope(async {
+            verify_ranked_windows().await;
             let semantic = Note::search("travel").semantic().min_similarity(0.75);
             let page = semantic.paginate(1).page(2).await.unwrap();
             assert_eq!(page.total(), 2);

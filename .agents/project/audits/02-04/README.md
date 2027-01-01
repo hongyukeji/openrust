@@ -1,5 +1,15 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 混合搜索排名窗口与回表次数 {#rel-v01-search-hybrid-windows}
+
+2027-01-01，基于 `1375e96de` 及本批测试，Windows x64 MSVC、Rust 1.99.0。按[固定基线](../../plans/laravel-rebuild-baseline.md)和此前 `7837d40d8` 的 `crates/search/src/search/query.rs` 对照记录，复核本仓 `SearchBuilder::database_ranking`、`ranked_models` 与各公开终端。保持现有融合规则和 OpenRust 的 `paginate_with` 入口。复查 `e67594d1` 的 `crates/search/src/search/query.rs:394–480`、`tests/search.rs` 与 `docs/search.md`。融合主键可直接解码，分页使用完整候选集，简单分页额外读取一项。
+
+- `cargo test --locked --offline -p openrust-framework --test search_database_vectors` 使用项目隔离夹具，本机镜像为 `pgvector/pgvector:0.8.2-pg18-bookworm` 和 `mariadb:11.8.10-noble`。PostgreSQL 18.4 创建 vector 扩展并确认 0.8.2。各库显式映射 `TEST_SEARCH_DATABASE_VECTOR_URL` 并设置 `REQUIRE_SEARCH_DATABASE_VECTOR=1`，逐库执行 `database_vectors_are_written_and_ranked_through_application_entrypoints`。SQLite 另验不支持向量时查询和导入均被拒绝。
+- 实际 Artisan 导入三条可见记录，隐藏记录即使命中文本也不进入排名。查询日志核对两次候选主键读取，`keys`、空页及零总数无需回表，`first`、限量 `get` 和简易分页各增加一次回表。首尾页核对多读一条与顺序，偏移量溢出被拒绝。
+- HTTP 内核请求同时给出 `rank=2&page=1`，总数回调返回 7，页长解析器据此取 2，直接读取限制 1 未截短排名窗口，返回第三条记录。另经 Worker 复验更新后重新索引。使用本地嵌入回调，未请求外部模型。日志在 `target/tmp/lr06-view/` 的 `second-pgvector-search_database_vectors.log`、`second-mariadb-search_database_vectors.log`、`early-pgvector.log` 及 `early-mariadb.log`。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 事务分页、类型化诊断与手动事务消费者 {#rel-v01-transaction-pagination-and-typed-diagnostics}
 
 2027-01-01，Windows x64／Rust 1.99.0 使用包含 `957fc3234` 的框架库。原生 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各两项通过，共六项，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/transaction-query-contracts.log`。
@@ -486,9 +496,9 @@ Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Deb
 
 对照 7837d40d8 db/neutral/value.rs，Query::bind_parameter 的 NativePositional 分支在通用文本转换前处理 Vector。MariaDB 小端 f32 编码、分量校验及 NULL 已实库往返，普通 MySQL 与 SQLite 已复验绑定拒绝。 [四库向量证据](#rel-v01-native-vector-bindings)
 
-## LR-03 混合搜索排名窗口（待验）
+## LR-03 混合搜索排名窗口
 
-对照 7837d40d8 的 crates/search/src/search/query.rs:394，SearchBuilder 混合模式直接解码融合键，get/first 按限制回表，分页按排名切片，简单分页多读一条；本地 paginate_with 复用选列规则和分页校验。未编译，待 PostgreSQL pgvector、MariaDB 向量实际 HTTP 消费者核对排序、SQL 次数、作用域、空页、溢出和自定义总数。
+对照 7837d40d8 的 crates/search/src/search/query.rs:394，SearchBuilder 混合模式直接解码融合键，get/first 按限制回表，分页按排名切片，简单分页多读一条；本地 paginate_with 复用选列规则和分页校验。已在两种向量数据库核对排序、查询次数、作用域、空页、溢出和自定义总数。[排名窗口实测](#rel-v01-search-hybrid-windows)
 
 ## LR-05 Socialite 提供商查询绑定
 
