@@ -1,5 +1,13 @@
 # LR-02 类型化验证
 
+## 2027-01-01 类型化 ULID 的原始输入 {#typed-ulid-submitted-text}
+
+从 `c358c2613` 接续。三语验证指南的设备示例复现，`str::Ulid` 先经 Serde 解码并重新序列化，超出 128 位的提交文本已被归一化，自动格式规则因此漏报。与 UUID 的原值校验做法一致，ULID 标量规则现在优先使用投影所保存的提交文本，无原值时仍检查当前值。固定 Laravel Rust 说明类型化标识符与对应格式规则使用相同的格式要求。 [固定验证契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md#formats)
+
+Windows x64、Rust 1.99.0，在已有的实际 TCP 用例中用 JSON 和表单测试合法最大值以 `7` 开头，以及以 `8` 和 `9` 开头的溢出值。合法值按原类型返回，溢出值报告 `key` 的标准 ULID 错误。构建守卫先用 Cargo `--list` 验证目标发现，再执行七个目标，50 项零失败、零忽略。完整命令和输出为 `target/tmp/lr06-view/typed-ulid-fixed.log`。 [三语目录验收](../laravel-rust-navigation.md#lr06-validation-rule-catalog)
+
+最终隔离源码核对 5,137 份 Rust 文件、Rust 模板、清单及锁文件与工作区内容相符。守卫全仓格式检查核对 879 个 Cargo 目标，工作区全目标严格 Clippy 退出 0。首次检查触及磁盘硬停线，守卫持锁释放 37,048,459,264 字节后沿用原工作流复跑。最终记录为 `target/tmp/lr06-view/typed-ulid-final-retry.log`。
+
 ## 2026-12-31 集合成员的稀疏列表路径 {#rel-v01-sparse-set-members}
 
 在 `56c2b6223` 的原生 Windows x64 和 Rust 1.99.0 上复现，表单中集合的某个列表成员从稀疏的 `arrays[7][3]` 解码并转换为集合内的实际成员后，错误路径变成 `arrays.7.0`。框架先按提交项匹配去重后的成员，再递归恢复已确认有序的列表的原始数字键，规则继续读取该成员的解码和转换值。保留 JSON 普通下标、表单映射的原始键及已有不透明解码器的投影边界。固定 Laravel Rust 同样将提交项传入成员投影，并以实际提交顺序关联有序列表。 [固定集合和列表投影](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/decoded.rs#L1283-L1346)

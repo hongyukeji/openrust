@@ -697,6 +697,8 @@ JSON 中的型別化清單也接受使用這類鍵的物件。例如，`{"items"
 
 使用 `str::Uuid`、`str::Ulid` 或標準函式庫的 IP 位址型別可以接收解析後的值，並自動套用對應的格式規則。
 
+ULID 驗證會檢查正規化前的提交文字。即使欄位型別是 `str::Ulid`，首字元也必須是 `0` 到 `7` 之間的數字。
+
 ```rust
 use std::net::Ipv6Addr;
 
@@ -1148,7 +1150,8 @@ async fn store(form: ValidatedFormRequest<StoreUser>) -> Result<Response, HttpEr
 }
 
 fn register() -> Result<(), RoutingError> {
-    Route::post("/users", store)
+    Route::post("/users", store)?;
+    Ok(())
 }
 ```
 

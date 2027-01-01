@@ -697,6 +697,8 @@ A domain may end with one DNS root dot, as in `https://example.test./`. Leading 
 
 Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.
 
+ULID validation checks the submitted text before normalization. The first character must be a digit from `0` to `7`, including for fields typed as `str::Ulid`.
+
 ```rust
 use std::net::Ipv6Addr;
 
@@ -1148,7 +1150,8 @@ async fn store(form: ValidatedFormRequest<StoreUser>) -> Result<Response, HttpEr
 }
 
 fn register() -> Result<(), RoutingError> {
-    Route::post("/users", store)
+    Route::post("/users", store)?;
+    Ok(())
 }
 ```
 

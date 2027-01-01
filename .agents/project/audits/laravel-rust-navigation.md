@@ -1,5 +1,20 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语验证规则目录 {#lr06-validation-rule-catalog}
+
+Windows x64、Rust 1.99.0。逐语从 `the-basics/validation.md` 提取尚未验收的 65 个 Rust 代码块，在真实 HTTP 内核、隔离 SQLite 和公开验证入口运行 195 项，零失败、零忽略。复用此前每语 17 项的证据，本章每语 82 个 Rust 代码块均已有消费者记录，三语共 246 项。相同代码在三语分别提取，日志记录各自正文位置和摘要。支持平台和驱动组合沿用专项账本。
+
+| 批次 | 本轮通过 | 本机消费者 |
+| --- | ---: | --- |
+| 类型、文本、数值、时间、标识符、存在和条件 | 72 | 构造值、`Valid`、原请求保留、三态字段、变换、严格未知键、密码与原生邮箱 |
+| 程序化和自定义规则 | 51 | Fluent builder、规则工厂、数组位置、复合规则、请求感知、扩展、错误消息、邮箱及密码模式 |
+| 数据库规则与表单入口 | 39 | 模型列命名连接、表规则、模型写入、拒绝后零新增行、路由模型隔离、当前用户排除、授权和表单注册 |
+| 上传、编码、错误与回跳 | 33 | MIME 与图片尺寸、multipart 别名、文件数据、Base64、UTF-7、错误翻译、敏感旧输入、错误袋和命名路由 |
+
+设备示例发现类型化 ULID 在归一化后漏验溢出，已修复并回归。表单请求注册示例改为处理返回的 `RegisteredRoute`，并验证注册后的 HTTP 入口。可复跑日志在 `target/tmp/lr06-contracts/`，依次为 `validation-catalog-assembled.log`、`validation-rule-objects-assembled.log`、`validation-db-examples-integrated.log` 和 `validation-remaining-cases-final.log`。 [ULID 修复](00-02/lr-02-validation.md#typed-ulid-submitted-text) · [此前 51 项](#lr06-cache-and-validation)
+
+修订正文通过 VitePress 构建、三语内容检查及 Chrome 的 `/`、`/docs/` 六项检查。两个前缀均检查类型化格式与表单请求锚点，站点 API 沿用 `6cc46be7d` 的既有导出。日志为 `validation-current-site.log` 的构建步骤和 `validation-current-browser.log`。生成表单请求和规则、发布模板以及生成后 HTTP 消费沿用 29 次 Artisan 实测。 [生成器证据](testing-rust.md#windows-artisan-tutorials)
+
 ## 2027-01-01 REL-V01 文档候选 6cc46be7d {#rel-v01-6cc46be7d-docs}
 
 从 `6cc46be7d88e978c973352eb0c507a910e773d7e` 的 Git 归档冻结源码。源码归档 SHA-256 为 `1e3e1f04a9a5973fdb6381867645ab255d289ec5121557ce9528aee9e98d9a80`，锁文件为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e`。用 Windows x64、Rust 1.99.0 从锁定工作区全特性导出，MySQL 用框架 feature 单独生成。39 个库、4,378 个源码指纹和 14,561 个 API 文件通过导出。API `build-info.json` SHA-256 为 `fd55cd8cc36105f6761ddfae25187d5bc9b82a6bf0a870d15b57d35a7c36e7ad`。
@@ -254,7 +269,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `handlers.md` | `the-basics/controllers.md` | 函数、处理器参数和同步响应用真实 HTTP 验证。按值 `Request`、类型化路由参数和容器服务经过实际应用。第三方提取器通过 `AxumParts`、`AxumBody` 接入，直接把第三方类型写入签名的上游入口继续跟踪。 [按值请求](00-02/lr-02-routing.md#处理器按值接收-request) · [参数与服务](00-02/lr-02-routing.md#路由参数与服务抽取组合) · [第三方提取器](00-02/lr-02-routing.md#第三方-axum-抽取器适配) |
 | The Basics | `middleware.md` | `the-basics/middleware.md` | 三语全 24 个 Rust 示例通过 HTTP，含路由抽取、命名限流、组追加、输入规范化、Tower 层与正文边界。提前关停及在线部署按原账本。 [中间件正文实测](#lr06-middleware-and-errors) · [HTTP 中间件回归](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | The Basics | `requests.md` | `the-basics/requests.md` | 三语全部 54 个 Rust 示例和补充主机契约通过。覆盖原生 Axum 往返、查询、精确 JSON、代理和主机限制及真实 multipart 和文件落盘。 [请求示例与主机契约](#lr06-requests-and-routing) |
-| The Basics | `validation.md` | `the-basics/validation.md` | 三语 51 项实际示例验证声明式条件、嵌套列表或映射、金额精度和表单错误袋。专项补验金额确认、键碰撞与稀疏下标，复用密码旧输入脱敏。继续核对规则目录剩余示例。 [三语消费者](#lr06-cache-and-validation) · [稀疏列表](00-02/lr-02-validation.md#rel-v01-sparse-set-members) |
+| The Basics | `validation.md` | `the-basics/validation.md` | 三语 246 个 Rust 示例均有实际消费者证据。声明式和程序化规则、数据库、multipart、错误袋、回跳及本地化均已验证。其他数据库和目标平台按专项验收。 [三语规则目录](#lr06-validation-rule-catalog) · [稀疏列表](00-02/lr-02-validation.md#rel-v01-sparse-set-members) |
 | The Basics | `responses.md` | `the-basics/responses.md` | 三语全部 123 个 Rust 示例已有 HTTP 内核运行证据，覆盖 JSON、流式正文、条件缓存、Cookie、文件、视图及重定向。 [本章示例及消费者](#lr06-response-and-session-followup) · [此前响应构造与流式示例](#lr06-http-response-examples) |
 | The Basics | `urls.md` | `the-basics/urls.md` | 真实 HTTP 与 Artisan 验证类型化处理器链接、通配符斜杠、有序重复查询、编码、签名、过期拒绝和模型字段重定向。其他 URL 入口按专题复验。 [处理器链接补验](00-02/lr-02-routing.md#rel-v01-handler-links) · [三语浏览器](#lr06-configuration-and-handler-urls) |
 | The Basics | `session.md` | `the-basics/session.md` | 三语正文 18 个 Rust 示例在当前候选通过 HTTP，会话缓存、按会话阻塞和自定义驱动均有实际消费者。真实三库会话到期、并发和加密沿用专项证据。 [三语会话示例](#lr06-response-and-session-followup) · [会话到期与清理](00-02/lr-02-authentication.md#2026-12-18-常驻内核会话标识与到期边界) |

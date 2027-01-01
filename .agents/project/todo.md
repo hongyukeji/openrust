@@ -1315,7 +1315,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 类型化校验在标准 `Vec` 部分解码时按提交位置检查成功成员。真实 HTTP 验证 JSON、稀疏表单、去重集合及自定义解码重排。 [有序列表部分解码](audits/00-02/lr-02-validation.md#ordered-list-partial-decoding)
 - [x] 类型化校验在可恢复的部分解码中保留比较条件需要的成功字段默认值。真实 HTTP 验证 JSON、稀疏表单和查询，以及占位与实际提交的区别。 [部分解码的条件默认值](audits/00-02/lr-02-validation.md#recovered-conditional-defaults)
 - [x] 类型化校验在部分解码中按类型化映射键关联恢复成员。真实 HTTP 验证 IPv6 展开写法、等价键冲突以及 JSON、表单和查询条件。 [部分解码的映射键](audits/00-02/lr-02-validation.md#recovered-typed-map-keys)
-- [ ] 类型化验证。复核 HTTP 方括号解析、嵌套和相邻字段、候选值与严格 JSON 差异、数据库写入、邮箱规则及 builder 命名。 [阶段证据](audits/todo-2026-12-16.md#记录-951)
+- [x] 类型化验证。HTTP 方括号解析、嵌套和相邻字段、候选值与严格 JSON 差异复用原证据。验证规则目录补验数据库写入、邮箱、规则构造器和标识符原值校验。 [三语消费者](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog) · [阶段证据](audits/todo-2026-12-16.md#记录-951)
 - [ ] HTTP 测试应用与异常响应。除下列服务替换和时钟专项外，复核响应契约、客户端组合和实际消费者。 [阶段证据](audits/todo-2026-12-16.md#记录-952)
 
 - [ ] 路由表处理器目标。核对 MiniJinja 默认装配、配置、模板助手和路由表导出，补 macOS 及交付组合。 [阶段证据](audits/todo-2026-12-16.md#记录-964)
@@ -1681,6 +1681,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 6. LR-06 三语文档与交付准备
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
+- [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)
 - [x] 三语分页与服务提供者全部 51 个 Rust 示例通过。隔离 SQLite、HTTP 和 Blade 验证分页关系、游标和链接，修正分页视图返回类型。服务提供者通过注册、首个请求及事件触发消费者。 [分页与 Provider 证据](audits/laravel-rust-navigation.md#lr06-pagination-and-providers)
 - [x] 三语生命周期和限流全部六个 Rust 示例通过实际 Windows HTTP 与隔离应用。验证启动失败的健康状态、额度耗尽和恢复。 [生命周期与限流示例](audits/laravel-rust-navigation.md#lr06-lifecycle-rate-limiting)
 - [x] 三语视图的全部 Rust 示例及 Provider 启动共享数据通过本机实测。包含框架修复的候选按 REL-V01 重新冻结并复验。 [本机视图消费者](audits/laravel-rust-navigation.md#lr06-view-examples)

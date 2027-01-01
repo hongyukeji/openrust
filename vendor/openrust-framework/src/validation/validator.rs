@@ -1536,10 +1536,14 @@ impl Validator {
                 None
             }
             (Kind::Scalar(rule), Some(value)) => {
-                let value = if matches!(rule.name(), "allowed_keys" | "required_keys") {
-                    self.data.submitted_value(attribute)?.unwrap_or(value)
-                } else {
-                    value
+                let value = match rule {
+                    super::scalar_rules::ScalarRule::Ulid => {
+                        self.data.submitted_text(attribute).unwrap_or(value)
+                    }
+                    _ if matches!(rule.name(), "allowed_keys" | "required_keys") => {
+                        self.data.submitted_value(attribute)?.unwrap_or(value)
+                    }
+                    _ => value,
                 };
                 return Ok(if rule.passes(value)? {
                     Vec::new()

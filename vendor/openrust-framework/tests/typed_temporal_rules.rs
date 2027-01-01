@@ -300,6 +300,30 @@ async fn typed_date_rules_match_formats_and_compare_instants_over_tcp() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["previous"], "192.0.2.1");
 
+    for (key, expected) in [
+        ("7ZZZZZZZZZZZZZZZZZZZZZZZZZ", 200),
+        ("81ARZ3NDEKTSV4RRFFQ69G5FAV", 422),
+        ("9ZZZZZZZZZZZZZZZZZZZZZZZZZ", 422),
+    ] {
+        let mut payload = valid.clone();
+        payload["key"] = json!(key);
+        let form = form.map(|(name, value)| (name, if name == "key" { key } else { value }));
+        for request in [submit_window().json(&payload), submit_window().form(&form)] {
+            let response = request.send().await.unwrap();
+            let status = response.status();
+            let body: Value = response.json().await.unwrap();
+            assert_eq!(status, expected, "{key}: {body}");
+            if expected == 200 {
+                assert_eq!(body["key"], key);
+            } else {
+                assert_eq!(
+                    body["errors"]["key"],
+                    json!(["The key field must be a valid ULID."])
+                );
+            }
+        }
+    }
+
     let response = submit_window()
         .json(&json!({
             "active_on":"2024-02-30",
