@@ -5402,6 +5402,26 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     fs::write(&env_file, environment)?;
     let mut app = background_app(&env_file, &database)?;
     migrate_fixture(&mut app).await?;
+    // 分开轮询应用引导和请求场景，避免两者的临时值同时占用 Windows 测试线程栈。
+    Box::pin(verify_background_response(
+        case, window, app, env_file, database, upstream,
+    ))
+    .await
+}
+
+async fn verify_background_response(
+    case: BackgroundResponseCase,
+    window: &str,
+    mut app: TestApp,
+    env_file: std::path::PathBuf,
+    database: std::path::PathBuf,
+    upstream: tokio::task::JoinHandle<()>,
+) -> TestResult {
+    use BackgroundResponseCase::*;
+    let streaming = matches!(case, Stream);
+    let recovery = matches!(case, Recover | Expire);
+    let expiry = matches!(case, Expire);
+    let cancellation = matches!(case, Cancel);
     let token = "Bearer first-caller";
     let read_stream = |bytes: &[u8]| -> Vec<Value> {
         std::str::from_utf8(bytes)
@@ -5870,7 +5890,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "0.15"
         );
         let dispatch = report["usage"][0]["dispatch_started_at"].as_i64().unwrap();
-        let invoice = files.path().join("invoice.json");
+        let invoice = env_file.with_file_name("invoice.json");
         let attempt = report["usage"][0]["id"].as_str().unwrap();
         let mut statement = json!({
             "source":"fixture-invoice","statement_id":"expiry-wrong-provider","revision":1,

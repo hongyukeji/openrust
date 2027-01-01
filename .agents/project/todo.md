@@ -1814,10 +1814,11 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] **S15 Windows 后台广播。** 2027-01-01 复核专项记录和 `build.rs`。默认 PE 栈的独立夹具曾因栈溢出退出。应用 `main` 沿用 16 MiB 栈，既有 Debug 和 Release 验收都通过 Artisan 启动两个子进程，核对两条连接的凭据、模型和私有频道事件。调试夹具和应用结果分别见[队列与广播组合](audits/ai/todo.md#ai-sdk)。
 
-- **当前停点。** Responses 压缩、持久响应、输入条目分页与后台 JSON 的提交、查询、取消及终态结算已完成本地三库验收。后台批次的 HTTP、Artisan、计量和预算证据见[网关账本](audits/ai/gateway.md#responses-后台执行与终态结算)。E07 保持未完成。
+- **当前停点。** Responses 压缩、持久响应、输入条目分页、后台流式续读与后台 JSON 的提交、查询、取消及终态结算已完成本地三库验收。后台批次的 HTTP、Artisan、计量和预算证据见[网关账本](audits/ai/gateway.md#responses-后台执行与终态结算)。E07 保持未完成。
 
 - [x] **G22 本地兼容路径。** 专项账本已记录路由、开关、授权、账号隔离和相关三库回归。正式账号与资源协议继续见 G04、B01 和 E11。 [网关逐项待办](audits/ai/todo.md)
-- [ ] **接续 G04。** 核对后台流式创建和 `GET /v1/responses/{response_id}?stream=true&starting_after=…` 续读。沿用归属标识及原尝试，验收断流、重启、重复终帧和原费用快照。处理无人查询或上游过期后的证据恢复，逐项裁决完成时间窗费率和其他上游资源引用。以[网关逐项待办](audits/ai/todo.md)为准。
+- [x] **G04 后台流式响应本机复验。** 断流续读、重启、重复终帧、原费用快照、无人轮询恢复及明确过期。 [网关复验](audits/ai/gateway.md#rel-v01-windows-background-stack)
+- [ ] **接续 G04。** 仅返回 404 的生产上游过期信号、真实报价与账单、供应商实机回放及其余共享资源按[专项待办](audits/ai/todo.md)逐项核对。
 - [ ] **接续 E07 其余任务。** 从[逐项清单](audits/ai/todo.md)认领余项，按[原计划](plans/laravel-ai-sdk.md)的固定基线、批次顺序和关闭条件推进。核对 [SDK 契约账本](audits/ai/README.md)及[网关契约账本](audits/ai/gateway.md)。实机矩阵需相应生产上游权限、地区、模型或正式账单。
 
 ## 供应商专用能力

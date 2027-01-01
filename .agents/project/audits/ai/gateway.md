@@ -1,5 +1,15 @@
 # GW-00 网关端点账本
 
+## Windows 默认测试栈下的后台响应和流式续读 {#rel-v01-windows-background-stack}
+
+首轮 `six-{sqlite,mysql,postgres}-http.log` 在测试线程中溢栈。`gw-where.log` 定位到迁移夹具启动应用时。SQLite 对照组用 8 MiB 测试栈通过 5 项，单独装箱外层 future 仍失败。改为迁移完成后才构造并装箱 `verify_background_response`，账单路径仍在同一临时目录。未调整进程入口、网关业务或测试栈环境。独立 Worker 子进程保留既有 8 MiB 设置。
+
+回环供应商下实测创建流中断，按原响应标识和 `starting_after` 续读，重启及重复终帧后只结算原尝试一次。另覆盖重复查询、跨凭据拒绝、取消、无人轮询、暂时 404 和明确 410 过期。核对原计费快照和对账状态。未把暂时 404 视作永久过期证明。生产账户、报价和账单须取得授权后另验。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`six-search-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`seven-{sqlite,mysql,postgres}-http.log` 各 5 项通过，使用 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。`resource-all.log` 另通过资源归属、WebSocket、流式桥接等 10 项。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 `727d9a744` 修复 Responses 完成事件携带嵌套错误时泄露上游诊断的问题。`gateway_localizes_native_and_bridged_sse_errors` 在 18 语及瑞典语回退下验证原生和桥接流。`responses_websocket_reuses_upstream_and_discards_interrupted_connections` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各核对 39 条用量。两次冲突帧均返回脱敏错误，分别记录 73 个输入和 2 个输出 Token，下一次调用重新连接。使用本机回环上游，真实 OpenAI 项目与账单待验。
 
 `6cf2aca6f` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 运行 `http` 的 `xai_standalone_search_uses_request_rate_and_reported_cost`。Responses 搜索桥接遇到 SSE 错误事件、顶层错误或嵌套响应错误与完成帧冲突时，均返回 502，登记 `incomplete_stream`，应收为零。每库核对 13 条用量和 26 条费用记录。上游使用 HTTP 夹具，未核对供应商账单。

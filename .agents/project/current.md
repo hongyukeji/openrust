@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 G04 后台响应测试拆分启动和请求阶段，默认 Windows 测试线程栈下三库各通过 5 项。保留生产信号、报价账单及实机核对。 [网关复验](audits/ai/gateway.md#rel-v01-windows-background-stack)
+
 2027-01-01 LR-04 修正 Windows 绝对延迟测试的时间精度，首次 Redis 入队和链式后继均按毫秒向上取整。 [Redis 延迟](audits/06-04/lr-04-queue-dispatch.md#rel-v01-redis-absolute-precision)
 
 2027-01-01 LR-03 搜索配置已验证按选中引擎报错、亚秒最长等待和重复导入合并，Worker 写入最终版本。 [搜索配置](audits/02-04/README.md#rel-v01-search-subsecond-imports)
