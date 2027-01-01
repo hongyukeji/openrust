@@ -1536,7 +1536,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 任务组环境继承、空列表和不匹配、双运行器分钟选举与旧入口共锁。 [选举记录](audits/06-05/README.md#rel-v01-redis-runner-compatibility)
 - [x] LR-04：已有重叠锁的任务保留本分钟选举机会。独立 Artisan 在文件、Redis 和三库缓存通过跨分钟持锁及同分钟接手回归。 [调度选举](audits/06-05/README.md#overlap-before-runner-election)
 - [x] LR-04 同步跳过条件遵循调度准入顺序。Artisan 已验证任务、任务组和错误传播。 [同步跳过条件](audits/06-05/README.md#synchronous-skip-order)
-- [ ] LR-04：验证广播任务注册、匿名和类型化任务显示名、重试退避及 Reverb 拒绝响应，见 [06-04](audits/06-04/README.md)。
+- [x] LR-04 广播任务注册、匿名和类型化显示名、三次尝试与退避、Reverb 拒绝及失败清单。 [广播任务](audits/06-04/README.md#rel-v01-reverb-queued-delivery)
 - [x] LR-04 即时监听器错误被捕获后仍提交、广播顺序、嵌套事务回滚及队列监听器。 [三库提交时序](audits/06-04/README.md#rel-v01-event-failed-dispatch)
 - [x] LR-04：验证读穿盘回填失败报告、暂存清理、范围请求及元数据和流大小限制，见 [存储账本](audits/06-04/lr-04-storage.md)。
 - [x] LR-04：通过两个应用和 HTTP 实测 `mount`／`serve` 同名盘隔离、并发解析、旧句柄、延迟等待及签名上传下载。 [磁盘归属验收](audits/03-01/README.md#storage-signed-disk-owner)

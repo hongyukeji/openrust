@@ -1,5 +1,15 @@
 # 06-04 Worker、失败任务与队列中间件
 
+## 广播任务元数据与独立 Reverb Worker 拒绝分类 {#rel-v01-reverb-queued-delivery}
+
+对照[固定版广播投递](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/broadcast.rs#L208)。本仓沿用 `broadcast.deliver.v1`。`broadcasting` 从实际任务和 SQLite 队列载荷核对处理器名、广播类别、主题类型和显示名。类型化任务显示 Rust 类型，匿名任务显示 `export.progress`。两者最多尝试 3 次，退避 1 秒和 5 秒。保留普通事件各自的队列约定。
+
+`queued_delivery` 使用实际 `ReverbServiceProvider`、代理前缀 `/proxy`、本机 HTTP 端点和独立进程，每次执行 `queue:work db --once --tries=1`。400 不再重试，408、409、429 和 503 首次失败均释放预留并延后可用。503 两次手动提前可用时间后在第三次失败转入失败表。`queue:failed --json` 只列出 `event.400` 和 `event.503`。失败诊断不含密钥、签名参数及上游响应详情。回环协议验证未覆盖托管账户或跨主机拓扑。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`console-suite-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。`reverb-worker-all.log` 框架广播 17 项，扩展的 `client_options`、`queued_delivery` 和 `user_auth_contract` 各 1 项通过。另一个忽略入口由父用例显式启动 7 次。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 即时监听失败后继续提交 {#rel-v01-event-failed-dispatch}
 
 对照固定框架的 [hold](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/events/src/event/mod.rs#L494)。`broadcasting::caught_dispatch_errors_never_schedule_broadcasts_or_listeners_at_commit` 先注册普通监听器，再注册即时监听器。外层事务捕获事件 1 的错误并继续派发事件 2，内层事件 3 随保存点回滚。提交前没有广播和普通监听器调用，提交后只有事件 2，且普通监听器看到一条已送达广播。
@@ -209,9 +219,9 @@ SQLite 内存队列通过 `TestApp::artisan` 运行 `queue:work --once --tries=2
 
 同一完整镜像的实际独立进程在回环 WebSocket 上验证文本和二进制消息共用限流窗口，超限先返回 4301 再关闭。控制帧往返后，两次 Pong 均刷新心跳，后续静默由服务器发出 4201 并关闭。重发握手得到相同的连接标识。两个实际客户端进入同一在线频道，静默成员超时关闭后，另一个连接收到成员移除事件并继续在线。两个并发订阅端均按序收到两批签名 HTTP 发布的 20 条消息。探针关停退出 0。证据为候选目录的 `reverb-direct-candidate.log`、`reverb-presence-heartbeat-candidate.log` 和 `reverb-multiple-sockets-candidate.log`。真实跨节点拓扑、慢接收连接和正式证书按相应验收项跟踪。 [候选 Linux 制品](../08-04/docker.md#rel-v01-16b3311bd-linux) · [独立代理与浏览器](../08-02/README.md#rel-v01-16b3311bd-reverb-windows)
 
-## LR-04 广播队列任务（待验）
+## LR-04 广播队列任务
 
-对照 7837d40d8 events/src/broadcast.rs:225、348。派发和 Worker 注册共用 broadcast.deliver.v1，未发布阶段不兼容旧任务名。原生类型化和匿名广播分别使用事件类型和广播名称显示，固定已解析的连接与队列，三次尝试，退避 1 秒、5 秒。Reverb 用 queue::delivery::refused_status 区分永久拒绝。待验独立 Worker、事务、失败列表、HTTP 400/408/409/429/503 及扩展启停组合。
+对照 7837d40d8 events/src/broadcast.rs:225、348。派发和 Worker 注册共用 broadcast.deliver.v1，未发布阶段不兼容旧任务名。原生类型化和匿名广播分别使用事件类型和广播名称显示，固定已解析的连接与队列，三次尝试，退避 1 秒、5 秒。Reverb 用 queue::delivery::refused_status 区分永久拒绝。[本机独立 Worker、事务与拒绝分类已验](#rel-v01-reverb-queued-delivery)，正式扩展组合另验。
 
 ## LR-04 类型化事件提交时序
 

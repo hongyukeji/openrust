@@ -1860,6 +1860,7 @@ async fn typed_pending_broadcast_uses_socket_and_queue_options() {
     assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
     for name in ["configured", "explicit"] {
         let mut job = queue.pop(Some(name)).await.unwrap().unwrap();
+        check_broadcast_job(job.payload(), std::any::type_name::<TypedQueuedNotice>());
         job.fire(&mut JobContext::default()).await.unwrap();
         job.delete().await.unwrap();
     }
@@ -2253,6 +2254,11 @@ async fn named_channel_messages_use_real_http_queue_and_transaction_boundaries()
         .unwrap();
     assert_eq!(queue.size(Some("default")).await.unwrap(), 0);
     assert_eq!(queue.size(Some("named")).await.unwrap(), 1);
+    let payload = db.table("jobs").value_untyped("payload").await.unwrap();
+    let DbValue::Text(payload) = payload else {
+        panic!("具名队列缺少广播载荷");
+    };
+    check_broadcast_job(&serde_json::from_str(&payload).unwrap(), "export.progress");
     artisan_work(recorder.clone(), root.path(), "named", 1).await;
     assert_eq!(queue.size(Some("named")).await.unwrap(), 0);
     let mut kernel = Kernel::new(app);
@@ -2428,6 +2434,18 @@ async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
             payload,
             Some("123.456".into())
         )
+    );
+}
+
+fn check_broadcast_job(payload: &openrust::queue::Payload, name: &str) {
+    assert_eq!(payload.name(), "broadcast.deliver.v1");
+    assert_eq!(payload.job_type(), openrust::queue::JobType::Broadcast);
+    assert_eq!(payload.display_name(), name);
+    assert_eq!(payload.subject_type(), Some(name));
+    assert_eq!(payload.options().max_tries, Some(3));
+    assert_eq!(
+        payload.options().backoff,
+        [Duration::from_secs(1), Duration::from_secs(5)]
     );
 }
 

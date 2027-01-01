@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 LR-04 已验证类型化和匿名广播任务的显示名与退避，以及独立 Reverb Worker 的 400、408、409、429 和 503 分支。 [广播任务](audits/06-04/README.md#rel-v01-reverb-queued-delivery)
+
 2027-01-02 LR-01 已验证定义副本、程序名和跨应用嵌套恢复，手写命令和结构体宏传递退出码，另编译并运行两种生成命令。 [命令定义](audits/00-02/lr-01-macos-skeleton.md#rel-v01-console-definition-scopes)
 
 2027-01-02 Eloquent 延迟聚合按主键和聚合结果写回已有模型，修复声明式必填字段导致的水合失败。三语集合全章 42 个 Rust 片段及三库十二项消费者通过。 [聚合回归](audits/05-02/README.md#rel-v01-deferred-aggregate-attributes) · [三语集合](audits/laravel-rust-navigation.md#lr06-eloquent-collection-guide-examples)
