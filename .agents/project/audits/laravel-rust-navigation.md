@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 关系声明与穿透读取 {#lr06-eloquent-relationships-intro-examples}
+
+Windows x64／Rust 1.99.0 从三语 `eloquent/relationships.md` 核对第 1 至 10 段共 30 个 Rust 片段，SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各通过三项，共九项，零失败、零忽略。核对自动水合反向父模型、关系默认过滤与创建值、父键改写和身份比较、无父记录时的未保存默认模型、多态别名拒绝、相同分值按键择一及穿透关系的组合和空结果。
+
+Chrome 在 `/` 与 `/docs/` 核对三语正文六项，沿用 `6cc46be7d` Rustdoc。消费者回执 `target/tmp/lr03-connection-lifecycle/relation-guide-intro-third.log`，站点回执 `target/tmp/lr06-contracts/relation-guide-intro-site.log`。 [关系专项](05-02/README.md)
+
 ## 2027-01-02 三语 Eloquent 入门完整复验 {#lr06-eloquent-getting-started-guide-examples}
 
 三语 `eloquent/getting-started.md` 各核对 48 个 Rust 片段，共 144 个。Windows x64／Rust 1.99.0 以隔离 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各执行 18 项，共 54 项通过，零失败、零忽略。除已验收的读取与实例写入，补齐关联创建及失败回滚、Pivot 默认值和定制值、批量 upsert、JSON 更新、联结筛选、计数器、删除取消、复制、主键条件、事件映射和事务观察者。`Updated<M>` 通过正文的注册函数进入数据库队列，实际 Worker 重新读取模型并投递，核对同步快照、队列列名及消费后的任务表。
