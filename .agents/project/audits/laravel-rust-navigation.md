@@ -15,6 +15,8 @@ Windows x64、Rust 1.99.0。逐语从 `the-basics/validation.md` 提取尚未验
 
 修订正文通过 VitePress 构建、三语内容检查及 Chrome 的 `/`、`/docs/` 六项检查。两个前缀均检查类型化格式与表单请求锚点，站点 API 沿用 `6cc46be7d` 的既有导出。日志为 `validation-current-site.log` 的构建步骤和 `validation-current-browser.log`。生成表单请求和规则、发布模板以及生成后 HTTP 消费沿用 29 次 Artisan 实测。 [生成器证据](testing-rust.md#windows-artisan-tutorials)
 
+另从三语正文直接提取六份 Blade 模板和三份 `validation.json`，共六项消费者实测通过。Web 内核验证空态、默认及具名错误袋隔离、旧输入回填与 HTML 转义。JSON 验证通过实际 422 响应核对通配字段名、位置及最小长度占位符。日志为 `target/tmp/lr06-contracts/validation-guide-assets-final.log`。
+
 ## 2027-01-01 REL-V01 文档候选 6cc46be7d {#rel-v01-6cc46be7d-docs}
 
 从 `6cc46be7d88e978c973352eb0c507a910e773d7e` 的 Git 归档冻结源码。源码归档 SHA-256 为 `1e3e1f04a9a5973fdb6381867645ab255d289ec5121557ce9528aee9e98d9a80`，锁文件为 `1ef462d4fd246cdc3e8273878dfffe7d6fa00e939ae2974912184dd175477a9e`。用 Windows x64、Rust 1.99.0 从锁定工作区全特性导出，MySQL 用框架 feature 单独生成。39 个库、4,378 个源码指纹和 14,561 个 API 文件通过导出。API `build-info.json` SHA-256 为 `fd55cd8cc36105f6761ddfae25187d5bc9b82a6bf0a870d15b57d35a7c36e7ad`。

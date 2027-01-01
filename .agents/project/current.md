@@ -1,6 +1,6 @@
 # 当前交接
 
-2027-01-01 从 `c358c2613` 接续 LR-06。三语验证章节补验剩余 195 个 Rust 示例，复用此前 51 个，本章 246 个均有证据。修复类型化 ULID 漏验溢出，并以真实 TCP 的 JSON 和表单复验。表单请求注册示例同步修正。 [三语规则目录](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog) · [框架回归](audits/00-02/lr-02-validation.md#typed-ulid-submitted-text)
+2027-01-01 从 `c358c2613` 接续 LR-06。三语验证章节补验剩余 195 个 Rust 示例，复用此前 51 个，本章 246 个均有证据。修复类型化 ULID 漏验溢出，并以真实 TCP 的 JSON 和表单复验。表单请求注册示例同步修正。三语 Blade 错误展示及语言 JSON 另通过六项 Web 消费者实测。 [三语规则目录](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog) · [框架回归](audits/00-02/lr-02-validation.md#typed-ulid-submitted-text)
 
 2027-01-01 用真实 HTTP 补验 Registrar 会话工厂与 MemoryStore。覆盖错误和 panic 后恢复、跨请求与并发复用、加密、登录及退出身份、并发旧写入、超时回收和实例隔离。 [会话工厂消费者](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-session-store)
 
