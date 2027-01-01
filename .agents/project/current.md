@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-04 通过五条 HTTP 路由验证同步邮件预览、手写与派生邮件、原分段邮件及传输隔离。类型化替身已验嵌套、错配、事务、延迟和附件。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
+
 2027-01-01 LR-02 通过 Artisan 和 HTTP 验证启动前 swap 与 TestApp::instance 的先后顺序、具体类型和 trait 独立替换，以及移除替身后的失败恢复。 [服务替换](audits/00-02/lr-02-http-testing.md#rel-v01-testing-instance-order)
 
 2027-01-01 LR-06 补验三语迁移指南的注册、快照及运行契约。三个数据库共十项，通过真实 Artisan 的预演、待执行退出码、回滚保护、生产禁令及 PostgreSQL 并发索引。 [三语迁移账本](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution)

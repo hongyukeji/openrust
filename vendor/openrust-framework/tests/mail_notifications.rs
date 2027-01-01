@@ -2585,6 +2585,216 @@ fn mime_date(mime: &[u8]) -> &str {
 }
 
 #[tokio::test]
+async fn typed_mail_fakes_record_only_committed_messages_and_defer_attachment_reads() {
+    use openrust::{
+        mail::{self, Message},
+        time::ToSpan,
+    };
+
+    struct Statement {
+        number: u64,
+        file: PathBuf,
+    }
+
+    impl Mailable for Statement {
+        fn build(&self) -> openrust::Result<Message> {
+            Ok(Message::new()
+                .to("recipient@example.test")
+                .subject(format!("Statement {}", self.number))
+                .text("Summary")
+                .attach(mail::Attachment::from_path(&self.file)))
+        }
+    }
+
+    let root = fixture(None, None, None);
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    application
+        .scope(async {
+            // 文件直到投递才需要存在。替身应记录来源，不得在入队时读取内容。
+            let statement = |number| Statement {
+                number,
+                file: root.0.join("missing.pdf"),
+            };
+            let outer = mail::fake();
+            drop(mail::send(statement(0)));
+            outer.assert_nothing_sent();
+            {
+                let inner = mail::fake();
+                mail::send(statement(1)).await.unwrap();
+                inner.assert_sent_times::<Statement>(1);
+                assert_eq!(inner.sent::<Statement>()[0].mailable().number, 1);
+                outer.assert_nothing_sent();
+            }
+            mail::send(statement(2)).await.unwrap();
+            outer.assert_sent_times::<Statement>(1);
+            assert_eq!(outer.sent::<Statement>()[0].subject(), "Statement 2");
+            assert!(
+                mail::queue(statement(3))
+                    .on_connection("missing")
+                    .await
+                    .is_err()
+            );
+            for commit in [false, true] {
+                let mut transaction = Db::begin_transaction().await.unwrap();
+                let message = statement(if commit { 5 } else { 4 });
+                transaction
+                    .scope_boxed(move |_| {
+                        Box::pin(async move {
+                            mail::queue(message)
+                                .on_queue("reports")
+                                .delay(3.seconds())
+                                .await
+                                .unwrap();
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .unwrap();
+                outer.assert_queued_times::<Statement>(0);
+                if commit {
+                    transaction.commit().await.unwrap();
+                } else {
+                    transaction.roll_back(None).await.unwrap();
+                }
+            }
+            outer.assert_queued_times::<Statement>(1);
+            let queued = outer.queued::<Statement>();
+            assert_eq!(queued[0].mailable().number, 5);
+            assert_eq!(queued[0].connection(), "database");
+            assert_eq!(queued[0].queue(), "reports");
+            assert_eq!(*queued[0].delay(), Duration::from_secs(3));
+            assert_eq!(queued[0].attachments()[0].file_name(), "missing.pdf");
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn synchronous_mail_previews_render_over_http_without_resolving_a_transport() {
+    use openrust::mail::{self, MailManager, Message};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct LocalizedPreview(Arc<AtomicUsize>);
+
+    impl Mailable for LocalizedPreview {
+        fn locale(&self) -> Option<&str> {
+            Some("fr")
+        }
+
+        fn build(&self) -> openrust::Result<Message> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(Message::new()
+                .subject("Aperçu")
+                .html(format!("<p>{}</p>", Lang::get_locale()?))
+                .text("fallback"))
+        }
+    }
+
+    #[derive(Mailable)]
+    #[mail(subject = "Receipt {id}", view = "receipt", text = "receipt-text")]
+    struct Invoice {
+        id: u64,
+        name: String,
+        #[mail(to)]
+        recipients: Vec<String>,
+        #[mail(attach)]
+        document: mail::Attachment,
+    }
+
+    fn invoice() -> Invoice {
+        Invoice {
+            id: 42,
+            name: "<Sam>".into(),
+            recipients: vec!["first@example.test".into(), "second@example.test".into()],
+            document: mail::Attachment::from_bytes("paid", "receipt.txt"),
+        }
+    }
+
+    let root = fixture(None, None, None);
+    std::fs::write(
+        root.0.join("resources/views/receipt-text.blade.html"),
+        "Receipt {{ $id }}",
+    )
+    .unwrap();
+    let resolutions = Arc::new(AtomicUsize::new(0));
+    let mut kernel = Kernel::new(
+        app_builder(&root.0)
+            .booted_sync({
+                let resolutions = resolutions.clone();
+                move |app| {
+                    let log = app.base_path().join("preview.log");
+                    app.container()
+                        .make::<MailManager>()?
+                        .extend("probe", move |_| {
+                            resolutions.fetch_add(1, Ordering::SeqCst);
+                            Ok(Arc::new(FixtureMailTransport(log.clone())))
+                        });
+                    app.config()?.set("mail.default", json!("probe"))?;
+                    app.config()?
+                        .set("mail.mailers.probe", json!({"transport":"probe"}))?;
+                    Ok(())
+                }
+            })
+            .with_route_files(Routing::default().web(|| {
+                Route::get("/preview/html", || async {
+                    let calls = Arc::new(AtomicUsize::new(0));
+                    let email = mail::render(LocalizedPreview(calls.clone()))?;
+                    assert_eq!(calls.load(Ordering::SeqCst), 1);
+                    assert_eq!(Lang::get_locale().unwrap(), "en");
+                    assert_eq!(email.from().address, "sender@example.test");
+                    assert!(email.formatted().is_empty());
+                    assert_eq!(email.text(), Some("fallback"));
+                    Ok::<_, openrust::Error>(email)
+                })?;
+                Route::get("/preview/text", || async {
+                    mail::render(Message::new().text("text only"))
+                })?;
+                Route::get("/preview/empty", || async {
+                    assert!(mail::render(Message::new().to("invalid")).is_err());
+                    mail::render(Message::new().subject("empty"))
+                })?;
+                Route::get("/preview/derived", || async {
+                    let item = invoice();
+                    item.assert_has_subject("Receipt 42")
+                        .assert_has_to("second@example.test", None)
+                        .assert_has_attachment(&item.document);
+                    let email = mail::render(invoice()).unwrap();
+                    assert_eq!(
+                        email.recipients(),
+                        ["first@example.test", "second@example.test"]
+                    );
+                    assert_eq!(email.attachments()[0].file_name(), "receipt.txt");
+                    assert_eq!(email.text(), Some("Receipt 42"));
+                    item
+                })?;
+                Route::get("/preview/legacy", || async { mail::render(Receipt) })?;
+                Ok(())
+            }))
+            .create(),
+    );
+    kernel.bootstrap().await.unwrap();
+    let (url, server) = serve_fixture_http(kernel, "preview").await;
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for (path, content_type, expected) in [
+        ("html", "text/html", "<p>fr</p>"),
+        ("text", "text/plain", "text only"),
+        ("empty", "text/html", ""),
+        ("derived", "text/html", "<p>Receipt for &lt;Sam&gt;</p>"),
+        ("legacy", "text/html", "<p>Receipt for &lt;Sam&gt;</p>"),
+    ] {
+        let response = client.get(format!("{url}/{path}")).send().await.unwrap();
+        assert_eq!(response.status(), http::StatusCode::OK, "{path}");
+        assert_eq!(
+            response.headers()["content-type"],
+            format!("{content_type}; charset=utf-8")
+        );
+        assert_eq!(response.text().await.unwrap(), expected, "{path}");
+    }
+    assert_eq!(resolutions.load(Ordering::SeqCst), 0);
+    server.abort();
+}
+
+#[tokio::test]
 async fn mail_preview_without_recipients_exports_headers_and_keeps_bcc_private() {
     use openrust::mail::{self, Message};
 

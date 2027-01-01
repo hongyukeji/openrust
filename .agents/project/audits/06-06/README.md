@@ -1,5 +1,19 @@
 # 06-06 邮件与通知
 
+## 同步邮件预览和类型化邮件替身 {#rel-v01-typed-mail-preview-fake}
+
+2027-01-01，Windows x64、Rust 1.99.0，基线 `1375e96de`。对照固定框架的[同步邮件接口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail.rs)、[HTTP 转换](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L324)和[派生用例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/mail.rs#L175)。本仓复用 `mail::Mailable` 的构建与分段接口、Blade、`mail::render` 及 `mail::fake`。
+
+- 真实 TCP 路由上，手写邮件在法语作用域只构建一次，返回后英语环境恢复，默认发件人正确。没有收件人时可预览，邮件信封字节为空。HTML 优先于纯文本，仅有文本返回 text/plain，空正文返回空 HTML。无效地址被拒绝。五个路由调用后自定义传输工厂的解析次数为零。另用数组邮件器验证发送缺少收件人的邮件会失败，密送地址不出现在导出头部。
+- `#[derive(Mailable)]` 通过主题插值、两种视图、多个收件人、附件与对应断言，派生对象直接作为 HTTP 响应。原分段 `Receipt` 仍能渲染相同的转义 HTML。本次使用已有分段测试邮件，未重新生成 Artisan 模板。
+- `typed_mail_fakes_record_only_committed_messages_and_defer_attachment_reads` 使用 SQLite。未等待的发送不会进入记录，嵌套替身退出后恢复外层记录。未知队列连接被拒绝，事务回滚无记录，提交后恰有一封。回读原始类型、数据库连接、队列名、3 秒延迟和未创建的附件路径，验证没有提前读取内容。
+
+定向三项见 `target/tmp/lr06-view/current-mail.log`。本批不涉及对外发送。
+
+守卫 `rel-v01-api` 的 `cargo test --locked --offline -p openrust-framework --test mail_notifications` 分两次按完整用例名筛选，11 项和 1 项通过。另覆盖邮件启动校验、首次 HTTP 传输解析、MIME 日期、通知预览以及 Slack 本地协议拒绝、限流和脱敏。见 `third-mail.log`、`third-mail-fake.log`。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## LR-04 SES v2 邮件头读取 {#ses-v2-materialized-email-headers}
 
 2026-12-27 的 REL-V01 全特性 Rustdoc 导出在 `b573a516b` 上复现 `E0609`。SES v2 在读取单封邮件的租户和列表选项时仍使用旧元组字段。当前 `Email::headers()` 提供同一组已组装的文本头，传输使用该公开入口读取，保留按邮件覆盖邮件器默认值的顺序。旧候选原始失败见 `target/tmp/artisan-db-sqlsrv/rc-b573a516b/rustdoc.log`。
@@ -40,17 +54,17 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 对照 7837d40d8 notifications/src/notification.rs、mail/pending.rs 与 sms/pending.rs。通知各渠道传递通知类型作为任务显示名，直发邮件使用邮件类型，独立短信保留任务名。邮件和短信在提交前解析目标并加密消息，提交后派发；短信任务采用共用投递重试选项，保留投递状态账本。待编译及实际 Worker、失败列表、错误配置、回滚和重试验收。
 
-## LR-04 类型化邮件记录（待验）
+## LR-04 类型化邮件记录
 
-对照 7837d40d8 的 notifications/src/mail/fake.rs，原生 mail::fake() 返回 TypedMailFake，保留门面字符串记录器 MailFake 的公开名。原生后台接口持有邮件值，增加 'static 约束。按类型查询原始邮件与 Email；通知邮件共用记录，队列通过 route_chain_step 解析目标。尚未编译；待核对嵌套与乱序释放、后台和队列提交与回滚、错误连接、延迟、附件不提前读取及门面隔离。
+对照 7837d40d8 的 notifications/src/mail/fake.rs，原生 mail::fake() 返回 TypedMailFake，保留门面字符串记录器 MailFake 的公开名。原生后台接口持有邮件值，增加 'static 约束。按类型查询原始邮件与 Email；通知邮件共用记录，队列通过 route_chain_step 解析目标。嵌套、队列与延迟附件见[同步预览和类型化替身](#rel-v01-typed-mail-preview-fake)。乱序释放、后台发送与门面隔离另验。
 
 ## LR-04 手写邮件（待验）
 
-对照 7837d40d8 notifications/src/mail/message.rs:41。手写类型可仅实现 build；分段接口保留，默认 build 组装原有信封、正文、邮件头及三类附件。Mailer、后台发送、队列、通知、预览和断言统一使用构建结果。待验证构建次数、构建失败、内嵌预览、Worker 与旧式模板。
+对照 7837d40d8 notifications/src/mail/message.rs:41。手写类型可仅实现 build；分段接口保留，默认 build 组装原有信封、正文、邮件头及三类附件。Mailer、后台发送、队列、通知、预览和断言统一使用构建结果。构建次数与旧分段入口见[同步预览和类型化替身](#rel-v01-typed-mail-preview-fake)。构建失败、Worker 和生成模板另验。
 
 ## LR-04 Mailable 派生（待验）
 
-对照 7837d40d8 macros/queue/src/mailable.rs 及 notifications/src/mail/message.rs。派生宏支持主题、HTML 与文本视图、地址和附件标注，生成 build、分段接口及 HTTP 响应。保留本地手写 envelope/content 和生成模板，补充转换到 Message 的默认 build。仅实现 build 的手写契约仍开放，待编译与实际发送验收。
+对照 7837d40d8 macros/queue/src/mailable.rs 及 notifications/src/mail/message.rs。派生宏支持主题、HTML 与文本视图、地址和附件标注，生成 build、分段接口及 HTTP 响应。保留本地手写 envelope/content 和生成模板，补充转换到 Message 的默认 build。派生 HTTP 与断言、手写 build 已通过[同步预览和类型化替身](#rel-v01-typed-mail-preview-fake)。生成模板与真实投递另验。
 
 ## LR-04 通知生成器（待验）
 
@@ -158,7 +172,7 @@ Windows x64、Rust 1.99.0、SQLite，使用隔离回环 HTTP、实际附件 MIME
 
 ## LR-04 同步预览（待验）
 
-固定框架 7837d40d8 的 notifications/src/mail.rs:187 和 mail/email.rs:350 对应 mail::render 与 Email 的 IntoResponse。预览复用当前应用视图、默认发件人和语言，不解析传输，不读取异步附件源。无收件人时省略 MIME 信封，投递仍经 Email::compose 校验；待真实 HTTP 和发送路径验收。
+固定框架 7837d40d8 的 notifications/src/mail.rs:187 和 mail/email.rs:350 对应 mail::render 与 Email 的 IntoResponse。预览复用当前应用视图、默认发件人和语言，不解析传输，不读取异步附件源。无收件人时省略 MIME 信封，投递仍经 Email::compose 校验。见[同步预览和类型化替身](#rel-v01-typed-mail-preview-fake)。
 
 ## LR-04 投递回执迁移
 
