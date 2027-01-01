@@ -1287,7 +1287,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 全局 SecurityHeaders 已在本机实际 HTTP 验证正常和提前响应、显式覆盖、移除及 Web 组独用。 [本机证据](audits/00-02/lr-02-http-testing.md#rel-v01-host-proxy-security-headers)
 - [x] CORS 在转交请求前检查来源。真实 TCP 核对处理器规范化请求头、预检、404 和 `Vary`。 [开发回归](audits/00-02/lr-02-http-testing.md#cors-incoming-origin)
 - [x] 逐次恢复限流与多周期 Throttle 已用实际 HTTP、数组和隔离单机 Redis 验证并发额度、有效期、归还与 CAS 重试上限。生产 Redis 拓扑随目标部署验收。 [本机限流消费者](audits/06-04/lr-04-cache-native.md#continuous-throttle) · [开发记录](audits/00-02/lr-02-http-testing.md#逐次恢复限流)
-- [ ] 请求身份已接入表单授权、当前密码、数字限流和数据库唯一性排除，待集中验收。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
+- [x] LR-02 三库实测请求守卫优先的声明式和手写唯一性排除、同型自定义主键、异型同编号、访客和非法标识。 [三库验证](audits/00-02/lr-02-authentication.md#rel-v01-guard-unique-exclusion)
+- [ ] LR-02 继续验收表单授权、当前密码和数字限流的请求身份组合。 [开发记录](audits/00-02/lr-02-authentication.md#请求守卫与无类型身份)
 - [ ] Rust 视图资源函数和开发重启通知已修改，待集中验收。 [开发记录](audits/00-02/lr-02-http-testing.md#开发服务重启通知)
 - [x] 集合键规则、确认密码诊断、视图及重定向表单错误入口通过候选 HTTP 回归。三语正文复验允许、必需与拒绝键，其他映射键种类按独立条目跟踪。 [本机实测](audits/00-02/lr-02-validation.md#rel-v01-lr02-validation-consumers)
 

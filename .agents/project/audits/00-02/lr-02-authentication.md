@@ -1,5 +1,17 @@
 # LR-02 认证契约验收
 
+## 请求守卫优先的唯一性排除 {#rel-v01-guard-unique-exclusion}
+
+2027-01-01，Windows x64、Rust 1.99.0，基于 `1375e96de`。固定框架 [src/validation/database.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/validation/database.rs#L453) 的 `id_text` 只接受数字或字符串。[声明式用法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md#L1227)复用已登记用户。OpenRust 同时测试 `Rule::unique_in::<String>(…).ignore_user()`，两种写法都经 `auth::user_id` 和 `Unique::resolve_exclusion`。
+
+实际 TCP HTTP 中默认 Guard 可解析 17，正文也传入 17，而 `Authenticate::via::<TokenGuard>()` 解析 18。数字及文本形式的 18 都可提交自身邮箱，提交 17 的邮箱返回 422 且错误定位到 email。复合 ID 返回 500，未通过请求守卫的请求返回 401。无请求守卫时验证默认用户和访客的排除差异。登记会话模型 ExternalAccount 的认证列为 external_id，让 id=22 的记录拥有 external_id=18。外部模型读取 18 时只能忽略这条记录，异型 TokenUser 的 18 则只能忽略 id=18 的记录。两种写法都核对允许和拒绝，测试模型沿用应用密码与记住令牌字段的序列化排除。
+
+`cargo test --locked --offline -p openrust-framework --test validation_database_exclusion` 通过隔离 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。项目夹具分别提供 `TEST_MYSQL_URL` 与 `TEST_POSTGRES_URL`，显式要求对应连接。日志位于 `target/tmp/lr06-view/` 下 `second-six.log` 和 `second-{mysql,postgres}-validation_database_exclusion.log`。
+
+初版夹具漏建模型查询所需的 password 和 remember_token 列。排查 HTTP 500 后补齐两列，并把插入改为显式列清单。复跑三库均通过，未修改生产认证逻辑。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 2027-01-01 Axum 请求提取与类型化验证链接 {#rel-v01-axum-authentication}
 
 在 `f7dbc5c29` 的原生 Windows x64、Rust 1.99.0 上，使用普通认证参数的处理器可以核验类型化链接，改用 `AxumParts<EmailVerification<U>>` 时，重复签名的同会话请求返回 500。原提取器以请求部件构造临时请求，再从该请求进入容器作用域，导致应用的请求元数据被临时对象覆盖。三个认证提取器现在先确认部件属于当前请求，再共用关联到真实请求的受限句柄。密码重置仍按当前应用的 Web 守卫配置解析提供器。 [固定 Laravel Rust 认证守卫](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/auth/guard.rs#L229) · [固定邮箱验证](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/verification.md)
@@ -133,7 +145,7 @@ macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-f
 
 ### 请求守卫与无类型身份
 
-数据库唯一性规则：对照固定版 `auth::user_id` 和 `src/validation/database.rs::id_text`，请求身份保存 JSON 标识，`Unique::resolve_exclusion` 优先取请求守卫的数字或字符串标识。会话模型同型时取认证标识列，异型或无注册时取 id，显式列继续由 DatabasePresenceVerifier 覆盖。待集中验收声明式和手写入口、三库同型自定义列、异型同 ID、复合标识拒绝和访客不排除。
+数据库唯一性规则：对照固定版 `auth::user_id` 和 `src/validation/database.rs::id_text`，请求身份保存 JSON 标识，`Unique::resolve_exclusion` 优先取请求守卫的数字或字符串标识。会话模型同型时取认证标识列，异型或无注册时取 id，显式列继续由 DatabasePresenceVerifier 覆盖。[三库排除验证](#rel-v01-guard-unique-exclusion)覆盖声明式、手写入口及上述主键差异。
 
 基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 `auth/request.rs`、`auth/guard.rs`、`auth/mod.rs::Identify` 和 `tests/authentication.rs` 要求无类型消费者优先使用请求守卫。新增 `Request::authenticated`，为兼容可变会话解析借用 `&mut Request`。保留原有 `user(guard)` 和 `user_as::<U>(guard)` 契约。
 

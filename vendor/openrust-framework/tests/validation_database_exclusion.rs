@@ -9,7 +9,7 @@ use std::{
 };
 
 use openrust::{
-    auth::{AuthIdentifier, AuthManager},
+    auth::{AuthIdentifier, AuthManager, Authenticate, guard::RequestGuard},
     contracts::{auth::Authenticatable, http::Kernel as _},
     database::{
         DatabaseManager,
@@ -24,6 +24,63 @@ use openrust::{
 use serde_json::{Value, json};
 
 struct Account;
+
+#[openrust::model::model(table = "validation_exclusion_users")]
+#[derive(openrust::auth::Authenticatable)]
+struct ExternalAccount {
+    #[key]
+    #[auth(id)]
+    external_id: i64,
+    email: String,
+    #[serde(skip)]
+    password: Option<openrust::hash::PasswordHash>,
+    #[serde(skip)]
+    remember_token: Option<openrust::auth::RememberToken>,
+}
+
+struct ExternalGuard;
+
+impl RequestGuard for ExternalGuard {
+    type User = ExternalAccount;
+
+    async fn user(&self, _: &Request) -> openrust::Result<Option<ExternalAccount>> {
+        Ok(ExternalAccount::find(18).await?)
+    }
+}
+
+#[derive(Clone)]
+struct TokenUser(Value);
+
+impl openrust::auth::Authenticatable for TokenUser {
+    type Id = Value;
+
+    fn auth_id(&self) -> Value {
+        self.0.clone()
+    }
+
+    fn auth_password(&self) -> Option<&openrust::hash::PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
+}
+
+struct TokenGuard;
+
+impl RequestGuard for TokenGuard {
+    type User = TokenUser;
+
+    async fn user(&self, request: &Request) -> openrust::Result<Option<TokenUser>> {
+        Ok(match request.try_bearer_token()? {
+            Some("number") => Some(TokenUser(json!(18))),
+            Some("text") => Some(TokenUser(json!("18"))),
+            Some("compound") => Some(TokenUser(json!([18, 9]))),
+            _ => None,
+        })
+    }
+}
 
 struct InvalidId;
 
@@ -227,6 +284,7 @@ fn unique_with_builder(request: &mut Request) -> HttpFuture<'_, Result<Response,
     Box::pin(async move {
         let rule: Unique = Rule::unique_in::<String>("validation_exclusion_users", "email");
         let rule = match request.route("mode") {
+            Some("user") => rule.ignore_user(),
             Some("column-first") => rule.ignore_column("external_id").ignore(17_i64),
             Some("null") => rule.ignore(None::<i64>),
             Some("text") => rule.ignore("NULL").ignore_column("external_key"),
@@ -253,7 +311,7 @@ fn configuration(root: &Path) -> BTreeMap<String, Value> {
         ("app".into(), json!({"locale":"en","supported_locales":[]})),
         (
             "auth".into(),
-            json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"exclusion-users"}}}),
+            json!({"defaults":{"guard":"example"},"guards":{"example":{"driver":"exclusion-users"}}}),
         ),
         (
             "database".into(),
@@ -275,8 +333,8 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
     .connection(None)
     .unwrap();
     for statement in [
-        "CREATE TABLE validation_exclusion_users (id BIGINT PRIMARY KEY, external_key VARCHAR(20), external_id BIGINT, email VARCHAR(80) NOT NULL)",
-        "INSERT INTO validation_exclusion_users VALUES (17,'17',17,'mine'),(18,'18',18,'theirs'),(19,NULL,NULL,'duplicate'),(20,'17',17,'duplicate'),(21,'NULL',21,'literal-null')",
+        "CREATE TABLE validation_exclusion_users (id BIGINT PRIMARY KEY, external_key VARCHAR(20), external_id BIGINT, email VARCHAR(80) NOT NULL, password VARCHAR(255), remember_token VARCHAR(100))",
+        "INSERT INTO validation_exclusion_users (id, external_key, external_id, email) VALUES (17,'17',17,'mine'),(18,'18',27,'theirs'),(19,NULL,NULL,'duplicate'),(20,'17',17,'duplicate'),(21,'NULL',21,'literal-null'),(22,'22',18,'external')",
         "CREATE TABLE validation_exclusion_teams (id BIGINT PRIMARY KEY, slug VARCHAR(80) NOT NULL, label VARCHAR(80) NOT NULL)",
         "INSERT INTO validation_exclusion_teams VALUES (14,'red-team','Red'),(19,'blue-team','Blue')",
         "CREATE TABLE validation_route_labels (id BIGINT PRIMARY KEY, team_id BIGINT NOT NULL, name VARCHAR(80), archived_at VARCHAR(20), active BOOLEAN NOT NULL, hidden BOOLEAN NOT NULL)",
@@ -286,7 +344,26 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
     }
     let mut app = Application::configure_at(root.path().into())
         .with_config(|root, _| Ok(configuration(root)))
+        .with_auth(|auth, _| {
+            auth.session::<openrust::auth::Users<ExternalAccount>>();
+        })
+        .with_services(|services| {
+            services.instance(TokenGuard);
+            services.instance(ExternalGuard);
+        })
         .with_route_files(Routing::default().api(|router: &mut Router| {
+            router
+                .post("/external/email", own_email)
+                .middleware(Arc::new(Authenticate::via::<ExternalGuard>()));
+            router
+                .post("/external/builder/{mode}", unique_with_builder)
+                .middleware(Arc::new(Authenticate::via::<ExternalGuard>()));
+            router
+                .post("/token/email", own_email)
+                .middleware(Arc::new(Authenticate::via::<TokenGuard>()));
+            router
+                .post("/token/builder/{mode}", unique_with_builder)
+                .middleware(Arc::new(Authenticate::via::<TokenGuard>()));
             router.post("/own", own_email);
             router.post("/other-key", alternate);
             router.post("/teams/{team}", team_and_form);
@@ -326,7 +403,39 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
             .header("accept", "application/json")
     };
 
+    // 请求守卫标识为 18，默认守卫为 17，正文中的 id 不得改变排除对象。
+    for route in ["token/email", "token/builder/user"] {
+        for (token, email, expected) in [
+            ("number", "theirs", 200),
+            ("text", "theirs", 200),
+            ("number", "mine", 422),
+            ("compound", "available", 500),
+            ("unknown", "theirs", 401),
+        ] {
+            let response = post(route)
+                .header("x-example-user", "account")
+                .bearer_auth(token)
+                .json(&json!({"email":email,"id":17}))
+                .send()
+                .await
+                .unwrap();
+            let status = response.status();
+            let body = response.text().await.unwrap();
+            assert_eq!(status, expected, "{route} {token} {email}: {body}");
+            if expected == 422 {
+                assert!(
+                    serde_json::from_str::<Value>(&body).unwrap()["errors"]["email"].is_array()
+                );
+            }
+        }
+    }
+
+    // 同一个 18，只有会话登记的模型按 external_id 排除，其他模型按 id 排除。
     for (route, signed_in, email, expected) in [
+        ("external/email", false, "external", 200),
+        ("external/email", false, "theirs", 422),
+        ("external/builder/user", false, "external", 200),
+        ("external/builder/user", false, "theirs", 422),
         ("own", true, "mine", 200),
         ("own", false, "mine", 422),
         ("own", true, "theirs", 422),
@@ -335,6 +444,9 @@ async fn database_rules_use_current_guard_and_share_real_route_binding() {
         ("other-key", true, "duplicate", 422),
         ("builder", false, "mine", 200),
         ("builder", false, "duplicate", 422),
+        ("builder/user", false, "mine", 422),
+        ("builder/user", true, "mine", 200),
+        ("builder/user", true, "theirs", 422),
         ("builder/column-first", false, "mine", 200),
         ("builder/null", false, "mine", 422),
         ("builder/null", false, "available", 200),
