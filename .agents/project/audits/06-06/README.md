@@ -1,5 +1,15 @@
 # 06-06 邮件与通知
 
+## 独立 Worker 的 Slack 拒绝分类和尝试次数 {#rel-v01-slack-worker-retries}
+
+`mail_notifications::slack_bot_worker_classifies_rejections_and_honors_explicit_attempts` 经 SQLite 入队，独立 Artisan `queue:work database --queue=slack-test --stop-when-empty --tries=4` 请求本机 Bot 端点。逐项核对 8 次授权头与频道，带路由令牌时覆盖默认令牌，否则使用配置。6 种短暂错误各尝试一次后清除预留、延后可用。`invalid_auth` 与显式 `JobOptions::tries(1)` 的限流各产生一条失败记录。逐行读取任务载荷和失败表，未见私有令牌或响应详情。
+
+同目标 Webhook 用例通过独立 Worker 验证 403 仅发送一次、429 和临时跳转各发送两次，未跟随跳转。失败诊断无供应商详情。真实工作区送达仍须取得授权。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`nine-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`nine-all.log` 的应用配置 8 项、邮件通知 52 项通过，3 个夹具忽略，筛去 1 个外部 SMTP、MySQL 与 Redis 组合。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Slack 配置缓存与两种投递超时 {#rel-v01-slack-config-timeouts}
 
 对照[固定框架配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/slack.rs)和本仓 `config/services.rs`。`config_cache::artisan_caches_slack_credentials_and_prefers_the_current_bot_token` 在独立进程验证 `config:cache` 使用新令牌优先、旧令牌回退和默认 10 秒。替换环境后 `config:show` 命中旧缓存，重建后公开 ID 刷新，已删除的签名与密钥清空。
@@ -151,9 +161,9 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 对照 7837d40d8 core/src/config/slack.rs。config::slack::Slack 从环境读取 Bot、签名和 OAuth 凭据，Debug 隐藏三项机密。config/services.rs 通过 try_from_env 保留无效 UTF-8 报错，services.slack.timeout 供 Bot 和 Webhook 共用，默认 10 秒。[配置与超时实测](#rel-v01-slack-config-timeouts)。
 
-## LR-04 Slack 投递（待验）
+## LR-04 Slack 投递（工作区待验）
 
-对照 7837d40d8 notifications/src/slack/channel.rs、core/src/config/slack.rs。Bot 和 Webhook 复用 HTTP 拒绝分类，Bot 的六种短暂错误允许重试，其他明确错误码终止重试。缺少错误码的 ok:false 仍按本地异常响应处理，不记作成功。令牌优先级为路由、SLACK_BOT_TOKEN、SLACK_BOT_USER_OAUTH_TOKEN。待 Worker 和实际工作区验收。
+对照 7837d40d8 notifications/src/slack/channel.rs、core/src/config/slack.rs。Bot 和 Webhook 复用 HTTP 拒绝分类，Bot 的六种短暂错误允许重试，其他明确错误码终止重试。缺少错误码的 ok:false 仍按本地异常响应处理，不记作成功。令牌优先级为路由、SLACK_BOT_TOKEN、SLACK_BOT_USER_OAUTH_TOKEN。[本机 Worker 已验](#rel-v01-slack-worker-retries)，待授权工作区验收。
 
 ## LR-04 投递重试（待验）
 

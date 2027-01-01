@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-04 Slack Bot 六种临时错误释放任务，永久拒绝与显式一次尝试进入失败表。Webhook 的 403、429 及跳转分支已回归。 [Worker 实测](audits/06-06/README.md#rel-v01-slack-worker-retries)
+
 2027-01-01 LR-04 已通过 Artisan 缓存、非法凭据、调试脱敏及回环 Bot、Webhook 超时验证。 [Slack 配置](audits/06-06/README.md#rel-v01-slack-config-timeouts)
 
 2027-01-01 G04 后台响应测试拆分启动和请求阶段，默认 Windows 测试线程栈下三库各通过 5 项。保留生产信号、报价账单及实机核对。 [网关复验](audits/ai/gateway.md#rel-v01-windows-background-stack)

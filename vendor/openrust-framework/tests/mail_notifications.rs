@@ -1161,6 +1161,14 @@ struct SlackNotice {
 }
 
 impl Notice for SlackNotice {
+    fn queue_job_options(&self, _: &dyn Notifiable, _: &str) -> JobOptions {
+        if self.mode == "single-try" {
+            JobOptions::default().tries(1)
+        } else {
+            JobOptions::default()
+        }
+    }
+
     fn via(&self, _: &dyn Notifiable) -> NotificationResult<Vec<String>> {
         Ok(vec!["slack".into()])
     }
@@ -5911,6 +5919,150 @@ fn slack_block_kit_matches_text_and_identifier_boundaries() {
         }),
     ] {
         assert!(invalid.to_array().is_err());
+    }
+}
+
+#[tokio::test]
+async fn slack_bot_worker_classifies_rejections_and_honors_explicit_attempts() {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let endpoint = axum::Router::new().route(
+        "/bot",
+        axum::routing::post(
+            move |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                let payload: Json = serde_json::from_slice(&body).unwrap();
+                let mode = payload["channel"].as_str().unwrap();
+                tx.send((
+                    mode.to_owned(),
+                    headers[http::header::AUTHORIZATION].clone(),
+                ))
+                .unwrap();
+                let code = if mode == "single-try" {
+                    "ratelimited"
+                } else {
+                    mode
+                };
+                json!({"ok":false,"error":code,"detail":"private-response"}).to_string()
+            },
+        ),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/bot", socket.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, endpoint).await.unwrap() });
+    let root = fixture(None, None, None);
+    let path = root.0.join("config.json");
+    let mut config: Json = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    config["services"] = json!({"slack":{"notifications":{
+        "bot_user_oauth_token":"private-default", "endpoint":url
+    }}});
+    std::fs::write(path, config.to_string()).unwrap();
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let db = setup(&application).await;
+    let codes = [
+        "ratelimited",
+        "rate_limited",
+        "internal_error",
+        "fatal_error",
+        "service_unavailable",
+        "request_timeout",
+        "invalid_auth",
+        "single-try",
+    ];
+    application
+        .call(
+            Callback::new(&[], move |_| async move {
+                for code in codes {
+                    let token = (code != "single-try").then(|| "private-route".into());
+                    let route = SlackRoute::make(Some(code.into()), token);
+                    Notification::route("slack", NotificationRoute::Slack(route))
+                        .unwrap()
+                        .notify(&SlackNotice {
+                            mode: code.into(),
+                            connection: Some("database"),
+                        })
+                        .await
+                        .unwrap();
+                }
+                Ok(())
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let payloads = db
+        .select(
+            &format!("SELECT payload FROM {}jobs", db.get_table_prefix()),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(payloads.len(), codes.len());
+    for row in payloads {
+        let payload = row.try_get::<String>("payload").unwrap();
+        assert!(!payload.contains("private-"));
+    }
+    assert!(rx.try_recv().is_err());
+    artisan(
+        &root.0,
+        &[
+            "queue:work",
+            "database",
+            "--queue=slack-test",
+            "--stop-when-empty",
+            "--tries=4",
+        ],
+    )
+    .await;
+    server.abort();
+    let mut actual = Vec::new();
+    while let Ok((code, token)) = rx.try_recv() {
+        assert_eq!(
+            token,
+            if code == "single-try" {
+                "Bearer private-default"
+            } else {
+                "Bearer private-route"
+            }
+        );
+        actual.push(code);
+    }
+    actual.sort();
+    let mut expected = codes;
+    expected.sort();
+    assert_eq!(actual, expected);
+    let released = db.select(&format!(
+        "SELECT id FROM {}jobs WHERE attempts = 1 AND reserved_at IS NULL AND available_at > created_at",
+        db.get_table_prefix()
+    ), &[]).await.unwrap();
+    assert_eq!(released.len(), 6);
+    assert_eq!(db.table("jobs").count_column("*").await.unwrap(), 6);
+    let failures = db
+        .select(
+            &format!(
+                "SELECT exception, payload FROM {}failed_jobs",
+                db.get_table_prefix()
+            ),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(failures.len(), 2);
+    let mut failed = Vec::new();
+    for row in failures {
+        let payload = row.try_get::<String>("payload").unwrap();
+        let error = row.try_get::<String>("exception").unwrap();
+        assert!(!payload.contains("private-") && !error.contains("private-"));
+        assert!(error.contains("Slack Bot API rejected"));
+        failed.push(payload);
+    }
+    for code in ["invalid_auth", "single-try"] {
+        assert_eq!(
+            failed
+                .iter()
+                .filter(|payload| payload.contains(code))
+                .count(),
+            1
+        );
     }
 }
 

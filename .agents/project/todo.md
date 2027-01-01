@@ -1553,7 +1553,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 Slack OAuth 链接编码、会话 state 消费、出站表单、令牌与 Webhook 脱敏、拒绝与缺字段。 [安装回调](audits/06-06/README.md#rel-v01-slack-installation-callback)
 - [ ] LR-04 实际 Slack 工作区安装须有获准应用、工作区及回调地址。取得授权后核对真实回调、令牌和受控频道送达。 [安装回调](audits/06-06/README.md#rel-v01-slack-installation-callback)
 - [x] LR-04 Slack 配置缓存、调试脱敏、无效配置及 Bot/Webhook 超时。 [配置与超时](audits/06-06/README.md#rel-v01-slack-config-timeouts)
-- [ ] LR-04：通过 Worker 验证 Slack Bot 和 Webhook 的临时错误、永久拒绝、脱敏、令牌优先级及显式重试覆盖。
+- [x] LR-04 独立 Worker 已验证 Slack Bot 和 Webhook 的临时错误、永久拒绝、脱敏、令牌优先级和显式重试覆盖。 [Worker 实测](audits/06-06/README.md#rel-v01-slack-worker-retries)
 - [x] LR-04：独立 Artisan Worker 验证邮件和通知邮件的永久拒绝、408/409/429/503、失败记录及通知重试配置覆盖。附件超限沿用 25 MiB 实测，正式供应商按真实服务范围验收。 [重试矩阵](audits/06-06/README.md#rel-v01-mail-worker-retry) · [附件限额](audits/06-06/README.md#remote-attachment-size-limit)
 - [x] LR-04：修复远程邮件附件超限仍重试。独立 Artisan Worker 验证 25 MiB 边界、两种超限响应和 503 恢复。[开发记录](audits/06-06/README.md#remote-attachment-size-limit)
 - [x] LR-04：保留纯文本直发及托管模板的附件 Content-ID。回环 HTTP 和独立 Artisan Worker 验证 Resend 负载和普通 MIME 分组。[开发记录](audits/06-06/README.md#resend-content-id)
