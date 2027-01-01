@@ -1413,8 +1413,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：实测 MySQL 和 MariaDB 全零日期、午夜、负时长、跨天时长及微秒。 [日期时间账本](audits/02-04/README.md#rel-v01-native-temporal-boundaries)
 - [x] LR-03：实测当前 SQLite 原生适配器的 Jiff 负秒、儒略日、偏移跨日及无效日期。记录旧配置仍使用同一适配器。 [日期时间账本](audits/02-04/README.md#rel-v01-native-temporal-boundaries)
 - [x] LR-03：验证 SQLite 原生驱动的时间戳跨日、精度截断和类型化读回。 [日期时间账本](audits/02-04/README.md#rel-v01-native-temporal-boundaries)
-- [ ] LR-03：验证 PostgreSQL 原生驱动的向量 OID、NULL、缓存开关、游标及搜索路径切换，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：实测 MariaDB 原生驱动的向量绑定、空值、非有限分量与 SQLite、MySQL 拒绝路径，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：实测 PostgreSQL 原生驱动的向量 OID、NULL、缓存开关、游标及搜索路径切换。 [向量账本](audits/02-04/README.md#rel-v01-native-vector-bindings)
+- [x] LR-03：实测 MariaDB 原生驱动的向量绑定、空值、非有限分量及 SQLite、MySQL 拒绝路径。 [向量账本](audits/02-04/README.md#rel-v01-native-vector-bindings)
 - [ ] LR-03：实测混合搜索排名窗口、SQL 次数、空页和自定义分页参数，见 [02-04](audits/02-04/README.md)。
 - [x] LR-03：Search 整体注册配置、驱动工厂延迟初始化及原类型借用、错类型拒绝、初始化后拒绝替换、跨应用隔离与 JSON 配置缓存读回均通过实际消费者。 [搜索配置消费者](audits/02-04/README.md#search-runtime-cached-consumers)
 - [ ] LR-03/04：集中验收通用任务及搜索同步在无效 UUID、等价 UUID 表示、有效替代、缓存故障与派发回滚时的 Worker 行为。

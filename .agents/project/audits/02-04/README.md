@@ -1,5 +1,12 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 原生向量查询的绑定、空值与搜索路径 {#rel-v01-native-vector-bindings}
+
+2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架库复验四个独立消费者，零失败、零忽略。使用项目 Docker 夹具和本机已有的 PostgreSQL 18.4／pgvector 0.8.2、MariaDB 11.8.10、MySQL 8.4.13 镜像，另执行原生 SQLite 3.54.1。日志为 `target/tmp/lr06-contracts/native-vectors-confirmed.log`。
+
+- PostgreSQL 缓存容量 100 与 0 逐项验证。搜索路径未包含扩展 schema 时，服务器返回 42704。切换到包含扩展的路径后，`pg_typeof($1)` 对有值和 NULL 均解析到 vector OID。类型化写入与游标读回分别保持分量和 NULL，事务回滚后再独立运行下一组合。
+- MariaDB 在缓存打开和关闭时均可绑定、写入和读回向量及 NULL。NaN、正无穷和负无穷在写入前返回编码失败，实际表中仅保留两条合法记录。MySQL 与 SQLite 的向量及向量 NULL 均拒绝绑定，后续普通查询通过。
+
 ## 原生数据库日期时间边界 {#rel-v01-native-temporal-boundaries}
 
 2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 的框架库执行 `database_time_boundary.rs` 的消费者及三个补充探针。原生 SQLite 3.54.1 四项、独占 PostgreSQL 18.7 三项、MySQL 8.4.13 与 MariaDB 11.8.10 各两项，共十一项通过，零失败、零忽略。日志为 `target/tmp/lr06-contracts/temporal-four-engines-confirmed.log`。
@@ -429,9 +436,9 @@ Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Deb
 
 对照 7837d40d8 db/neutral/temporal.rs，SQLite 类型化 SQL 的时间、日期时间和瞬时值在绑定前统一文本格式。瞬时值改为 UTC +00:00，按 0/3/6/9 位输出小数。原生 SQLite 已实测非零偏移跨日、毫秒截断及类型化读回。 [日期时间证据](#rel-v01-native-temporal-boundaries)
 
-对照 7837d40d8 db/neutral/value.rs PgVector。PostgreSQL 原生类型化 SQL 使用大端维度、保留位及 f32 字节，按查询用同一连接的无名描述解析 vector OID，再进入缓存键、游标或列描述。SQLx 改用具名 vector 类型，二者共享编码。database_query_template.rs 已补无目标列 pg_typeof 断言。待编译及真实 pgvector、缺扩展、缓存和搜索路径验收。
+对照 7837d40d8 db/neutral/value.rs PgVector。PostgreSQL 原生类型化 SQL 使用大端维度、保留位及 f32 字节，按查询用同一连接的无名描述解析 vector OID，再进入缓存键、游标或列描述。真实 pgvector 已通过 OID、NULL、缓存、游标和搜索路径复验。 [四库向量证据](#rel-v01-native-vector-bindings)
 
-对照 7837d40d8 db/neutral/value.rs：Query::bind_parameter 的 NativePositional 分支在通用文本转换前处理 Vector，与 SQLx 共用 MariaDB 小端 f32 编码和分量校验；保留 NULL，普通 MySQL 与 SQLite 拒绝。查询构建器的向量表达式未改。未编译，待原生与 SQLx 实库往返及失败回归。
+对照 7837d40d8 db/neutral/value.rs，Query::bind_parameter 的 NativePositional 分支在通用文本转换前处理 Vector。MariaDB 小端 f32 编码、分量校验及 NULL 已实库往返，普通 MySQL 与 SQLite 已复验绑定拒绝。 [四库向量证据](#rel-v01-native-vector-bindings)
 
 ## LR-03 混合搜索排名窗口（待验）
 
