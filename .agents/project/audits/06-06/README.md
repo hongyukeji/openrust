@@ -1,5 +1,15 @@
 # 06-06 邮件与通知
 
+## Artisan 分段邮件生成与 SMTP 投递 {#rel-v01-generated-mail-smtp}
+
+2027-01-01，Windows x64、Rust 1.99.0。沿用[分段邮件及派生对照](#rel-v01-typed-mail-preview-fake)。守卫 `rel-v01-api` 在隔离快照用 `cargo test --locked --offline --no-run` 同批构建骨架与框架，启用 Redis 支持。运行 `mail_generator` 全部 6 项通过，含发布覆盖、拒绝无效路径、无交互缺名称与视图重建。
+
+使用编译出的应用入口，在独立 `APP_BASE_PATH` 执行 `make:mail DeliveryNotice`、`make:mail ReceiptView --view=mail.sample` 和 `make:mail ParcelSent --markdown`。独立 Rust 消费者直接按路径导入生成源码，加载生成的 Blade 视图，复用 `mail_notifications` 的应用配置与投递夹具。`Mail::to(...).send_now(...)` 均返回投递结果。回环 SMTP 在三封邮件的 MIME 中分别读到 `Delivery Notice`、`Receipt View` 和 `Parcel Sent`，收件人均为 `to@example.test`，各一次。未向外部邮箱发送。
+
+源码与日志位于 `target/tmp/lr06-view/` 的 `sixbuild.py`、`six-build.log`、`six-generator.log`、`stub.py`、`stub.rs` 和 `stub-consumer.log`。临时生成源码与编译输出随守卫回收。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 同步邮件预览和类型化邮件替身 {#rel-v01-typed-mail-preview-fake}
 
 2027-01-01，Windows x64、Rust 1.99.0，基线 `1375e96de`。对照固定框架的[同步邮件接口](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail.rs)、[HTTP 转换](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/email.rs#L324)和[派生用例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/mail.rs#L175)。本仓复用 `mail::Mailable` 的构建与分段接口、Blade、`mail::render` 及 `mail::fake`。

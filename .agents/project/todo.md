@@ -1544,7 +1544,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] LR-04 同步邮件预览通过真实 HTTP 语言、HTML、纯文本、空正文、无收件人、非法字段和传输隔离验证。发送仍需收件人。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
 - [x] LR-04 验证手写邮件只实现 build、单次构建、派生主题与双视图、地址集合、附件、HTTP 响应及断言。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
-- [ ] LR-04 复验新生成的 Artisan 分段邮件模板及真实投递。 [邮件账本](audits/06-06/README.md#rel-v01-typed-mail-preview-fake)
+- [x] LR-04 重新生成三种分段邮件并编译，本机 SMTP 按主题和收件人核对投递。 [生成及投递](audits/06-06/README.md#rel-v01-generated-mail-smtp)
 - [ ] LR-04：实际运行 make:notification 两种模板，编译生成代码，覆盖 User 邮箱为空、即时发送、入队、旧门面及已发布模板覆盖。
 - [ ] LR-04：实测类型化通知替身嵌套、跨应用隔离、独立通知宏、邮件短信与 Slack 多接收人、重复渠道、整批地址校验、无效队列、延迟和回滚。
 - [ ] LR-04：接续类型化通知派发入口，验收独立渠道宏、加密队列、Slack 路由转换、凭据脱敏、工作区令牌覆盖和缺失路由跳过。
