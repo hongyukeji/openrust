@@ -36,9 +36,10 @@ A route can return a model, collection, or database result directly. The router 
 ```rust
 use openrust::{database::eloquent::Model, routing::RoutingError, support::facades::Route};
 
-pub fn register_model_routes<M: Model>() -> Result<(), RoutingError> {
+pub fn register_model_routes<M: Model<Key = i64>>() -> Result<(), RoutingError> {
     Route::get("/records", M::all)?;
-    Route::get("/records/1", || M::find_or_fail(1))
+    Route::get("/records/1", || M::find_or_fail(1_i64))?;
+    Ok(())
 }
 ```
 

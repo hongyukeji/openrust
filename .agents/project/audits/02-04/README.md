@@ -1,5 +1,12 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 普通游标首响应与跨批错误 {#rel-v01-ordinary-cursor-error-boundaries}
+
+2027-01-01 在 Windows x64、Rust 1.99.0 使用包含 `957fc3234` 的框架库编译并运行原样的 `database_typed_cursor_observation` 消费者。SQLite 3.54.1 三项、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/cursor-diagnostics.log`。
+
+- 三库通过首行、空结果和首响应前错误。核对零重复成功事件、错误中的驱动和调用位置，提前释放游标后池监听器能够完成查询。SQLite 的普通及事务游标在首行之后仍返回溢出错误，并保留一次成功日志和实际失败位置。
+- PostgreSQL 的事务游标先取回 1000 行，第二批访问触发除零。错误附带原 SQL 和首批轮询位置，事件只记录一次，事务随后完成回滚。MySQL 与 MariaDB 的真实中途断连、剩余结果集清理和事务恢复复用既有专项。 [原生 MySQL 与 MariaDB 事务游标](../laravel-rust-v030-delta.md#原生-mysql-和-mariadb-的事务游标释放)
+
 ## 跨驱动连接替换与迁移配置 {#rel-v01-cross-driver-connection-replacement}
 
 2027-01-01 从 `1375e96de` 的隔离源码接续，使用 Windows x64 和 Rust 1.99.0。固定 Laravel Rust 的注册表在同名替换时保留活动事务身份，移除再添加则分配新身份。OpenRust 基线在活动 MySQL 事务中把同名连接替换为 SQLite，查询使用新连接生成带双引号的 SQL，却在旧会话执行，MySQL 返回 1064。普通查询、预览、游标和类型化绑定现沿用事务原连接的方言、表前缀和参数设置。事务外查询仍使用自身句柄，显式 `outside_transaction()` 可以访问替换后的独立连接。 [固定注册表源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs)

@@ -165,8 +165,17 @@ use std::sync::Arc;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let config = Repository::new([(
+        "database".into(),
+        serde_json::json!({
+            "default": "sqlite",
+            "connections": {
+                "sqlite": {"driver": "sqlite", "database": ":memory:", "max_connections": 1}
+            }
+        }),
+    )].into());
     let manager = DatabaseManager::new(
-        Arc::new(Repository::new(Default::default())),
+        Arc::new(config),
         std::env::current_dir()?,
     );
     let connection = manager.connection(None)?;
@@ -536,7 +545,7 @@ pub async fn copy_rows(connection: &Connection, minimum: i64) -> DatabaseResult<
                 .table("cursor_sources")
                 .r#where("id", ">", minimum)
                 .order_by_column("id", "asc");
-            let mut rows = query.cursor();
+            let mut rows = query.cursor_rows();
             while let Some(row) = rows.try_next().await? {
                 let id = row.get("id").ok_or(DatabaseError::InvalidScalar)?;
                 connection

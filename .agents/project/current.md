@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-06 核对数据库入门全部 72 个三语 Rust 片段，三库及实际 Artisan 共 53 项通过。修正独立 SQLite 设置和 PostgreSQL 游标类型。三语模型序列化、门面补验 21 个 Rust 片段，修正模型路由的主键与返回类型。 [数据库入门证据](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [序列化与门面](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
+
 2027-01-01 LR-03 核销具名连接消费者。复用当前框架四项作用域回归、三库九项播种，以及已有并行测试槽、Fortify 具名迁移和 Passport HTTP 实测。 [具名连接证据](audits/02-04/README.md#rel-v01-named-connection-consumers)
 
 2027-01-01 LR-03 修复活动事务中替换同名连接后使用新驱动编译 SQL 的问题。三库共十二项验证配置副本、Artisan 迁移、并发替换、原事务读写、按需连接及关停。SQLite 另通过真实 HTTP、终端关停和快照回放三项。数据库入门三语连接管理同步更新。 [连接与迁移账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement) · [进程关停](audits/02-04/README.md#rel-v01-database-runtime-shutdown) · [三语验收](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)

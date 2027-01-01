@@ -1,8 +1,27 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语模型序列化与门面示例 {#lr06-model-serialization-and-facades}
+
+Windows x64／Rust 1.99.0 使用包含 `957fc3234` 数据库修复的同一测试库。模型序列化三语的十二个 Rust 片段按摘要逐项核对，四个不同片段均通过实际消费者。门面三语共九个 Rust 示例直接运行通过。两个套件均为零失败、零忽略。
+
+- 模型路由示例显式约束 `Model::Key = i64`，登记两条路由后返回 `Ok(())`。原片段分别因泛型主键与整数不匹配、末条登记返回 `RegisteredRoute` 而编译失败。SQLite 与实际 HTTP 内核核对无记录 404、空集合 200、创建 201、现有记录 200，以及集合和单记录 JSON 的隐藏字段。其他片段验证附加访问器、条件可见、批量隐藏和清除附加字段。
+- 自定义 `Facade` 的具名服务在两个 HTTP 应用间相互隔离，应用外调用返回 `FacadeNotSet`。解析回调通过实际配置服务执行，内层应用退出后恢复外层配置。重复 `App::make` 保留同一单例。原有异步缓存、回调的失败与取消、假对象边界沿用门面专项。 [门面专项](facade-alignment/README.md)
+
+运行日志位于 `target/tmp/lr03-connection-lifecycle/{serialization-guide-baseline,serialization-guide,facade-guide}.log`。三语 VitePress 构建和内容检查通过，Chrome 在 `/` 与 `/docs/` 共六项通过。日志 `target/tmp/lr06-contracts/model-facade-site.log`。
+
+## 2027-01-01 三语数据库入门示例 {#lr06-database-guide-examples}
+
+三语数据库入门共 72 个 Rust 片段，按正文提取并逐项核对摘要。24 个不同片段加一组实际 Artisan 命令，经 Windows x64、Rust 1.99.0 在 SQLite 3.54.1、隔离 MySQL 8.4.13、PostgreSQL 18.7 分别通过 19、16、18 项，共 53 项，零失败、零忽略。每库运行本方言适用的片段。源码使用包含 `957fc3234` 的框架库。
+
+- 独立 SQLite 示例原先只有空配置仓库，实际连接失败。三语正文改用显式的内存数据库配置，实测建表、绑定写及绑定查询。补验具名绑定、作用域与执行时连接、配置转值、断开再连、预演无持久写入、查询回调和日志。
+- MySQL 的预备存储过程返回两个结果集及最后一个空状态集，两个布尔参数分别读回。PostgreSQL 指南的事务游标明确用 `cursor_rows()` 读取原始行，解决原示例无法推断类型的问题。实测在一个事务内跨 1000 行批次复制，后续遇到唯一键冲突时撤销此前的复制，仅保留既有行。
+- 绑定与读取覆盖文本、UUID、ULID、JSON 别名、枚举、可空列、声明式模型和 PostgreSQL 数组。测试连接接口与事务提交、回滚回调。Artisan 按三语正文执行 `db:show`、具名 `db:table`、带模式名的 JSON 输出，验证未知连接与缺表均退出 1。MySQL 5.7 派生镜像构建与 TLS 沿用原有制品证据。 [旧驱动验收](08-04/README.md#oracle-linux-7-的-mysql-5744-ecdhe)
+
+三语正文、VitePress 和 Chrome 双前缀检查通过。日志 `target/tmp/lr03-connection-lifecycle/{database-guide-baseline,database-guide-empty-config,database-guide}.log` 和 `target/tmp/lr06-contracts/database-guide-site.log`。
+
 ## 2027-01-01 三语数据库连接生命周期 {#lr06-database-connection-lifecycle}
 
-三语数据库入门指南的连接管理一节说明，同名连接配置跨驱动替换后，活动事务内构造的查询仍以原连接的方言与绑定选项运行。隔离 SQLite、MySQL 和 PostgreSQL 通过十二项消费者验证，覆盖 `DatabaseManager::configuration`、运行时替换与移除、读写角色、按需连接及管理器关闭。真实 Artisan 迁移读取具名连接设置。此批证据覆盖连接管理一节，数据库入门其余示例沿分项账本跟踪。 [查询与 Artisan 证据](02-04/README.md#rel-v01-cross-driver-connection-replacement)
+三语数据库入门指南的连接管理一节说明，同名连接配置跨驱动替换后，活动事务内构造的查询仍以原连接的方言与绑定选项运行。隔离 SQLite、MySQL 和 PostgreSQL 通过十二项消费者验证，覆盖 `DatabaseManager::configuration`、运行时替换与移除、读写角色、按需连接及管理器关闭。真实 Artisan 迁移读取具名连接设置。 [查询与 Artisan 证据](02-04/README.md#rel-v01-cross-driver-connection-replacement)
 
 三语 VitePress 构建与内容检查通过，Chrome 在 `/` 和 `/docs/` 共六项通过，核对连接管理及同批播种章节的更新内容。使用既有 `6cc46be7d` Rustdoc，日志为 `target/tmp/lr06-contracts/database-lifecycle-site.log`。
 
