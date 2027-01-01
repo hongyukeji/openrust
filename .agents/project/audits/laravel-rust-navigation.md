@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 入门完整复验 {#lr06-eloquent-getting-started-guide-examples}
+
+三语 `eloquent/getting-started.md` 各核对 48 个 Rust 片段，共 144 个。Windows x64／Rust 1.99.0 以隔离 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各执行 18 项，共 54 项通过，零失败、零忽略。除已验收的读取与实例写入，补齐关联创建及失败回滚、Pivot 默认值和定制值、批量 upsert、JSON 更新、联结筛选、计数器、删除取消、复制、主键条件、事件映射和事务观察者。`Updated<M>` 通过正文的注册函数进入数据库队列，实际 Worker 重新读取模型并投递，核对同步快照、队列列名及消费后的任务表。
+
+联结更新示例现复用上文声明式 `Document` 对应的 `documents` 表，直接使用声明式查询及列对列条件。模型作用域示例补入 `Model` trait，独立消费者可调用手写模型方法。三语内容检查、VitePress 和 Chrome `/`、`/docs/` 六项通过，沿用 `6cc46be7d` Rustdoc。三库回执 `target/tmp/lr03-connection-lifecycle/model-getting-started-guide-events-fifth.log`，站点回执 `target/tmp/lr06-contracts/model-started-final-site.log`。 [模型声明与读取](#lr06-eloquent-getting-started-reads) · [实例写入与钩子](#lr06-eloquent-getting-started-model-writes)
+
 ## 2027-01-02 三语 Eloquent 入门的实例写入与钩子 {#lr06-eloquent-getting-started-model-writes}
 
 Windows x64／Rust 1.99.0 从 `eloquent/getting-started.md` 执行第 20 至 25、27、28 段的三语 24 个 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 新增各四项消费者，连同读取组每库 11 项全部通过，零失败、零忽略。核对数据库默认值、创建和更新的返回分支、三语工厂输入与钩子拒绝、字段算术与清空、批量写入、模型更新保留此前的脏字段及额外保存。回执 `target/tmp/lr03-connection-lifecycle/model-getting-started-guide-write-second.log`。 [模型声明与读取](#lr06-eloquent-getting-started-reads)

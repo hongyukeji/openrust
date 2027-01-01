@@ -1003,12 +1003,11 @@ A query update returns the affected row count. Joins, conditions, sorting, and p
 
 ```rust
 use openrust::database::{query::col, values};
-use openrust::model::Model;
 
-let affected = Document::query()?
-    .join("write_tags", "write_documents.id", "=", "write_tags.document_id")
+let affected = Document::query()
+    .join("write_tags", col("documents.id").eq(col("write_tags.document_id")))
     .filter(col("write_tags.label").eq("selected"))
-    .order_by_column("write_documents.id", "asc")
+    .order_by_column("documents.id", "asc")
     .offset(1)
     .limit(1)
     .update_values(values! { score: col("score") + 7 })
@@ -1149,7 +1148,7 @@ Soft deletion uses the same registry. To retain its filter when removing other s
 ```rust
 use openrust::database::{
     Connection, DatabaseResult,
-    eloquent::{Attributes, Builder, Scope},
+    eloquent::{Attributes, Builder, Model, Scope},
 };
 
 struct Active;

@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 三语 Eloquent 入门全部 144 个 Rust 示例及三库 54 项消费者通过，覆盖声明、查询、模型写入、事件和数据库 Worker。修正联结更新与作用域的三语示例。 [章节验收](audits/laravel-rust-navigation.md#lr06-eloquent-getting-started-guide-examples)
+
 2027-01-02 LR-01 扩展仅发现命令时，实际 HTTP 可读取静态清单，未提前加载延迟服务。Artisan 首次启动失败后，清单仍只含静态定义，恢复后才能看到动态命令。 [启动隔离](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-http-discovery)
 
 2027-01-02 LR-04 已验证类型化和匿名广播任务的显示名与退避，以及独立 Reverb Worker 的 400、408、409、429 和 503 分支。 [广播任务](audits/06-04/README.md#rel-v01-reverb-queued-delivery)
