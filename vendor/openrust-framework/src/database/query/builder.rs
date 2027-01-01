@@ -4,7 +4,7 @@ use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Db, FromRow, Query,
-    Row, Transaction, Value,
+    Row, Transaction, Value, transaction::query_connection_override,
 };
 use crate::support::Collection;
 
@@ -58,10 +58,11 @@ enum DeferredConnection {
 
 impl DeferredConnection {
     fn resolve(&self) -> DatabaseResult<Connection> {
-        match self {
+        let connection = match self {
             Self::Name(name) => Db::connection(name.as_deref()),
             Self::Resolve(resolve) => resolve(),
-        }
+        }?;
+        Ok(query_connection_override(&connection)?.unwrap_or(connection))
     }
 }
 
@@ -134,7 +135,11 @@ impl Executor<'_> {
             Self::Deferred(source) | Self::Detached(QueryTarget::Deferred(source), _) => {
                 source.resolve()
             }
-            _ => Ok(self.compiler()?.clone()),
+            Self::Transaction(..) => Ok(self.compiler()?.clone()),
+            Self::Connection(connection)
+            | Self::Detached(QueryTarget::Connection(connection), _) => {
+                Ok(query_connection_override(connection)?.unwrap_or_else(|| connection.clone()))
+            }
         }
     }
 
@@ -151,6 +156,12 @@ impl Executor<'_> {
     fn bind(&mut self) -> DatabaseResult<()> {
         match self {
             Self::Deferred(source) => *self = Self::Connection(source.resolve()?),
+            Self::Connection(connection)
+            | Self::Detached(QueryTarget::Connection(connection), _) => {
+                if let Some(active) = query_connection_override(connection)? {
+                    *connection = active;
+                }
+            }
             Self::Detached(target, _) => {
                 if let QueryTarget::Deferred(source) = target {
                     *target = QueryTarget::Connection(source.resolve()?);
@@ -159,7 +170,6 @@ impl Executor<'_> {
             Self::Transaction(..) => {
                 self.compiler()?;
             }
-            _ => {}
         }
         Ok(())
     }
@@ -1313,13 +1323,15 @@ impl<'connection> Builder<'connection> {
     }
 
     fn preview<T>(&self, operation: impl FnOnce(&Self) -> DatabaseResult<T>) -> DatabaseResult<T> {
-        if self.executor.fixed().is_some() {
-            operation(self)
-        } else {
-            let mut query = self.snapshot();
-            query.executor.bind()?;
-            operation(&query)
+        if let Some(connection) = self.executor.fixed()
+            && (matches!(self.executor, Executor::Transaction(..))
+                || query_connection_override(connection)?.is_none())
+        {
+            return operation(self);
         }
+        let mut query = self.snapshot();
+        query.executor.bind()?;
+        operation(&query)
     }
 
     fn prepare_execution(&mut self) -> DatabaseResult<()> {

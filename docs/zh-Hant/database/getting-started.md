@@ -812,7 +812,7 @@ fn register() -> EventResult<()> {
 
 `manager.default_connection_name()` 傳回目前 `using_connection` 作用域的預設連線名稱。`manager.connection("reporting")?.name()` 傳回解析後的連線名稱。管理器的 `connection`、`disconnect` 和 `purge` 接受 `&str` 或 `Option<&str>`。持有 `String` 時請傳入 `name.as_str()`，不要傳入 `Some(&name)`。
 
-用 `manager.add_connection("reporting", config)?` 在執行期間註冊或替換連線。舊控制代碼保留原本的連線池，新控制代碼沿用同一註冊項目的交易身分。`manager.remove_connection("reporting")` 移除名稱，之後重新註冊會取得獨立的交易身分。變更只對目前的管理器生效。
+用 `manager.add_connection("reporting", config)?` 在執行期間註冊或替換連線。舊控制代碼保留原本的連線池，新控制代碼沿用同一註冊項目的交易身分。即使替換項目使用不同驅動程式，在進行中的交易內建立的查詢仍採用原有的方言、資料表前綴與參數設定。`manager.remove_connection("reporting")` 移除名稱，之後重新註冊會取得獨立的交易身分。變更只對目前的管理器生效。
 
 `manager.configuration("reporting")?` 傳回已註冊的 `ConnectionConfig` 副本，不建立連線池。修改副本不會改變原有註冊項目，須呼叫 `add_connection` 才能替換。能讀取設定不代表資料庫 URL 有效。
 

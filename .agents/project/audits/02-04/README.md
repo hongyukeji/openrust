@@ -1,5 +1,23 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 跨驱动连接替换与迁移配置 {#rel-v01-cross-driver-connection-replacement}
+
+2027-01-01 从 `1375e96de` 的隔离源码接续，使用 Windows x64 和 Rust 1.99.0。固定 Laravel Rust 的注册表在同名替换时保留活动事务身份，移除再添加则分配新身份。OpenRust 基线在活动 MySQL 事务中把同名连接替换为 SQLite，查询使用新连接生成带双引号的 SQL，却在旧会话执行，MySQL 返回 1064。普通查询、预览、游标和类型化绑定现沿用事务原连接的方言、表前缀和参数设置。事务外查询仍使用自身句柄，显式 `outside_transaction()` 可以访问替换后的独立连接。 [固定注册表源码](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db.rs)
+
+- 原生 SQLite 3.54.1、隔离 MySQL 8.4.13 和 PostgreSQL 18.7 各四项通过，共十二项，零失败、零忽略。并发任务在原事务挂起时替换连接。事务内分别核对 SQL 引号、绑定占位符、类型化读取、游标和更新，事务提交后用原句柄读回。新角色缓存在替换后生效，按需连接与注册表互不影响，移除再添加后与原事务隔离。复验退役池、独立池及关闭后拒绝新借用。
+- 三库均运行真实 Artisan `migrate --database=reporting` 与 `migrate:rollback`。迁移通过具名连接读取配置，实际查询确认 SQLite 忙等待时限、MySQL 会话时区和 PostgreSQL 会话名称，另核对驱动专用选项、配置副本独立修改及迁移历史清理。独占测试库的占用、所有权及重建复用 `d22f2c363` 和 `68209882d` 的最低工具链证据。 [既有测试库隔离](../rel-v01-msrv.md)
+- Cargo 发现 `database_query_template` 和 `database_seeding`，定向运行七项通过，覆盖原事务前缀、`query!`、显式旁路、按需池、并发具名作用域、延迟连接以及保存点。
+
+守卫 `lr03-connection-lifecycle` 通过 879 个 Cargo 目标的格式检查和 `cargo clippy --workspace --all-targets --locked -- -D warnings`。日志为 `target/tmp/lr03-connection-lifecycle/{three-engines,cargo-build,cargo-consumers,final-checks}.log`。数据库入门三语正文补充活动事务中的连接替换语义，VitePress、内容检查和 Chrome 的两个站点前缀共六项通过。 [三语文档证据](../laravel-rust-navigation.md#lr06-database-connection-lifecycle)
+
+## 终端与 HTTP 关停及 SQLite 快照回放 {#rel-v01-database-runtime-shutdown}
+
+Windows x64、Rust 1.99.0 使用同一框架制品与临时 SQLite，三项通过，零失败、零忽略。日志为 `target/tmp/lr03-connection-lifecycle/terminal-and-http.log`。
+
+- 运行 `Application::start` 并从回环 HTTP 读取实际 SQLite 数据。受控伴随服务错误触发关停。另一个伴随服务进入关闭回调时 HTTP 监听已关闭，仍可查询同一个池。回调结束后，旧连接拒绝新查询，启动入口保留触发关停的原错误。
+- 真实终端入口拒绝无值的 `--env`，退出 1。监控数据库解析入口，确认这条启动前失败路径在收尾期间保持零解析。成功命令返回 0，借出的事务使关停等待配置的一秒上限，之后新借用被拒绝，原事务仍能读取、回滚及归还。默认会话服务可以在正常启动时解析管理器，启动阶段和关闭阶段的证据分别记录。
+- `Connection::transaction` 回滚失败闭包，`transaction_boxed` 提交成功闭包。实际 Artisan 执行 `schema:dump`、`db:wipe` 和 `migrate`，从快照恢复表结构和一条迁移历史，业务表保持空。活动日志的事务准备和 HTTP／Artisan 消费者复用原有两项。 [活动日志回归](#interrupted-transaction-callbacks)
+
 ## 连接 purge 与管理器关闭 {#rel-v01-connection-purge-and-shutdown}
 
 2027-01-01 从 `9ef85a75a` 接续。Windows x64／Rust 1.99.0 使用原生 SQLite 3.54.1、项目独占 MySQL 8.4.13 和 PostgreSQL 18.7，三库各两项通过，零失败、零忽略。SQLite 以两个文件标记读写池，MySQL、PostgreSQL 以会话设置和服务器连接 ID 识别各池。日志为 `target/tmp/lr06-contracts/lr03-connection-pools-second.log`。
@@ -389,7 +407,7 @@ Rust 1.99.0 在 Docker Desktop Linux x86_64 使用 `cargo test --locked --releas
 
 7837d40d8 db.rs:1065：补 db::using_connection，复用管理器作用域并透传 F::Output，保留 Db 门面的 DatabaseResult 接口。待验证嵌套切换、取消恢复、普通返回值和模型查询。
 
-对照 7837d40d8 的 foundation/console.rs 中 close_database、finish：Application::start 在普通或预渲染 HTTP 与伴随 runner 全部返回后、run_terminal 在 terminate 后进入 finish_runtime。按首次关闭时间计算剩余预算，仅取根容器 Ready 管理器并同步停止借出，再限时等待。嵌套命令和单独 finish_background 不关池。待实测正常、错误退出、未使用数据库、关闭 tick 写库、持有事务超时与伴随服务延迟释放；尚未编译。
+对照 7837d40d8 的 foundation/console.rs 中 close_database、finish：Application::start 在普通或预渲染 HTTP 与伴随 runner 全部返回后、run_terminal 在 terminate 后进入 finish_runtime。按首次关闭时间计算剩余预算，仅取根容器 Ready 管理器并同步停止借出，再限时等待。HTTP、伴随服务、终端前置失败与借出事务超时已实测。关闭 tick 写库、嵌套命令及预渲染组合按各自入口继续验收。 [关停证据](#rel-v01-database-runtime-shutdown)
 
 具名连接接口已接入管理器。database_query_template 新增并发分支、嵌套缺失连接恢复、直接名称与默认名称断言，尚未执行。
 
@@ -397,11 +415,11 @@ LR-03 具名连接签名影响：对照 7837d40d8 的 db.rs 和 tests/database_m
 
 对照 7837d40d8 的 db.rs 和 tests/database_management.rs，purge 保留事务身份及后续句柄的读写路由状态。三库补验事务内重新解析、旧池继续可用、新池隔离和独立关闭。 [三库证据](#rel-v01-connection-purge-and-shutdown)
 
-对照 7837d40d8 的 db.rs、tests/database_management.rs，新增 DatabaseManager::configuration(name)，读取副本不建池。配置仓库的驱动专用参数由 Source::Configured 保存，运行时注册的 ConnectionConfig 延迟至连接解析时转换。迁移器内部配置仓库入口改名 repository。database_query_template 新增副本修改、移除和无效 URL 断言，尚未运行。
+对照 7837d40d8 的 db.rs、tests/database_management.rs，新增 DatabaseManager::configuration(name)，读取副本不建池。配置仓库的驱动专用参数由 Source::Configured 保存，运行时注册的 ConnectionConfig 延迟至连接解析时转换。迁移器内部配置仓库入口改名 repository。三库已验配置副本、驱动设置和迁移器读取。 [三库证据](#rel-v01-cross-driver-connection-replacement)
 
 对照 7837d40d8 的 db/pools.rs 与 tests/database_management.rs，DatabaseManager::shutdown 在调用时关闭连接池，等待时回收在用连接，登记按需、已替换及重建的连接池。SQLite、MySQL、PostgreSQL 已补验取消、归还及再次等待。 [三库证据](#rel-v01-connection-purge-and-shutdown)
 
-对照 7837d40d8 的 db.rs、tests/database.rs，add_connection/remove_connection 使用管理器内的覆盖表，注册变更淘汰角色缓存，构建后核对版本。事务作用域以单独身份匹配，替换保留、移除重建隔离。database_query_template 增补 SQLite 活动事务与旧句柄用例，未编译或运行。跨驱动及测试库场景待核，shutdown 未完成。
+对照 7837d40d8 的 db.rs、tests/database.rs，add_connection/remove_connection 使用管理器内的覆盖表，注册变更淘汰角色缓存，构建后核对版本。事务作用域以单独身份匹配，替换保留、移除重建隔离。三库已验并发替换、跨驱动事务、读写角色和旧池关闭。 [三库证据](#rel-v01-cross-driver-connection-replacement)
 
 对照 7837d40d8 的 db.rs 和 tests/database.rs，db::manager() 从当前应用容器取得管理器，connection_names 按配置排序，connect 使用配置快照构建独立连接。database_query_template 补两个 SQLite 内存库分别建同名表及注册表不变断言，未运行。运行时注册、替换、移除、生命周期关闭仍开放。
 

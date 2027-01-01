@@ -812,7 +812,7 @@ fn register() -> EventResult<()> {
 
 `manager.default_connection_name()` 返回当前 `using_connection` 作用域的默认连接名。`manager.connection("reporting")?.name()` 返回解析后的连接名。管理器的 `connection`、`disconnect` 和 `purge` 接受 `&str` 或 `Option<&str>`。持有 `String` 时请传 `name.as_str()`，不要传 `Some(&name)`。
 
-用 `manager.add_connection("reporting", config)?` 在运行时注册或替换连接。旧句柄保留原来的连接池，新句柄沿用同一注册项的事务身份。`manager.remove_connection("reporting")` 移除名称，之后重新注册会获得独立的事务身份。变更只对当前管理器生效。
+用 `manager.add_connection("reporting", config)?` 在运行时注册或替换连接。旧句柄保留原来的连接池，新句柄沿用同一注册项的事务身份。即使替换项使用不同驱动，在活动事务内构建的查询仍采用事务原有的方言、表前缀和参数设置。`manager.remove_connection("reporting")` 移除名称，之后重新注册会获得独立的事务身份。变更只对当前管理器生效。
 
 `manager.configuration("reporting")?` 返回已注册的 `ConnectionConfig` 副本，不创建连接池。修改副本不会改变原有注册项，需调用 `add_connection` 才能替换。能读取配置不代表数据库 URL 有效。
 

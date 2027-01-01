@@ -8,6 +8,7 @@ use crate::database::{
     Value,
     bindings::NativePostgresBindings,
     events::{QueryExecution, TypedQueryBinding},
+    transaction::query_connection_override,
 };
 
 use super::{Source, TypedQuery};
@@ -56,7 +57,13 @@ impl Connection {
     /// 在此连接上构造由运行时驱动决定参数和结果类型的框架查询。
     #[track_caller]
     pub fn query(&self, sql: impl SqlSafeStr) -> Query<'static> {
-        Query::new(Source::Connection(self.clone()), sql)
+        match query_connection_override(self) {
+            Ok(active) => Query::new(
+                Source::Connection(active.unwrap_or_else(|| self.clone())),
+                sql,
+            ),
+            Err(error) => Query::failed(error.at_query(std::panic::Location::caller())),
+        }
     }
 
     #[doc(hidden)]

@@ -464,6 +464,70 @@ async fn transaction_retries_stop_at_savepoints_and_successful_commits() -> Data
 }
 
 #[tokio::test]
+async fn replaced_connection_queries_keep_the_active_transaction_settings() -> DatabaseResult<()> {
+    use openrust::{config::database::ConnectionConfig, db::col};
+
+    let root = tempfile::tempdir().unwrap();
+    for (url, driver) in [
+        ("mysql://fixture@127.0.0.1:1/fixture", "mysql"),
+        ("postgres://fixture@127.0.0.1:1/fixture", "pgsql"),
+    ] {
+        let config = Repository::new(BTreeMap::from([(
+            "database".into(),
+            json!({"default":"primary","connections":{"primary":{
+                "driver":"sqlite","database":":memory:","max_connections":1,"prefix":"saved_"
+            }}}),
+        )]));
+        let manager = DatabaseManager::new(Arc::new(config), root.path());
+        let connection = manager.default_connection()?;
+        connection
+            .statement(
+                "CREATE TABLE saved_replacement_probe (id INTEGER PRIMARY KEY)",
+                &[],
+            )
+            .await?;
+        let mut transaction = connection.begin().await?;
+        transaction
+            .statement("INSERT INTO saved_replacement_probe VALUES (41)", &[])
+            .await?;
+
+        manager.add_connection("primary", ConnectionConfig::new(url))?;
+        let replacement = manager.default_connection()?;
+        assert_eq!(replacement.get_driver_name(), driver);
+        transaction
+            .scope(async |_| {
+                let expected = 41_i64;
+                let query = replacement
+                    .table("replacement_probe")
+                    .select(["id"])
+                    .filter(col("id").eq(expected));
+                let preview = query.to_sql()?;
+                assert!(preview.text().contains("\"saved_replacement_probe\""));
+                assert_eq!(preview.bindings(), &[expected.into()]);
+                assert_eq!(query.get::<i64>().await?, [expected]);
+                assert_eq!(
+                    database::query!(replacement, "SELECT {expected}")
+                        .scalar::<i64>()
+                        .await?,
+                    Some(expected)
+                );
+                let independent = replacement
+                    .clone()
+                    .outside_transaction()
+                    .table("replacement_probe")
+                    .to_sql()?;
+                assert!(!independent.text().contains("saved_replacement_probe"));
+                Ok(())
+            })
+            .await?;
+        transaction.roll_back(None).await?;
+        assert_eq!(connection.table("replacement_probe").count().await?, 0);
+        assert_eq!(replacement.get_driver_name(), driver);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn shutdown_tracks_retired_and_on_demand_connections() -> DatabaseResult<()> {
     use futures_util::FutureExt as _;
     use openrust::config::database::{ConnectionConfig, SqliteOptions};

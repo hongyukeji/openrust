@@ -147,6 +147,18 @@ pub(super) fn joined(connection: Option<&Connection>) -> DatabaseResult<Option<T
     ))
 }
 
+/// 同名连接在事务中被替换时，查询仍按事务持有的连接编译和绑定。
+pub(super) fn query_connection_override(
+    connection: &Connection,
+) -> DatabaseResult<Option<Connection>> {
+    if connection.outside_transaction {
+        return Ok(None);
+    }
+    Ok(session::joined(Some(connection))?
+        .map(|scope| scope.connection)
+        .filter(|active| !Arc::ptr_eq(&active.settings, &connection.settings)))
+}
+
 struct SqliteSchemaSession {
     foreign_keys: bool,
     legacy_alter: bool,

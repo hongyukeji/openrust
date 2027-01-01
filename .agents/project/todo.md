@@ -1372,7 +1372,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 事务、连接与查询
 
-- [ ] LR-03：验证 Connection::transaction、transaction_boxed、SQLite schema:dump 和活动日志消费者，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：SQLite 实测 `Connection::transaction` 回滚、`transaction_boxed` 提交和 Artisan `schema:dump` 回放。活动日志复用实际 HTTP、Artisan 和最外层提交证据。 [查询账本](audits/02-04/README.md#rel-v01-database-runtime-shutdown)
 - [x] LR-03：SQLite 验证开启失败、保存点重试边界和提交后错误。MySQL 和 PostgreSQL 验证异驱动错误隔离及回滚。 [事务账本](audits/02-04/README.md#rel-v01-module-transaction-retries)
 - [x] LR-03：三库实测 SQL 字面量往返及输入拒绝。修复 MySQL BLOB 默认值表达式，SQLite、MySQL、PostgreSQL 和 MariaDB 实测 Schema 建表、加列及字节读回。 [字面量与 Schema 回归](audits/02-04/README.md#schema-blob-default)
 - [x] LR-03：SQLite 已实测连接 close、disconnect、purge、管理器 shutdown 和配置快照。MySQL 与 PostgreSQL 已实测写库版本、服务端断连和主从提升，覆盖常驻 HTTP 的原数据库会话及 Artisan 迁移。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
@@ -1381,13 +1381,13 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-03：核对其余类型化诊断、执行失败与绑定隐藏。见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库验证事务控制语句的 `QueryInfo` 通知、两级查询监听、事务前置钩子及事件消费者。修复连接和事务查询别名的应用来源，Telescope 实际 HTTP 与仓储通过。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
 - [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
-- [ ] LR-03：实测终端命令、HTTP 与伴随服务退出顺序、无数据库解析及借出连接超时，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：实测终端前置失败期间无数据库解析、借出连接关闭超时，以及 HTTP 监听、伴随服务、数据库依次关停。 [查询账本](audits/02-04/README.md#rel-v01-database-runtime-shutdown)
 - [ ] LR-03：实测具名连接作用域、播种、并行测试库和 Fortify、Passport 消费者，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库实测 purge 的在途事务、旧句柄、新池、sticky 路由和独立关闭。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
-- [ ] LR-03：实测连接配置副本、各驱动设置往返与迁移器读取，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：SQLite、MySQL、PostgreSQL 通过配置副本、驱动设置及具名 Artisan 迁移与回滚。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
 - [x] LR-03：三库实测数据库管理器关闭、取消等待、已退役和按需连接归还后重试等待。其他驱动按目标矩阵验收。 [连接账本](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
-- [ ] LR-03：实测连接注册表并发替换、跨驱动事务、角色缓存和测试库隔离，见 [查询账本](audits/02-04/README.md)。
-- [ ] LR-03：运行时连接配置替换、移除和 shutdown 已实现。复验按需连接隔离、旧句柄和其他驱动组合，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测连接注册表并发替换、跨驱动事务、角色缓存和按需连接隔离。独占测试库所有权及重建沿用既有证据。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
+- [x] LR-03：SQLite、MySQL、PostgreSQL 通过运行时连接替换与移除、旧句柄和按需池隔离、关闭与归还。其他目标驱动按部署矩阵复验。 [查询账本](audits/02-04/README.md#rel-v01-cross-driver-connection-replacement)
 - [x] PostgreSQL 预备语句命中复用原键。实际 PostgreSQL 核对 16／17 个参数、参数类型、LRU 和失效恢复。 [开发回归](audits/laravel-rust-v030-delta.md#postgres-statement-lookup)
 - [ ] LR-03：验证 boolean 直接百分比、可选参数和共享唯一值历史，见 [查询账本](audits/02-04/README.md)。
 - [ ] LR-03：验证 UUID 版本、文件名、应用时间及种子重放，见 [查询账本](audits/02-04/README.md)。
@@ -1682,6 +1682,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 6. LR-06 三语文档与交付准备
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
+- [x] 三语数据库入门的连接管理契约已补验，覆盖配置、具名迁移、连接替换、事务和关闭。其余示例继续按章节跟踪。 [连接管理证据](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)
 - [x] 三语数据库播种章节全部 18 个 Rust 片段通过摘要核对及三库 Artisan 实测，覆盖具名连接、编译期发现、工厂和事件抑制。 [播种账本](audits/laravel-rust-navigation.md#lr06-seeding-guide-examples)
 - [x] 三语控制器章节 60 个 Rust 示例及 Artisan 生成命令均有消费者证据。修正基础分发回调的返回类型，补验单动作、浅层路由和作用域绑定。三语站点双前缀通过。 [控制器账本](audits/laravel-rust-navigation.md#lr06-controller-guide-examples)
 - [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。六份 Blade 与三份语言文件示例也通过 Web 渲染和实际 422 响应。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)

@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语数据库连接生命周期 {#lr06-database-connection-lifecycle}
+
+三语数据库入门指南的连接管理一节说明，同名连接配置跨驱动替换后，活动事务内构造的查询仍以原连接的方言与绑定选项运行。隔离 SQLite、MySQL 和 PostgreSQL 通过十二项消费者验证，覆盖 `DatabaseManager::configuration`、运行时替换与移除、读写角色、按需连接及管理器关闭。真实 Artisan 迁移读取具名连接设置。此批证据覆盖连接管理一节，数据库入门其余示例沿分项账本跟踪。 [查询与 Artisan 证据](02-04/README.md#rel-v01-cross-driver-connection-replacement)
+
+三语 VitePress 构建与内容检查通过，Chrome 在 `/` 和 `/docs/` 共六项通过，核对连接管理及同批播种章节的更新内容。使用既有 `6cc46be7d` Rustdoc，日志为 `target/tmp/lr06-contracts/database-lifecycle-site.log`。
+
 ## 2027-01-01 三语数据库播种示例 {#lr06-seeding-guide-examples}
 
 Windows x64／Rust 1.99.0 从三语正文提取全部 18 个 Rust 片段，逐项核对摘要。三语代码相同，同一份 Rust 消费者分别在 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 运行，每库三项，共九项通过。日志为 `target/tmp/lr06-contracts/seeding-guide-second.log`，零失败、零忽略。生成、默认及具名 Artisan 命令沿用既有实际消费者证据。 [播种命令与生成验收](02-07/README.md#验收)

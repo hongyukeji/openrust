@@ -812,7 +812,7 @@ fn register() -> EventResult<()> {
 
 `manager.default_connection_name()` follows the current `using_connection` scope. `manager.connection("reporting")?.name()` returns the resolved name. The manager’s `connection`, `disconnect` and `purge` methods accept `&str` or `Option<&str>`. For a `String`, pass `name.as_str()` instead of `Some(&name)`.
 
-Use `manager.add_connection("reporting", config)?` to register or replace a connection at runtime. Existing handles retain their pools. A replacement shares the previous registration’s transaction identity. `manager.remove_connection("reporting")` removes the name; registering it again creates a new identity. These changes are local to the manager.
+Use `manager.add_connection("reporting", config)?` to register or replace a connection at runtime. Existing handles retain their pools. A replacement shares the previous registration’s transaction identity. Queries built in the active transaction keep the original dialect, table prefix and parameter settings, even if the replacement uses another driver. `manager.remove_connection("reporting")` removes the name. Registering it again creates a new identity. These changes are local to the manager.
 
 `manager.configuration("reporting")?` returns a copy of the registered `ConnectionConfig` without opening a pool. Editing the copy leaves the registration unchanged until you pass it to `add_connection`. A successful lookup does not validate the database URL.
 
