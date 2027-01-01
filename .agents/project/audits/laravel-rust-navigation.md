@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语迁移注册、快照和运行契约 {#lr06-migration-registration-and-execution}
+
+从三语迁移指南提取并核对迁移注册至建表一节的 21 个 Rust 片段。Windows x64／Rust 1.99.0 使用同一候选框架，SQLite 3.54.1 五项、MySQL 8.4.13 两项、PostgreSQL 18.7 三项，共十项通过，零失败、零忽略。日志为 `target/tmp/lr03-connection-lifecycle/migration-guide.log`。
+
+- 实际 Artisan 验证宏发现迁移、`--pretend` 不应用业务表、`migrate:status --pending=17` 在迁移前后分别返回 17 和 0，以及前向迁移拒绝回滚并保留账本。三库均核对目录示例的表、列、索引与外键。
+- SQLite 验证编译快照优先于磁盘默认快照，排除指定迁移后账本保持空，清除排除后可再次迁移。模拟 production 的独立应用拒绝五条破坏性命令，全部退出 1 且未创建 SQLite 文件。
+- PostgreSQL 非事务迁移创建并检查真实并发索引，重复调用成功。生成器、服务端快照、Redis 互斥及建库权限复用各自的实际命令证据。列定义与其他 Schema 示例继续分项核对。 [迁移实测](02-06/README.md#验收)
+
 ## 2027-01-01 三语扩展资源示例 {#lr06-compiled-package-assets}
 
 Windows x64／Rust 1.99.0 从三语 Package Development 正文直接编译并执行全部三个 Rust 片段。用临时包目录运行 `embed!("resources/assets")` 和 `Routing::assets`，实际 HTTP 内核验证 GET 响应字节、HEAD 空正文与 ETag、显式路由优先、缺文件 404，以及应用 `public/vendor` 覆盖。三项通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/package-guide.log`。官方扩展的发现、安装、停用与发布资源复用实际 Artisan 验收。 [扩展生命周期证据](testing-rust.md#testing-rust-batch-95)
