@@ -1,11 +1,21 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语查询构建器的检索、写入和锁 {#lr06-query-builder-write-examples}
+
+Windows x64／Rust 1.99.0 补验 `database/queries.md` 第 21 至 47 段，三语 81 个 Rust 片段逐项一致。MySQL 跨模式查询、全文、向量和本机 HTTP 嵌入共九项通过，SQLite、MySQL 与 PostgreSQL 的写入和调试共 27 项通过，SQL Server 经证书校验的 IPv6 连接通过三项。合计新增 39 项消费者，整章 141 个三语片段、85 项消费者均有证据。
+
+- MySQL 跨模式子查询实测使用外层连接读取另一模式。MySQL、PostgreSQL 与 MariaDB 核对全文排序及无命中，SQLite 验证明确拒绝。pgvector 与 MariaDB 执行原生向量写入、排序、模型嵌套条件及维度错误。回环嵌入服务实际验证请求字段、应用缓存和服务拒绝，供应商账户沿用独立验收范围。
+- 实测 JSON 键及重叠的方言边界、按值排序、分组限额、冲突返回、事务 upsert、关联写入、有限更新、清表并重置编号、并发跳过已锁行、回调、绑定重排及原生读取。SQL Server 在真实目录和数据上核对 JSON 查询与不支持的局部更新、有限更新、清表以及 `READPAST`。
+- 基线 `where_in_sub` 和 `UpdateValue::Subquery` 的示例传入不可变借用，PostgreSQL `update_from` 示例调用了旧的 `join` 参数形式，实际编译失败。三语正文分别改用 `&mut` 和 `col(...).eq(...)`，并用真实数据库验证匹配和未匹配行。三语内容、VitePress、Chrome 在 `/` 与 `/docs/` 的六项检查均通过，沿用 `6cc46be7d` 的 Rustdoc。
+
+消费者回执为 `target/tmp/lr03-connection-lifecycle/{query-guide-search-final,query-guide-writes-third,query-guide-sqlserver-final}.log`，站点回执为 `target/tmp/lr06-contracts/query-guide-site.log`。 [读取与条件示例](#lr06-query-builder-read-examples)
+
 ## 2027-01-01 三语查询构建器的读取与条件示例 {#lr06-query-builder-read-examples}
 
 Windows x64／Rust 1.99.0 从三语 `database/queries.md` 提取第 1 至 20 段，逐项核对 60 个 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 的独立消费者合计 46 项通过，零失败、零忽略。读取组依次为 7、10、8 项，条件组各七项。测试复用已构建的 `redis` 框架制品和隔离数据库。
 
 - 核对借用读取、可空别名值、空游标和首行、降序分块的 `200/200/1` 批次及删表后的流错误。执行真实聚合、混合投影、子查询、强制索引、MySQL 联结和 MySQL／PostgreSQL 的 LATERAL 联结，核对行、参数、顺序及空关联。
-- 核对布尔嵌套条件、文本匹配中的字面 `%`、应用作用域的 UTC 时钟、标量子查询、值区间和空成员列表。在匹配与拒绝的实际行上验证组合存在条件。第 21 至 47 段的跨库、检索、写入和调试入口继续分批。回执 `target/tmp/lr03-connection-lifecycle/{query-guide-core-second,query-guide-predicates-final}.log`。 [查询构建器专项](02-04/README.md#native-sql-preview)
+- 核对布尔嵌套条件、文本匹配中的字面 `%`、应用作用域的 UTC 时钟、标量子查询、值区间和空成员列表。在匹配与拒绝的实际行上验证组合存在条件。回执 `target/tmp/lr03-connection-lifecycle/{query-guide-core-second,query-guide-predicates-final}.log`。 [查询构建器专项](02-04/README.md#native-sql-preview) · [其余三语示例](#lr06-query-builder-write-examples)
 
 ## 2027-01-01 三语迁移 Schema 与列示例 {#lr06-migration-schema-guide-examples}
 
@@ -380,7 +390,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `websockets.md` | `packages/reverb.md` | 实际 Artisan、WebSocket 和 Chrome 已验订阅、私有授权、定向投递与重连。两种本机 HTTPS/WSS 代理组合验证信任和拒绝，独立 Redis 验证双进程分发。正式证书和物理跨主机按部署条件验收。 [用户与定向投递](08-02/README.md#user-sign-in) · [HTTPS 和 WSS](08-02/README.md#nginx-tls-acceptance) |
 | Digging Deeper | `workflows.md` | `digging-deeper/queues.md#workflow-orchestration` | 原生持久化工作流已实现。三库通过实际存储、独立 Worker 定时推进、唤醒确认丢失补派和重复通知回归。跨主机及最终交付组合待验。 [工作流恢复验收](06-04/lr-04-workflows.md#workflow-wakeup-acknowledgement) |
 | Database | `database.md` | `database/getting-started.md` | 三语全部 Rust 片段通过三库及 Artisan。Windows 候选已用实际服务验收 MySQL 与 PostgreSQL 的连接、TLS、Artisan 建库和快照。SQL Server 通过 Windows 和 Linux 的 IPv6 TLS 登录、迁移账本读取及错误 CA 拒绝。生产拓扑按数据库账本核对。 [三语数据库入门](#lr06-database-guide-examples) · [两库消费者](rel-v01-msrv.md#rel-v01-5af36abe7-database-tls) · [SQL Server](rel-v01-msrv.md#rel-v01-5af36abe7-sqlsrv-tls) |
-| Database | `queries.md` | `database/queries.md` | 三语前 20 段通过三库实际查询。三库已验 `Sql` 预览、绑定顺序、联结与聚合、游标及偏移分块。SQL Server 实服务通过绑定脱敏、普通查询、事务回滚及后续写入。 [三语读取与条件](#lr06-query-builder-read-examples) · [查询开发回归](02-04/README.md#native-sql-preview) · [SQL Server 查询与事务](02-04/README.md#schema-session-query-errors) |
+| Database | `queries.md` | `database/queries.md` | 三语全部 141 个 Rust 片段有消费者证据。五库通过适用的读取、绑定、条件、检索、写入和锁，SQL Server 另验绑定脱敏、普通查询、事务回滚及后续写入。 [三语读取与条件](#lr06-query-builder-read-examples) · [三语检索与写入](#lr06-query-builder-write-examples) · [SQL Server 查询与事务](02-04/README.md#schema-session-query-errors) |
 | Database | `pagination.md` | `database/pagination.md` | 三语全部 45 个 Rust 示例已用 SQLite、HTTP 与 Blade 实测。三库链式普通、简易与游标分页沿用专项。 [三语分页示例](#lr06-pagination-and-providers) · [链式选页](02-04/README.md#lr-03-链式选页与类型化查询) · [分页整单元](05-06/README.md#05-06-整单元验收) |
 | Database | `schema.md` | `database/migrations.md` | 三语 Schema、列及索引示例由 SQLite、MySQL、PostgreSQL、MariaDB 和 SQL Server 的适用方言执行。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验临时会话目录、永久表保护及在线索引。 [三语 Schema 示例](#lr06-migration-schema-guide-examples) · [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
 | Database | `migrations.md` | `database/migrations.md` | 三语迁移注册、快照、生产禁令和实际 Artisan 均有消费者。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。 [三语迁移运行](#lr06-migration-registration-and-execution) · [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |

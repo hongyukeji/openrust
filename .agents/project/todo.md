@@ -1691,7 +1691,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 ### 6. LR-06 三语文档与交付准备
 
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
-- [x] 三语查询指南第 1 至 20 段的 60 个 Rust 片段、46 项实际消费者通过。余下跨库、检索、写入和调试示例分批核对。 [读取及条件](audits/laravel-rust-navigation.md#lr06-query-builder-read-examples)
+- [x] 三语查询指南全章 141 个 Rust 片段及 85 项实际消费者通过，覆盖五库适用的读取、写入、检索、绑定和锁。三语站点双前缀通过。 [读取及条件](audits/laravel-rust-navigation.md#lr06-query-builder-read-examples) · [检索及写入](audits/laravel-rust-navigation.md#lr06-query-builder-write-examples)
 - [x] 三语数据库入门全部 72 个 Rust 片段完成逐项核对，三库及实际 Artisan 共 53 项通过。连接管理的具名迁移、连接替换和关闭亦有三库证据。 [数据库入门示例](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [连接管理证据](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)
 - [x] 三语模型序列化和门面共 21 个 Rust 示例通过实际消费者，覆盖模型响应、字段可见性、作用域、回调及服务单例。 [序列化与门面证据](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
 - [x] 三语扩展开发的三个编译期资源示例通过 HTTP，验证命名空间、GET／HEAD、ETag、缺文件及应用覆盖。 [扩展资源示例](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)

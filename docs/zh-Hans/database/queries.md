@@ -490,13 +490,13 @@ async fn active_customers(
     primary: &Connection,
     reporting: &Connection,
 ) -> DatabaseResult<Vec<Value>> {
-    let active = reporting
+    let mut active = reporting
         .table("customer_activity")
         .select(["customer_id"])
         .r#where("active", "=", 1);
     primary
         .table("customers")
-        .where_in_sub("id", &active)?
+        .where_in_sub("id", &mut active)?
         .order_by_column("id", "asc")
         .pluck_values("id")
         .await
@@ -909,7 +909,7 @@ use openrust::database::{
 
 pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult<u64> {
     let accounts = connection.table("accounts as a");
-    let credits = accounts
+    let mut credits = accounts
         .subquery("entries as e")
         .select_raw("sum(amount)", vec![])
         .where_column("e.account_id", "=", "a.id")
@@ -918,7 +918,7 @@ pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult
     accounts
         .r#where("a.id", "=", id)
         .update_with(BTreeMap::from([
-            ("credits".into(), UpdateValue::Subquery(&credits)),
+            ("credits".into(), UpdateValue::Subquery(&mut credits)),
             (
                 "note".into(),
                 Expression::new("coalesce(?, 'pending')")
@@ -935,12 +935,12 @@ pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult
 在 PostgreSQL 上调用 `update_from`，根据联结来源更新目标表。PostgreSQL 在 `FROM` 中列出来源，并将联结条件接在 `WHERE` 的查询条件之后。这种写法会忽略排序、限额和偏移。绑定普通值可使用 `Record`。需要混合绑定值和可信 SQL 表达式时使用 `ValueOperand`。
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, query::Record};
+use openrust::database::{Connection, DatabaseResult, query::{Record, col}};
 
 pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> {
     connection
         .table("orders as o")
-        .join("payments as p", "o.id", "=", "p.order_id")
+        .join("payments as p", col("o.id").eq(col("p.order_id")))
         .r#where("p.state", "=", "paid")
         .update_from(Record::from([("status".into(), "verified".into())]))
         .await

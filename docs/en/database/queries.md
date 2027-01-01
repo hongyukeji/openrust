@@ -490,13 +490,13 @@ async fn active_customers(
     primary: &Connection,
     reporting: &Connection,
 ) -> DatabaseResult<Vec<Value>> {
-    let active = reporting
+    let mut active = reporting
         .table("customer_activity")
         .select(["customer_id"])
         .r#where("active", "=", 1);
     primary
         .table("customers")
-        .where_in_sub("id", &active)?
+        .where_in_sub("id", &mut active)?
         .order_by_column("id", "asc")
         .pluck_values("id")
         .await
@@ -909,7 +909,7 @@ use openrust::database::{
 
 pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult<u64> {
     let accounts = connection.table("accounts as a");
-    let credits = accounts
+    let mut credits = accounts
         .subquery("entries as e")
         .select_raw("sum(amount)", vec![])
         .where_column("e.account_id", "=", "a.id")
@@ -918,7 +918,7 @@ pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult
     accounts
         .r#where("a.id", "=", id)
         .update_with(BTreeMap::from([
-            ("credits".into(), UpdateValue::Subquery(&credits)),
+            ("credits".into(), UpdateValue::Subquery(&mut credits)),
             (
                 "note".into(),
                 Expression::new("coalesce(?, 'pending')")
@@ -935,12 +935,12 @@ pub async fn refresh_credits(connection: &Connection, id: i64) -> DatabaseResult
 Use `update_from` on PostgreSQL to update a target using joined sources. PostgreSQL lists the sources in `FROM` and applies their join conditions after the query predicates in `WHERE`. As in the framework, this form ignores ordering, limit, and offset. Use a `Record` for bound values or `ValueOperand` to mix bound values with trusted SQL expressions.
 
 ```rust
-use openrust::database::{Connection, DatabaseResult, query::Record};
+use openrust::database::{Connection, DatabaseResult, query::{Record, col}};
 
 pub async fn verify_paid_orders(connection: &Connection) -> DatabaseResult<u64> {
     connection
         .table("orders as o")
-        .join("payments as p", "o.id", "=", "p.order_id")
+        .join("payments as p", col("o.id").eq(col("p.order_id")))
         .r#where("p.state", "=", "paid")
         .update_from(Record::from([("status".into(), "verified".into())]))
         .await

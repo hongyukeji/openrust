@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-06 查询构建器三语全章 141 个 Rust 片段、五库共 85 项消费者通过。修正跨模式子查询、更新子查询和 PostgreSQL 联结的示例签名，三语站点双前缀通过。 [查询指南实测](audits/laravel-rust-navigation.md#lr06-query-builder-write-examples)
+
 2027-01-01 LR-04 Slack Bot 六种临时错误释放任务，永久拒绝与显式一次尝试进入失败表。Webhook 的 403、429 及跳转分支已回归。 [Worker 实测](audits/06-06/README.md#rel-v01-slack-worker-retries)
 
 2027-01-01 LR-04 已通过 Artisan 缓存、非法凭据、调试脱敏及回环 Bot、Webhook 超时验证。 [Slack 配置](audits/06-06/README.md#rel-v01-slack-config-timeouts)
