@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## LR-03 绑定多对多关系的本机复验 {#rel-v01-lr03-bound-many-to-many}
+
+2027-01-02，Windows x64／Rust 1.99.0。以 `d86bfbae5` 的隔离应用和框架产物，复跑仓库 `database_typed_eager`，Rust 测试宿主列举 11 项后定向执行五个消费者。SQLite 读取写入及实际 TCP HTTP、MySQL 8.4.13、PostgreSQL 18.7 预备语句缓存启用及关闭、PostgreSQL 独立 Artisan 均通过。数据库测试数据使用守卫的临时目录和独占 Docker 实例。旧 WSL2 三库、负例和三语消费者继续作为对照。 [原读写范围](#lr-03-绑定多对多查询与中间表写入) · [终结方法与借用键](#lr-03-绑定多对多查询终结方法与借用键) · [三语关系全章](../laravel-rust-navigation.md#lr06-eloquent-relationships-guide-examples)
+
+固定 Laravel Rust 的绑定 `attach`、`detach`、`sync`、`toggle` 和 `update_join_row` 已有三库消费者，按关系筛选验证中间表写入与未匹配成员保留。补对 WSL2 证据中借用主键、UUID／ULID、`Newtype` 和枚举的查找和写入，核对结果类型、空输入、非法键和事务回滚。关联查询的单值、分页、游标及中间表投影沿用同一批候选实测。 [固定绑定关系](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/model-relationships.md#attaching-and-syncing-join-rows)
+
+守卫 `lr03-connection-lifecycle`，日志 `target/tmp/lr03-connection-lifecycle/bound-relationship-recovery.log`。目标平台与发布组合继续沿数据库账本。 [目标环境](#rel-v01-connection-platform-boundaries)
+
 ## 搜索配置、亚秒窗口及重复导入 {#rel-v01-search-subsecond-imports}
 
 `search_write_sync::search_configuration_only_validates_the_selected_engine` 核对默认数据库引擎，以及仅在选择 Typesense 或 Meilisearch 时拒绝 65536 端口、嵌入器与嵌入来源冲突。配置缓存及自定义驱动由同目标 `cached_search_configuration_and_engine_registrations_are_application_local` 覆盖。

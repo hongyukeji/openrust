@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 LR-03 绑定多对多关系以当前隔离候选复验 SQLite、MySQL、PostgreSQL、真实 TCP HTTP 和独立 Artisan。借用键、类型化中间表、写入范围和错误路径已有本机证据。 [多对多关系验收](audits/02-04/README.md#rel-v01-lr03-bound-many-to-many)
+
 2027-01-02 LR-03 类型化 SQL 与模板通过既有三库及五库指南消费者核销本机范围。中立表达式、原始参数、标量派生和事务诊断均已有实测。 [本机证据](audits/02-02/README.md#rel-v01-lr03-local-sql-contracts)
 
 2027-01-02 类型化邮件器工厂在 Windows x64 通过首次发送、并发失败、panic 与取消后重试、组合共享、清除重建及独立 Worker。Resend 与 SES v2 只连接本机回环服务。[邮件器工厂](audits/06-06/README.md#rel-v01-registrar-mail-factory)
