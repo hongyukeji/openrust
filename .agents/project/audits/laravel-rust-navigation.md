@@ -1,5 +1,11 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Eloquent 集合示例 {#lr06-eloquent-collection-guide-examples}
+
+Windows x64／Rust 1.99.0 从三语 `eloquent/collections.md` 提取并核对全部 42 个 Rust 片段。SQLite 3.54.1、MySQL 8.4.13 与 PostgreSQL 18.7 各通过四项消费者，共十二项，零失败、零忽略。验证主键顺序及缺失拒绝、原始字节字典访问、重新查询、嵌套关系刷新、聚合、集合键与保留位置、合并和补空填充、队列标识及混用连接拒绝。 [延迟聚合修复](05-02/README.md#rel-v01-deferred-aggregate-attributes)
+
+三语正文明确聚合属性写回现有模型，保留其他已加载属性。VitePress 构建、三语内容检查和 Chrome 的 `/`、`/docs/` 六项通过，站点复用 `6cc46be7d` Rustdoc。消费者日志 `target/tmp/lr03-connection-lifecycle/model-collection-guide-final.log`，站点日志 `target/tmp/lr06-contracts/collection-guide-site.log`。
+
 ## 2027-01-02 三语 API Resource 与 JSON:API 示例 {#lr06-eloquent-resource-response-examples}
 
 Windows x64／Rust 1.99.0 从三语 `eloquent/resources.md` 提取并核对全部 39 个 Rust 片段。SQLite 与 MySQL 8.4.13 的回环 HTTP 实测条件字段、JSON 选项、模型资源和集合推断、分页参数保留、自定义键、隐藏字段及已加载 Pivot。JSON:API 使用实际模型与映射数据源，核对 ID、延迟属性、单条与集合关系、嵌套路径映射和类型化模型变更。独立应用验证普通 Web 包装及 JSON:API 1.1 的容器配置。三项测试通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/resource-guide-complete.log`。Artisan 生成与模板发布沿用既有实测。 [资源专项](05-07/README.md)

@@ -1,5 +1,11 @@
 # 05-02 Eloquent 关系、加载与集合（进行中）
 
+## 延迟聚合保留声明式模型字段 {#rel-v01-deferred-aggregate-attributes}
+
+2027-01-02，基线 `a293de448`。三语集合正文的 `load_count_named` 和 `load_aggregates` 复现 `authors` 缺少必填 `name`。批量查询原本只投影主键和聚合列，却把结果水合为完整模型。现在按投影行解析主键和聚合属性，复用聚合值和存在性转换，对持有的实例同步指定属性及原始快照。同一主键批次继续使用一条 SELECT。固定 Laravel Rust 的延迟聚合写回已持有模型，Laravel PHP 的集合实现使用主键与聚合投影。 [Laravel Rust 延迟聚合](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/model-relationships.md#loading-counts-and-aggregates) · [Laravel 集合聚合](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php#L110)
+
+Windows x64／Rust 1.99.0。`eloquent_relationships --list` 发现十项。实际运行声明式字段回归、SQLite 与 MySQL 关系验收和 PostgreSQL 关系 upsert，共四项通过。新增回归核对已加载字段、计数、存在性、求和与空关系。三语集合正文另在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过四项。构建守卫 `--final-checks` 的 879 个格式目标与全工作区全目标严格 Clippy 均退出 0，磁盘保护停线后使用原隔离源码复跑。证据 `target/tmp/lr03-connection-lifecycle/{collection-cargo,collection-regression,model-collection-guide-final,collection-final-checks}.log`。 [三语集合正文](../laravel-rust-navigation.md#lr06-eloquent-collection-guide-examples)
+
 ## 已实现和验证
 
 - 对照固定 Laravel 的 `HasOneOrMany::matchOneOrMany`、`BelongsTo::addEagerConstraints`、`Builder::eagerLoadRelations` 及 `InteractsWithPivotTable`。核对旧版 `6d1a8192` 的 `eloquent/{has_many,belongs_to,belongs_to_many,relations}.rs`，提取显式键、分批读取和按外键匹配的职责。 [Laravel 关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-relationships.md) · [Laravel Eloquent 集合](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-collections.md)

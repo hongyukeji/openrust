@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 Eloquent 延迟聚合按主键和聚合结果写回已有模型，修复声明式必填字段导致的水合失败。三语集合全章 42 个 Rust 片段及三库十二项消费者通过。 [聚合回归](audits/05-02/README.md#rel-v01-deferred-aggregate-attributes) · [三语集合](audits/laravel-rust-navigation.md#lr06-eloquent-collection-guide-examples)
+
 2027-01-01 LR-01 周期任务分组和启动检查通过，迁移、填充、生成密钥在生产模式下接受前后置 -n 和具名调用，按约定取消。 [周期任务与非交互参数](audits/00-02/lr-01-macos-skeleton.md#rel-v01-ticks-global-options)
 
 2027-01-01 LR-01 已验应用与扩展命令发现顺序、同名冲突、无效 Clap 定义和失败缓存。 [命令发现](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-discovery-failure)

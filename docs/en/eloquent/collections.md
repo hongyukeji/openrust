@@ -102,7 +102,7 @@ pub async fn reload_authors(authors: &Collection<Author>) -> DatabaseResult<Coll
 
 ### Loading Several Aggregates
 
-Pass several `RelationAggregateQuery` values to `load_aggregates` to fetch them in one SELECT per batch of primary keys. Each projected attribute needs a distinct name. Use `as` to assign an alias.
+Pass several `RelationAggregateQuery` values to `load_aggregates` to fetch them in one SELECT per batch of primary keys. The results update the named aggregate attributes on existing models and preserve their other loaded attributes. Each projected attribute needs a distinct name. Use `as` to assign an alias.
 
 ```rust
 use openrust::database::{

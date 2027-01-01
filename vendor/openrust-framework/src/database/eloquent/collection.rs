@@ -1818,18 +1818,18 @@ pub(super) async fn aggregate_attributes<M: Model>(
             query = aggregate.apply(query)?;
         }
         query.where_in(primary_key, batch.to_vec());
-        for model in query.get_collection().await? {
-            if let Some(key) = dictionary_key(model.get_key())? {
-                let attributes = aliases
+        for mut attributes in query.get_aggregate_attributes().await? {
+            if let Some(key) = dictionary_key(attributes.get(primary_key))? {
+                let aggregates = aliases
                     .iter()
                     .map(|alias| {
-                        let value = model
-                            .get_attribute(alias)
+                        let value = attributes
+                            .remove(alias)
                             .ok_or(DatabaseError::InvalidQuery("missing aggregate projection"))?;
-                        Ok((alias.clone(), value.clone()))
+                        Ok((alias.clone(), value))
                     })
                     .collect::<DatabaseResult<Attributes>>()?;
-                values.insert(key, attributes);
+                values.insert(key, aggregates);
             }
         }
     }

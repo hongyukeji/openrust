@@ -4573,6 +4573,24 @@ impl<M: Model, Mode: 'static> Builder<'static, M, Mode> {
             .await
     }
 
+    pub(super) async fn get_aggregate_attributes(self) -> DatabaseResult<Vec<Attributes>> {
+        let mut query = self.apply_default_counts()?.apply_scopes()?;
+        let connection = query.bind_source_connection()?;
+        let hydration = query.hydration(connection);
+        query
+            .get_query()
+            .get_rows()
+            .await?
+            .into_iter()
+            .map(|row| {
+                let mut attributes = row.into_columns()?.into_iter().collect();
+                hydration.decode_aggregates(&mut attributes)?;
+                cast_existence(&mut attributes, &hydration.existence);
+                Ok(attributes)
+            })
+            .collect()
+    }
+
     async fn get_collection_using_transaction(
         self,
         transaction: Option<&mut crate::database::Transaction>,
@@ -6579,12 +6597,17 @@ impl<M: Model> Hydration<M> {
     }
 
     fn model(&self, mut attributes: Attributes) -> DatabaseResult<M> {
+        self.decode_aggregates(&mut attributes)?;
+        M::__hydrate(self.state(attributes))
+    }
+
+    fn decode_aggregates(&self, attributes: &mut Attributes) -> DatabaseResult<()> {
         for (alias, projection) in &self.inline_aggregates {
             if let Some(value) = attributes.get_mut(alias) {
                 *value = projection.decode(mem::replace(value, Value::Null))?;
             }
         }
-        M::__hydrate(self.state(attributes))
+        Ok(())
     }
 
     fn state(&self, mut attributes: Attributes) -> ModelState {

@@ -23,6 +23,19 @@ use serde_json::{Value as Json, json};
 #[derive(Clone)]
 struct Author(ModelState);
 
+#[openrust::model::model(table = "aggregate_authors")]
+struct AggregateAuthor {
+    id: i64,
+    name: String,
+}
+
+#[openrust::model::model(table = "aggregate_posts")]
+struct AggregatePost {
+    id: i64,
+    author_id: i64,
+    score: i64,
+}
+
 struct StrictAuthor(ModelState);
 
 impl Model for StrictAuthor {
@@ -9431,6 +9444,49 @@ async fn verify_dynamic_fallback(
             "cyclic dynamic relationship inheritance"
         ))
     ));
+}
+
+#[tokio::test]
+async fn deferred_aggregates_preserve_declared_fields() -> DatabaseResult<()> {
+    let db = connect(json!({"driver":"sqlite","database":":memory:","max_connections":1}));
+    db.unprepared(
+        "create table aggregate_authors (id integer primary key, name text not null);
+         create table aggregate_posts (id integer primary key, author_id integer, score integer);
+         insert into aggregate_authors values (1, '已加载'), (2, '无文章');
+         insert into aggregate_posts values (1, 1, 2), (2, 1, 7);",
+    )
+    .await?;
+    let mut authors = AggregateAuthor::query_on(&db)
+        .order_by("id")
+        .get_collection()
+        .await?;
+    db.statement(
+        "update aggregate_authors set name = '已更新' where id = 1",
+        &[],
+    )
+    .await?;
+    let posts = HasMany::<AggregateAuthor, AggregatePost>::new("id", "author_id");
+    authors
+        .load_aggregates(&[
+            RelationAggregateQuery::new("posts", &posts, RelationAggregate::Count),
+            RelationAggregateQuery::new("posts", &posts, RelationAggregate::Exists),
+            RelationAggregateQuery::new("posts", &posts, RelationAggregate::Sum("score")),
+        ])
+        .await?;
+
+    assert_eq!(authors[0].name, "已加载");
+    assert_eq!(authors[0].get_attribute("posts_count"), Some(&2.into()));
+    assert_eq!(authors[0].get_attribute("posts_exists"), Some(&true.into()));
+    assert_eq!(authors[0].get_attribute("posts_sum_score"), Some(&9.into()));
+    assert_eq!(
+        authors[1].get_attribute("posts_exists"),
+        Some(&false.into())
+    );
+    assert_eq!(
+        authors[1].get_attribute("posts_sum_score"),
+        Some(&Value::Null)
+    );
+    Ok(())
 }
 
 #[tokio::test]

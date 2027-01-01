@@ -102,7 +102,7 @@ pub async fn reload_authors(authors: &Collection<Author>) -> DatabaseResult<Coll
 
 ### 一次載入多個關聯聚合
 
-向 `load_aggregates` 傳入多個 `RelationAggregateQuery`，每批主鍵用一次 SELECT 讀取所有聚合。各屬性需要不同的名稱，可以用 `as` 指定別名。
+向 `load_aggregates` 傳入多個 `RelationAggregateQuery`，每批主鍵用一次 SELECT 讀取所有聚合。結果寫入現有模型上具名的聚合屬性，並保留其他已載入屬性。各屬性需要不同的名稱，可以用 `as` 指定別名。
 
 ```rust
 use openrust::database::{
