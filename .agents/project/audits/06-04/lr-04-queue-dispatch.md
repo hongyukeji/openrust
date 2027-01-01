@@ -1,5 +1,15 @@
 # LR-04 任务派发与超时错误
 
+## 重试期限、并发重试与独立 Worker 上下文 {#rel-v01-jan-worker-retries}
+
+2027-01-01，Windows x64、Rust 1.99.0。复用 `queue_worker` 的真实 HTTP、冻结应用时钟及独立 Artisan Worker 夹具。`absolute_deadline_settles_unreachable_retries_with_the_original_cause` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 下核对无法按期执行的重试保留原原因，五条最终失败，期限内重试保留 UUID 且第二次成功。
+
+`competing_redis_retries_claim_the_database_failure_before_publishing` 使用独占 Redis 8.12.0 和独立的数据库失败记录。同一进程的两个并发重试只有一个返回成功，实际队列仅一条，旧快照和重复请求均未发布。无效队列派发报错并保留原失败记录。MySQL 及 Redis 的 `artisan_worker_*_retries_failures_and_hydrates_context` 各通过一次，覆盖独立进程重试、失败及上下文恢复。
+
+守卫 `rel-v01-api`。`target/tmp/lr06-view/second-worker.log` 的 9 项默认结果已包含 SQLite，另见 `six-build.log`、`extra-{mysql,postgres}-queue_worker.log`、`extra-redis-claims.log`、`extra-{mysql,redis}-worker.log`，`extra-all.log` 退出 0。没有使用正式集群和跨主机故障切换。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 失败任务存储配置校验 {#failed-job-storage-settings}
 
 2026-12-27 从 `ca522ab6e` 接续。固定 Laravel Rust 使用类型化失败任务设置区分数据库存储和丢弃。OpenRust 基线允许布尔值 `queue.failed.driver` 启动，配置在启动后被改为布尔值时，Artisan `queue:failed` 也退出 0。旧数据库提供器还会把非字符串连接名解释为默认连接。见 `target/tmp/artisan-db-sqlsrv/queue-failer-settings-baseline.log`。 [固定版失败任务配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/queue.rs)
