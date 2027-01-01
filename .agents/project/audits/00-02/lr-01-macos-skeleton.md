@@ -1,5 +1,15 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 周期任务分组及 Artisan 非交互参数 {#rel-v01-ticks-global-options}
+
+`task_api` 单独验证组内重名及抖动等于间隔。两个组各自有效，合并后在应用启动阶段因同名拒绝。注入缺失先通过组内校验，启动错误含任务与服务名称。零间隔也明确指向任务名。
+
+`console` 对嵌套命令逐个验证 quiet、verbose 和 no-interaction 的 ID、长短选项与别名冲突，错误后同名父命令可以注册。另验两种重复命令别名。隔离临时目录设为生产模式，`migrate`、`db:seed`、`key:generate` 在真实应用进程分别执行前后置 `-n`，另由 `Artisan::call_named` 传入 `--no-interaction`。前两者返回 1 并写标准输出，已有密钥时后者返回 0 并写标准错误。均显示取消，环境文件保持原样，SQLite 文件未创建。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`eleven2-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`eleven2-all.log` 的 `console`、`task_api` 和 `console_artisan_call_arguments` 分别通过 13、6、3 项，1 个专用子进程入口忽略。未执行 Unix 专属进程用例。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Artisan 发现顺序及失败缓存 {#rel-v01-command-discovery-failure}
 
 对照[固定框架的命令发现](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/console/src/console/mod.rs#L347)。应用 `console` 在 `app` 和当前测试 crate 两次发现之间显式注册 `OverrideQuote`，四种顺序实际执行 `inspire`。重复发现保留显式输出，另一 crate 首次发现则输出注入的引语。初版用帮助文字标点区分实现不足，已改为断言实际执行结果。
@@ -453,7 +463,7 @@ LR-01 接口裁决：依据 7837d40d8 foundation/mod.rs:691，with_commands 改�
 
 续对照 7837d40d8 的 console/src/console/mod.rs::Commands::discover 与 CommandsInternals::validate：隐藏宏注册项由直接注册改为构造命令，由发现器按 crate 和实际命令名判重并报告两个函数。应用命令回调在发现后执行，可显式替换同名命令。Kernel 缓存前检查单条及完整 Clap 定义。宏与框架需同步构建。[Windows 实测](#rel-v01-command-discovery-failure)区分静态命令的应用启动校验和动态命令的内核初始化。
 
-对照 7837d40d8 的 core/src/task/ticks.rs、console/src/console/{mod,arguments}.rs：Ticks::validate 与启动注册表共用任务定义检查，启动再检查依赖。Artisan::add 递归拒绝 quiet、verbose、no-interaction 对应 ID、长短选项和别名，拒绝同一命令内重名别名。扩展须移除重复声明，内置迁移、填充、密钥生成已改为继承全局 -n。尚未覆盖完整 Clap 定义检查与同名命令覆盖契约。未编译、未验收。
+对照 7837d40d8 的 core/src/task/ticks.rs、console/src/console/{mod,arguments}.rs：Ticks::validate 与启动注册表共用任务定义检查，启动再检查依赖。Artisan::add 递归拒绝 quiet、verbose、no-interaction 对应 ID、长短选项和别名，拒绝同一命令内重名别名。扩展须移除重复声明，内置迁移、填充、密钥生成已改为继承全局 -n。见[周期任务与全局参数](#rel-v01-ticks-global-options)及[命令发现和失败缓存](#rel-v01-command-discovery-failure)。
 
 对照 7837d40d8 的 notifications/src/sms.rs::validate、core/src/config/sms.rs 和 core/src/hash/mod.rs::valid_rounds：骨架优先 SMS_SENDER，未设沿用 SMS_DRIVER，缺省 log。SmsManager 启动检查默认配置和驱动，复用入队配置解析；HashManager 与 bcrypt 生成、验证共用 hash::valid_rounds，保留运行时执行预算。待实测精简应用、缓存配置、自定义驱动、错误连接、Worker、轮数 3/4/31/32（高轮数只检查配置）和预算拒绝。未编译、未验收。
 

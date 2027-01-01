@@ -50,6 +50,100 @@ impl Command for VerbosityProbe {
 }
 
 #[tokio::test]
+async fn non_interactive_production_commands_cancel_before_writing() {
+    use openrust::support::facades::{App, Facade as _};
+    use serde_json::json;
+    let fixture = openrust::testing::TestApp::create(|builder| builder).unwrap();
+    let root = fixture.root();
+    let env = root.join(".env");
+    let contents = "APP_ENV=production\nAPP_LOCALE=en\nAPP_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nDB_CONNECTION=sqlite\nDB_DATABASE=test.sqlite\n";
+    std::fs::write(&env, contents).unwrap();
+    let mut application = Application::configure_at(root.to_path_buf())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"env":"production","locale":"en","key":"a".repeat(32)}),
+            )]
+            .into())
+        })
+        .create();
+    application.boot().await.unwrap();
+    for (command, status) in [("migrate", 1), ("db:seed", 1), ("key:generate", 0)] {
+        for args in [["-n", command], [command, "-n"]] {
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_main"))
+                .arg("artisan")
+                .args(args)
+                .env("APP_BASE_PATH", root)
+                .env("APP_ENV", "production")
+                .env("APP_LOCALE", "en")
+                .env("DB_CONNECTION", "sqlite")
+                .env("DB_DATABASE", root.join("test.sqlite"))
+                .env_remove("DATABASE_URL")
+                .env_remove("APP_KEY")
+                .env_remove("APP_CONFIG_CACHE")
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(status), "{args:?}: {output:?}");
+            let stream = if status == 0 {
+                output.stderr
+            } else {
+                output.stdout
+            };
+            assert!(
+                String::from_utf8_lossy(&stream).contains("Command cancelled."),
+                "{args:?}"
+            );
+        }
+        App::set_facade_application(Some(&application), async {
+            let mut out = Output::default();
+            let code =
+                ArtisanFacade::call_named(command, &[("--no-interaction", json!(true))], &mut out)
+                    .await
+                    .unwrap();
+            assert_eq!(code, status);
+            let stream = if status == 0 { out.stderr } else { out.stdout };
+            assert!(stream.contains("Command cancelled."), "{command}: {stream}");
+        })
+        .await;
+        assert_eq!(std::fs::read_to_string(&env).unwrap(), contents);
+        assert!(!root.join("test.sqlite").exists());
+    }
+}
+
+#[test]
+fn nested_commands_reject_reserved_global_options_and_duplicate_aliases() {
+    for (long, short) in [("quiet", 'q'), ("verbose", 'v'), ("no-interaction", 'n')] {
+        for arg in [
+            Arg::new(long),
+            Arg::new("value").long(long),
+            Arg::new("value").short(short),
+            Arg::new("value").long("custom").alias(long),
+            Arg::new("value").short('x').short_alias(short),
+        ] {
+            let mut artisan = Artisan::new();
+            let error = artisan
+                .add_planned(
+                    clap::Command::new("parent").subcommand(clap::Command::new("child").arg(arg)),
+                )
+                .unwrap_err();
+            assert!(error.to_string().contains("child"));
+            artisan.add_planned(clap::Command::new("parent")).unwrap();
+        }
+    }
+    let mut artisan = Artisan::new();
+    for alias in ["parent", "taken"] {
+        let error = artisan
+            .add_planned(
+                clap::Command::new("parent")
+                    .alias("taken")
+                    .visible_alias(alias),
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains(alias));
+    }
+}
+
+#[tokio::test]
 async fn nested_verbosity_counts_each_level_and_stops_at_the_separator() {
     let app = Application::configure_at(std::env::current_dir().unwrap()).create();
     let mut kernel = Kernel::new(app, Artisan::new());

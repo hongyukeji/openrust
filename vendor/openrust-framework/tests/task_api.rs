@@ -213,6 +213,40 @@ async fn named_ticks_use_services_from_the_application_and_preserve_failures() {
 }
 
 #[tokio::test]
+async fn ticks_validate_each_group_before_checking_conflicts_across_groups() {
+    use openrust::task::Ticks;
+    let mut ticks = Ticks::default();
+    ticks.every(1.seconds(), || async {}).name("refresh");
+    ticks.validate().unwrap();
+    ticks.every(2.seconds(), || async {}).name("refresh");
+    assert!(ticks.validate().unwrap_err().contains("refresh"));
+
+    let mut ticks = Ticks::default();
+    ticks
+        .every(2.seconds(), || async {})
+        .jitter(2.seconds())
+        .name("jitter");
+    assert!(ticks.validate().unwrap_err().contains("jitter"));
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_ticks(|ticks, _| {
+                ticks.every(1.seconds(), || async {}).name("shared");
+                ticks.validate().unwrap();
+            })
+            .with_ticks(|ticks, _| {
+                ticks.every(2.seconds(), || async {}).name("shared");
+                ticks.validate().unwrap();
+            })
+    })
+    .unwrap();
+    let Err(openrust::foundation::BootstrapError::Ticks(message)) = app.boot().await else {
+        panic!("跨组重名未在应用启动阶段拒绝");
+    };
+    assert!(message.contains("shared"));
+}
+
+#[tokio::test]
 async fn invalid_ticks_fail_application_boot() {
     struct Missing;
     let mut app = TestApp::create(|builder| {
@@ -221,10 +255,10 @@ async fn invalid_ticks_fail_application_boot() {
         })
     })
     .unwrap();
-    assert!(matches!(
-        app.boot().await,
-        Err(openrust::foundation::BootstrapError::Ticks(_))
-    ));
+    let Err(openrust::foundation::BootstrapError::Ticks(message)) = app.boot().await else {
+        panic!("未拒绝零间隔");
+    };
+    assert!(message.contains("invalid"));
     let mut app = TestApp::create(|builder| {
         builder.with_ticks(|ticks, _| {
             ticks
@@ -233,13 +267,14 @@ async fn invalid_ticks_fail_application_boot() {
                     |_: openrust::container::Inject<Missing>| async {},
                 )
                 .name("missing");
+            ticks.validate().unwrap();
         })
     })
     .unwrap();
-    assert!(matches!(
-        app.boot().await,
-        Err(openrust::foundation::BootstrapError::Ticks(_))
-    ));
+    let Err(openrust::foundation::BootstrapError::Ticks(message)) = app.boot().await else {
+        panic!("未拒绝缺失服务");
+    };
+    assert!(message.contains("missing") && message.contains("Missing"));
 }
 
 #[cfg(unix)]
