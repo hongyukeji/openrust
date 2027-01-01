@@ -1293,7 +1293,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 #### 公开契约及平台复验
 
-- [ ] **已缓冲正文的原生 JSON 读取**。已接入 `Request::json<T>()` 及 `FromInput` 的 DTO 声明转换和密码字段登记。已实现 `Password` 的字节限制、容器确认字段脱敏和自定义 Serde 字段的实际键登记。旧实例动态读取迁到 `json_field`。声明式 Password 及显式标记的 String 经 Serde 独立中间值已验，接续平台验收。 [JSON 验收](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
+- [x] Windows x64 复验已缓冲正文的 `Request::json<T>()`、`FromInput` 转换、密码字节限制与敏感字段登记。 [50 项回归](audits/00-02/lr-02-validation.md#rel-v01-windows-buffered-json)
+- [ ] macOS 及最终交付组合复验原生 JSON 读取。 [历史和接口说明](audits/00-02/lr-02-validation.md#已缓冲正文的原生-json-读取)
 
 - [ ] macOS 与 REL-V01 路由回归。核对当前路由引用、应用路由表、JSON 协商、域名与路径同名参数和绝对链接验签。复用[路由组与 WSL2 证据](audits/todo-2026-12-16.md#路由与请求平台复验)。
 - [x] 未启动会话的已匹配路由支持 Tower 并行下游。实际 HTTP 处理验证分支隔离、选中响应及取消，相关回归 26 项通过。[并行调用记录](audits/00-02/lr-02-routing.md#tower-parallel-route-calls)

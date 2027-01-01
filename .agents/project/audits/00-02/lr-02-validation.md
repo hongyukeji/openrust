@@ -1,5 +1,13 @@
 # LR-02 类型化验证
 
+## Windows 已缓冲输入与原生 JSON {#rel-v01-windows-buffered-json}
+
+2027-01-01，Windows x64、Rust 1.99.0、默认框架，基线 `1375e96de`。对照[固定版请求读取](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/validation/request.rs#L34)。本仓 `src/http/json.rs` 的 `Request::json<T: FromInput>(&self) -> Result<T, HttpError>` 读取已缓冲的原始正文，保留 `json_as` 和动态字段入口。之前关于 `DeserializeOwned` 的描述仅对应当时快照。
+
+守卫 `rel-v01-api` 以 `cargo test --locked --offline -p openrust-framework --test typed_json --test request_input` 复验，分别 2 项、48 项通过，无忽略或过滤，见 `target/tmp/lr06-view/third-input.log`。真实 HTTP 覆盖原始正文、根数组及标量、修改输入后重新读取、DTO 转换、精确数值、Password 与显式敏感字符串、确认字段、容器索引和自定义 Serde 中间值。验证多字节密码按 72 字节计，错误响应不泄露敏感值。另验无效 JSON、multipart、未预读及目标类型不匹配的 400、500、422 路径，独立 Axum 提取器也通过。macOS 和最终制品按目标组合复验。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 2027-01-01 类型化 ULID 的原始输入 {#typed-ulid-submitted-text}
 
 从 `c358c2613` 接续。三语验证指南的设备示例复现，`str::Ulid` 先经 Serde 解码并重新序列化，超出 128 位的提交文本已被归一化，自动格式规则因此漏报。与 UUID 的原值校验做法一致，ULID 标量规则现在优先使用投影所保存的提交文本，无原值时仍检查当前值。固定 Laravel Rust 说明类型化标识符与对应格式规则使用相同的格式要求。 [固定验证契约](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md#formats)

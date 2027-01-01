@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-02 Windows x64 的原生 JSON、请求输入、密码字节限制和敏感字段脱敏共 50 项通过。 [输入验收](audits/00-02/lr-02-validation.md#rel-v01-windows-buffered-json)
+
 2027-01-01 LR-04 调度命令和别名经 Artisan 验证，缩写会被拒绝，5 秒和 10 秒任务的防重叠锁分开。 [调度回归](audits/06-05/README.md#rel-v01-scheduler-command-names)
 
 2027-01-01 LR-03 模型工厂验证启动预热、缓存命中时注入默认种子、显式种子优先及唯一值历史。Faker 补验直接与可选百分比、UUID 文件名、应用时钟和重放。 [工厂账本](audits/02-04/README.md#rel-v01-factory-cached-seed)
