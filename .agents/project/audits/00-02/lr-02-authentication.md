@@ -1,5 +1,17 @@
 # LR-02 认证契约验收
 
+## 请求身份与会话并存的密码校验 {#rel-v01-native-guard-password}
+
+2027-01-01，Windows x64、Rust 1.99.0，基线 `1375e96de`。复核[固定框架的认证测试](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/authentication.rs#L1055)，对照本仓 `Request::authenticated`、`resolve_identity` 和 `validation/current_password.rs`。公开的 `#[validate(authenticated)]` 表单复用 `UpdatePassword`，只执行验证，避免密码更新掩盖身份选择。
+
+通过原有 `native_user_provider` 的 HTTP 内核和真实登录 Cookie，在请求中同时提供会话与 Bearer。带密码的请求身份在没有 Cookie 和存在别人的 Cookie 时均能提交自己的密码。改用会话密码、同编号但没有密码、不同编号但没有密码都返回 422，错误字段为 current_password。未知令牌即使带有 Cookie 也返回 401。对照正常改密、旧 Cookie 失效及密码替换后重新登录。限流核对相同模型和编号共用额度，另一编号和相同编号的另一模型独立计数，访客另按 IP 分开。
+
+守卫 `rel-v01-api` 运行 `cargo test --locked --offline -p openrust-framework --test native_user_provider`。使用 SQLite 和项目独立 MySQL、PostgreSQL 夹具。另跑 `native_request_guard`、`auth_cache_reset`、`validation_current_password` 和 `testing_request_identity`，覆盖认证缓存、命名守卫、用户解析失败重试与测试身份隔离。日志在 `target/tmp/lr06-view/second-auth.log` 和 `second-{mysql,postgres}-native_user_provider.log`。
+
+五个默认目标共 17 项通过。外库各复验自定义提供器生命周期。密码与会话使用 TestApp 的 HTTP 内核，命名守卫用真实 TCP，不将前者计作外部网络。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 请求守卫优先的唯一性排除 {#rel-v01-guard-unique-exclusion}
 
 2027-01-01，Windows x64、Rust 1.99.0，基于 `1375e96de`。固定框架 [src/validation/database.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/validation/database.rs#L453) 的 `id_text` 只接受数字或字符串。[声明式用法](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/validation.md#L1227)复用已登记用户。OpenRust 同时测试 `Rule::unique_in::<String>(…).ignore_user()`，两种写法都经 `auth::user_id` 和 `Unique::resolve_exclusion`。
@@ -149,7 +161,7 @@ macOS 默认功能，通过构建守卫运行 `cargo test --locked -p openrust-f
 
 基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 `auth/request.rs`、`auth/guard.rs`、`auth/mod.rs::Identify` 和 `tests/authentication.rs` 要求无类型消费者优先使用请求守卫。新增 `Request::authenticated`，为兼容可变会话解析借用 `&mut Request`。保留原有 `user(guard)` 和 `user_as::<U>(guard)` 契约。
 
-请求守卫与测试身份同步保存类型、序列化 ID 和可选密码哈希。未指定守卫的当前密码、表单授权和数字限流使用该身份；显式守卫和原会话用户路径保留。待集中验收：真实 HTTP 的访客、会话、请求守卫与会话并存、无密码、跨模型同 ID、退出清除、后端失败及测试身份隔离。
+请求守卫与测试身份同步保存类型、序列化 ID 和可选密码哈希。未指定守卫的当前密码、表单授权和数字限流使用该身份；显式守卫和原会话用户路径保留。[请求身份实测](#rel-v01-native-guard-password)覆盖请求守卫和会话并存、无密码、同编号、访客、失效及测试身份隔离。
 
 ### Sanctum 单条撤销
 

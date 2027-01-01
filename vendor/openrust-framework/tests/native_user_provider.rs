@@ -270,22 +270,20 @@ impl RequestGuard for MemberKey {
     type User = Member;
 
     async fn user(&self, request: &Request) -> openrust::Result<Option<Member>> {
-        Ok(request
-            .try_bearer_token()?
-            .filter(|token| matches!(*token, "same-account" | "other-account"))
-            .map(|token| Member {
-                id: if token == "same-account" {
-                    "0007"
-                } else {
-                    "0008"
-                }
-                .into(),
-                handle: "other".into(),
-                email: "other@example.test".into(),
-                email_verified_at: false,
-                password: None,
-                remember_token: None,
-            }))
+        let (id, password) = match request.try_bearer_token()? {
+            Some("same-account") => ("0007", None),
+            Some("other-account") => ("0008", None),
+            Some("with-password") => ("0008", Some(openrust::hash::make("request-secret").await?)),
+            _ => return Ok(None),
+        };
+        Ok(Some(Member {
+            id: id.into(),
+            handle: "other".into(),
+            email: "other@example.test".into(),
+            email_verified_at: false,
+            password,
+            remember_token: None,
+        }))
     }
 }
 
@@ -413,6 +411,8 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
                 router.get("/continuous", || "ok").middleware(continuous.clone());
                 router.get("/continuous-key", || "ok").middleware(Arc::new(Authenticate::via::<MemberKey>())).middleware(continuous);
                 router.post("/password", update);
+                router.post("/password/check", |Valid(_): Valid<UpdatePassword>| async { "ok" })
+                    .middleware(Arc::new(Authenticate::via::<MemberKey>()));
                 router.post("/password/guarded", guarded_update)
                     .middleware(Arc::new(Authenticate::via::<MemberKey>()));
                 router.post("/email/verification", send_verification);
@@ -490,6 +490,31 @@ async fn registered_service_owns_the_typed_web_guard_lifecycle() {
     let session = cookie(&signed_in, "native_provider");
     let remember = cookie(&signed_in, "remember_web");
     Box::pin(check_identity_limits(&mut app, session)).await;
+    // 无密码的请求身份不能回退到会话密码，即使两个身份的编号相同。
+    for (cookie, token, password, status) in [
+        ("", "with-password", "request-secret", 200),
+        (session, "with-password", "request-secret", 200),
+        (session, "with-password", "original-secret", 422),
+        (session, "same-account", "original-secret", 422),
+        (session, "other-account", "original-secret", 422),
+        (session, "unknown", "original-secret", 401),
+    ] {
+        let mut request = post(
+            "/password/check",
+            cookie,
+            json!({
+                "current_password":password, "password":"replacement","password_confirmation":"replacement"
+            }),
+        );
+        request
+            .headers_mut()
+            .insert("authorization", format!("Bearer {token}").parse().unwrap());
+        let response = dispatch(&mut app, request).await.unwrap();
+        response.assert_status(status);
+        if status == 422 {
+            response.assert_json_validation_errors(&["current_password"]);
+        }
+    }
     let provider: std::sync::Arc<dyn Provider<Member>> =
         app.app().container().make_async::<Members>().await.unwrap();
     assert!(matches!(

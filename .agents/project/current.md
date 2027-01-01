@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-02 三库验证请求守卫和登录会话并存时的表单授权、密码校验、身份限流及旧 Cookie 失效。 [请求身份](audits/00-02/lr-02-authentication.md#rel-v01-native-guard-password)
+
 2027-01-01 LR-02 三库通过声明式和手写唯一性排除，真实 HTTP 验证请求守卫优先、同型自定义认证列、异型同编号、数字与文本 ID、复合 ID 拒绝和访客行为。 [身份排除](audits/00-02/lr-02-authentication.md#rel-v01-guard-unique-exclusion)
 
 2027-01-01 LR-02 Windows x64 的原生 JSON、请求输入、密码字节限制和敏感字段脱敏共 50 项通过。 [输入验收](audits/00-02/lr-02-validation.md#rel-v01-windows-buffered-json)
