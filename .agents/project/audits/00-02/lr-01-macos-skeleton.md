@@ -114,7 +114,9 @@ Windows x64、Rust 1.99.0 经构建守卫执行 `cargo +1.99.0 test --locked --o
 
 2026-12-27 从 `75dcc3972` 接续。固定 Laravel Rust 在应用与扩展完成迁移登记后，以 `StartupError::Migrations` 报告重复项。OpenRust 的应用迁移预检已采用此变体，实际 Provider 登记同名迁移时，旧版将其包装为 `ProviderRegistrationFailed`。框架现保留迁移错误分类，并在诊断中包含提供者和重复迁移名。三语文档根据公开签名修正了 `try_create()` 和 `create()` 的失败行为。 [固定版数据库注册](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs#L1138-L1144)
 
-Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust -p openrust-framework --test application_resolve --test container_registrar --test deferred_lifecycle --test local_startup_callbacks --test cache_extensions`，五个测试目标共 60 项通过。应用和 Provider 从不同目录登记同名迁移，`boot()` 返回迁移错误。Artisan `migrate --force` 退出 1，标准错误包括提供者和迁移名。同步复验普通提供者错误、异步启动和容器注册。日志为 `target/tmp/artisan-db-sqlsrv/provider-migration-classification-{baseline,verified}.log`。实际三库迁移执行与路径筛选沿用项目待办。
+Windows x64、Rust 1.99.0 经守卫运行 `cargo +1.99.0 test --locked --offline --no-fail-fast -p openrust -p openrust-framework --test application_resolve --test container_registrar --test deferred_lifecycle --test local_startup_callbacks --test cache_extensions`，五个测试目标共 60 项通过。应用和 Provider 从不同目录登记同名迁移，`boot()` 返回迁移错误。Artisan `migrate --force` 退出 1，标准错误包括提供者和迁移名。同步复验普通提供者错误、异步启动和容器注册。日志为 `target/tmp/artisan-db-sqlsrv/provider-migration-classification-{baseline,verified}.log`。
+
+2027-01-01 复用 Windows x64、Rust 1.99.0 的共享框架 `redis` 制品运行独立 `TestApp` 消费者。两次调用 `with_migrations`，再由可选 Provider 追加包迁移。SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过。实际 Artisan 执行 `migrate:install`、`migrate:status --pending=17`、按包目录预演、按文件迁移、按目录迁移及完整迁移。通过真实表目录和迁移账本核对预演无写入、路径影响范围、命令返回码与三组迁移各应用一次。日志 `target/tmp/lr03-connection-lifecycle/migration-multiple-groups.log`，零失败、零忽略。
 
 框架与应用库及五个测试目标严格 Clippy 通过。修改文件格式、三语正文与差异检查通过。
 
