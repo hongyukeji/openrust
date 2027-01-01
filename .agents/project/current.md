@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-02 通过 Artisan 和 HTTP 验证启动前 swap 与 TestApp::instance 的先后顺序、具体类型和 trait 独立替换，以及移除替身后的失败恢复。 [服务替换](audits/00-02/lr-02-http-testing.md#rel-v01-testing-instance-order)
+
 2027-01-01 LR-06 补验三语迁移指南的注册、快照及运行契约。三个数据库共十项，通过真实 Artisan 的预演、待执行退出码、回滚保护、生产禁令及 PostgreSQL 并发索引。 [三语迁移账本](audits/laravel-rust-navigation.md#lr06-migration-registration-and-execution)
 
 2027-01-01 LR-03 三库各通过事务分页与类型化失败两项，验证未提交记录、回滚、实际驱动缺列错误及绑定隐藏。手动事务和队列事件证据已核销。LR-06 三语扩展资源示例通过 GET、HEAD、应用覆盖和缺失路径。 [事务与诊断](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics) · [扩展资源](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)

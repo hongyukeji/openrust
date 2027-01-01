@@ -1322,7 +1322,8 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 路由表处理器目标。核对 MiniJinja 默认装配、配置、模板助手和路由表导出，补 macOS 及交付组合。 [阶段证据](audits/todo-2026-12-16.md#记录-964)
 - [ ] macOS 与 REL-V01 请求回归。覆盖 Header 与 Bearer、客户端 IP、主机、Cookie、正文类型和重复读取、UTC 时钟及并发失效后的会话条件保存。见[逐项证据](audits/todo-2026-12-16.md#路由与请求平台复验)。
 
-- [ ] **启动前服务替换验收**。`5af36abe7` 的 Windows x64 已复验启动、HTTP、延迟 Provider、跨应用隔离和移除替身后的失败路径。Artisan、`TestApp::instance` 启动顺序和其余组合继续核对。 [当前回归](audits/rel-v01-msrv.md#rel-v01-5af36abe7-http) · [候选及验证命令](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
+- [x] LR-02 Windows x64 实测启动前服务替换、Artisan 首次启动、TestApp::instance 和延迟服务失败路径。 [启动顺序](audits/00-02/lr-02-http-testing.md#rel-v01-testing-instance-order)
+- [ ] 其余平台随正式候选复验服务替换组合。 [历史候选](audits/00-02/lr-02-http-testing.md#应用服务替换候选)
 
 - [x] **会话读取与清理的过期边界**。macOS 复验三库 HTTP／Artisan、实际文件和数组、Cookie 到期与并发条件保存。[本机验收](audits/00-02/lr-02-authentication.md) · [WSL2 候选](audits/00-02/lr-02-http-testing.md#三库消费者复验)
 

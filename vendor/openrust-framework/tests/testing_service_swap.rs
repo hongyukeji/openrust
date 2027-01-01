@@ -8,7 +8,7 @@ use openrust::{
     http::{HttpError, HttpFuture},
     support::{
         ProviderFactory, ProviderResult, ServiceProvider,
-        facades::{App, Route},
+        facades::{App, Artisan, Route},
     },
     testing::TestApp,
 };
@@ -48,19 +48,41 @@ impl ServiceProvider for Services {
     }
 }
 
+fn application(provider: Box<dyn ServiceProvider>) -> TestApp {
+    TestApp::create(|builder| {
+        builder.with_providers(vec![provider]).with_route_files(
+            Routing::default()
+                .commands(|| {
+                    Artisan::command("probe:label", |output| {
+                        let container = App::get_container().unwrap();
+                        let source = container.make::<Source>().unwrap();
+                        let label = container.make::<dyn Label>().unwrap();
+                        output
+                            .stdout
+                            .push_str(&format!("{}/{}", source.0, label.name()));
+                    })?;
+                    Ok(())
+                })
+                .web(|| {
+                    Route::get("/probe", || async {
+                        Ok::<_, HttpError>(App::make::<dyn Label>().await?.name())
+                    })?;
+                    Ok(())
+                }),
+        )
+    })
+    .unwrap()
+}
+
+async fn assert_command(app: &mut TestApp, expected: &str) {
+    let result = app.artisan(["probe:label"]).await;
+    result.assert_successful();
+    assert_eq!(result.stdout.trim(), expected);
+}
+
 #[tokio::test]
 async fn startup_and_http_use_the_application_service_swap() {
-    let mut app = TestApp::create(|builder| {
-        builder
-            .with_providers(vec![Box::new(Services)])
-            .with_route_files(Routing::default().web(|| {
-                Route::get("/probe", || async {
-                    Ok::<_, HttpError>(App::make::<dyn Label>().await?.name())
-                })?;
-                Ok(())
-            }))
-    })
-    .unwrap();
+    let mut app = application(Box::new(Services));
     let fake = app.app().swap(Source("test"));
     app.app().swap_as(fake.clone() as Arc<dyn Label>);
 
@@ -70,13 +92,48 @@ async fn startup_and_http_use_the_application_service_swap() {
         &app.app().make::<Source>().await.unwrap(),
         &fake
     ));
+    assert_command(&mut app, "test/test").await;
     app.get("/probe").await.unwrap().assert_see("test");
 
     app.app()
         .container()
         .forget_instance(ServiceKey::typed::<Source>());
     assert_eq!(app.app().make::<Source>().await.unwrap().0, "factory");
+    assert_command(&mut app, "factory/test").await;
     assert_eq!(fake.0, "test");
+}
+
+#[tokio::test]
+async fn test_instance_boots_the_provider_before_replacing_each_binding() {
+    struct Defaults;
+
+    impl ServiceProvider for Defaults {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                app.container().instance(Arc::new(Source("original")))?;
+                app.container()
+                    .instance::<dyn Label>(Arc::new(Source("label")))?;
+                Ok(())
+            })
+        }
+
+        fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                assert_eq!(app.make::<Source>().await?.0, "original");
+                assert_eq!(app.make::<dyn Label>().await?.name(), "label");
+                Ok(())
+            })
+        }
+    }
+
+    let mut app = application(Box::new(Defaults));
+    let replacement = Arc::new(Source("later"));
+    let resolved = app.instance(replacement.clone()).await.unwrap();
+    assert!(Arc::ptr_eq(&replacement, &resolved));
+    assert_command(&mut app, "later/label").await;
+    app.instance::<dyn Label>(replacement).await.unwrap();
+    app.get("/probe").await.unwrap().assert_see("later");
+    assert_command(&mut app, "later/later").await;
 }
 
 struct Deferred;

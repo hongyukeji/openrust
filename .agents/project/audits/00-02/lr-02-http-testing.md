@@ -1,5 +1,19 @@
 # LR-02 HTTP 测试应用与响应
 
+## 启动前替换与 TestApp 启动后登记的执行顺序 {#rel-v01-testing-instance-order}
+
+2027-01-01，Windows x64 MSVC、Rust 1.99.0。`1375e96de` 加本批回归。核对固定框架 `e67594d1` 的 [src/testing.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing.rs#L190-L214)、[替换用例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/container.rs#L453-L520)和 `docs/testing.md` 的 trait 示例。OpenRust 的 `Application::swap`、`swap_as` 保留对应签名。额外的异步 `TestApp::instance` 先完成引导，再替换指定键。没有变更生产服务的注册策略。
+
+隔离执行 `cargo test --locked --offline -p openrust-framework --test testing_service_swap`。三项通过。首次 Artisan 触发启动，Provider 注册、启动、命令及 HTTP 均得到启动前的替身。移除具体类型后 Artisan 读取工厂，trait 键仍命中替身。另一应用无法解析首个应用的实例。反向顺序下，`TestApp::instance` 触发的 Provider 看到原实例，替换后用指针身份、Artisan 输出与 HTTP 响应逐项验证。移除延迟服务替身后恢复注册失败。日志为 `target/tmp/lr06-view/second-six.log` 和 `current-testing_service_swap.log`。
+
+### 本批复验环境 {#rel-v01-jan-windows-gate}
+
+本次 Windows x64 的实际消费验收由仓库根的 `scripts/build_guard.py --workflow rel-v01-api` 启动。使用 MSVC、Rust 与 Cargo 1.99.0，`--source target/tmp/lr01-04/src` 来自 `1375e96de` 加本轮回归，沿用 `target/tmp/ts20/src/target/tmp/win20/cargo-target` 缓存，始终由 Cargo 锁串行构建。日志统一在 `target/tmp/lr06-view/`。快速诊断还使用已编译框架库执行相同 Rust 测试，核对该库构建目录中的三份事务相关源码与并行提交 `957fc3234` 一致，正式测试均使用 Cargo 锁定依赖。三库各用独立夹具，未配置的条件分支不计入通过数。
+
+首次 Clippy 触及 32 GB 停线。停止后等待并行构建退出，按批次标签关闭遗留 MariaDB 夹具。守卫获得全部锁，记录释放 40,287,252,480 字节，清理后可用 75,105,116,160 字节，锁文件保持不变。日志 `cleanup-after-stop.log` 和 `target/tmp/build-guard-events.jsonl`。
+
+守卫 `--final-checks` 完成全仓格式和 `cargo clippy --workspace --all-targets --locked -- -D warnings`，退出码均为 0，见 `continuation-final2.log`。九个测试文件与隔离快照逐一核对，最终 `--final-checks` 再验 879 个目标的格式和全仓严格 Clippy，均通过，见 `recheck-final.log`。除并行数据库分支的补充诊断外，本批验收结论限于上述快照和各条目所列组合。
+
 ## 2026-12-31 数据库会话下的跨请求写后读取 {#rel-v01-session-read-after-write}
 
 Windows x64、Rust 1.99.0，经构建守卫在与冻结 `968058847` 相同的数据库和会话源码上完成五项实际 HTTP 验收。使用隔离的 SQLite 主库、延迟副本和真实数据库会话。业务写入使带同一 Cookie 的后续读取选择主库，默认两秒、自定义五秒及准确到期后均回到副本。零秒关闭该行为，另一会话仍读取副本。未配置会话由 HTTP 返回 500，连接不可用的写入返回错误且不创建数据库文件。另将会话清理抽样设为百分之百，核对过期行确实被清理，并验证内部会话写入和清理不触发业务连接粘滞。
