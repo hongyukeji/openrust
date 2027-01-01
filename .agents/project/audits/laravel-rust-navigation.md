@@ -1,5 +1,9 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 API Resource 的响应与分页示例 {#lr06-eloquent-resource-response-examples}
+
+Windows x64／Rust 1.99.0 从三语 `eloquent/resources.md` 提取第 1 至 7 段并逐项核对 21 个 Rust 片段。SQLite 与 MySQL 8.4.13 的回环 HTTP 实测条件字段、JSON 选项、模型资源和集合推断、分页参数保留、自定义键、隐藏字段及已加载 Pivot。独立应用验证容器可关闭普通 Web 响应的包装。三个测试通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/resource-guide-second.log`。JSON:API 的六个正文片段继续跟踪，既有消费者覆盖实际关系包含与空响应。 [资源专项](05-07/README.md)
+
 ## 2027-01-01 三语查询构建器的检索、写入和锁 {#lr06-query-builder-write-examples}
 
 Windows x64／Rust 1.99.0 补验 `database/queries.md` 第 21 至 47 段，三语 81 个 Rust 片段逐项一致。MySQL 跨模式查询、全文、向量和本机 HTTP 嵌入共九项通过，SQLite、MySQL 与 PostgreSQL 的写入和调试共 27 项通过，SQL Server 经证书校验的 IPv6 连接通过三项。合计新增 39 项消费者，整章 141 个三语片段、85 项消费者均有证据。
