@@ -1,5 +1,19 @@
 # LR-04 持久化工作流契约
 
+## 事件判断时机与队列连接的提交策略 {#rel-v01-queued-dispatch-commit}
+
+2027-01-01，Windows x64 MSVC、Rust 1.99.0。以 `1375e96de` 为基线，沿用[固定框架](../../plans/laravel-rebuild-baseline.md)及 `7837d40d8` 的 `events/src/event/mod.rs` 和 `queued.rs` 对照记录。核对 `event::invoke_listener` → `push` → 数据库队列，保留事件与连接分别决定判断和写入时机的契约。复查 `e67594d1` 的 `crates/events/src/event/mod.rs:486–510`、`event/queued.rs:212–224` 和 `docs/events.md` 的示例，确认事件级标记决定同步派发时的监听器等待策略。
+
+新增 `typed_event_at_dispatch_checks_the_listener_before_queue_commit`。通过属性宏发现监听器，事件声明 `at_dispatch`，队列连接设置 `after_commit=true`。判断回调确认活动事务，在独占应用目录创建仅允许写一次的标记。事务中查任务表为空，回滚后仍为零，提交后为一。独立 `queue:work --once` 消费后任务表清空，记录表仅有提交对应的一行。
+
+`cargo test --locked --offline -p openrust-framework --test typed_queue_job` 定向执行。SQLite 使用独立文件，MySQL 8.4.13 与 PostgreSQL 18.7 通过项目夹具映射 `TEST_TYPED_JOB_URL`，每个用例独占实例。三库还分别通过已编译的测试程序执行 `typed_event_queued_macro_discovers_and_runs_in_independent_worker`、`typed_event_queued_macro_hooks_use_actual_worker`、`typed_event_listener_uses_queueable_models_and_actual_worker`、`typed_dispatch_only_publishes_surviving_savepoints_to_an_independent_worker`。普通事件在回滚后不投递，提交后重载最新模型。成功、跳过、异常钩子与失败表核对，嵌套保存点只投递保留的任务。
+
+守卫 `rel-v01-api`，隔离日志在 `target/tmp/lr06-view/`。同一测试源码另以已构建的默认框架库运行，`current-typed-full.log` 实测 64 项，1 项独立 Worker 子入口由父测试执行，2 项 Redis 跨传输用例未计入。外库定向记录见 `early-mysql*.log`、`early-postgres*.log`、`second-{mysql,postgres}-typed_queue_job.log`。本项仅覆盖数据库队列和文件缓存。
+
+正式 Cargo 默认回归 `second-six.log` 中 `typed_queue_job` 64 项通过，两个需要 Redis 的用例明确过滤，一个独立 Worker 入口由父测试调用。`typed_job_debounce_keeps_latest_per_key` 增加大写无连字符 UUID 和不可解析标识，在现有任务替换、回滚、拒绝入队、缓存损坏场景中启动独立 Worker。检查 11 条实际业务记录，每个新增键只落一条。搜索同步的另一套失败策略由 LR-03 分开核销。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 工作流配置段的输入形状 {#workflow-config-object}
 
 2026-12-27 从 `63cad8482` 接续。固定 Laravel Rust 将默认名称与具名存储组织在同一个 `Workflow` 配置段。OpenRust 基线在 `booted` 把整段配置改成空数组后仍成功启动，Serde 使用了缺省字段。应用启动和惰性解析具名存储现在共用类型化配置读取，只接受对象。错误描述包含 `workflow` 配置段名称。旧版复现日志为 `target/tmp/artisan-db-sqlsrv/workflow-config-shape-baseline.log`。 [固定配置定义](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/workflow.rs#L6-L36)
@@ -612,7 +626,7 @@ Windows／Node 24.15.0 经构建守卫运行 `npm --prefix docs run build`，三
 
 ## 队列监听器与事件事务时机
 
-对照 7837d40d8 events/src/event/mod.rs 的 hold、__listen_queued 与 queued.rs 的 push。同步和队列监听器共用事件级 at_dispatch 判断，后者不再无条件推迟 should_queue。隐藏注册方法改为可变借用并返回 &mut Self，宏注册传入的已是可变引用。未编译；待实测普通和立即事件、事务提交与回滚、队列连接延后入队、后台派发、独立 Worker 成功与失败路径。
+对照 7837d40d8 events/src/event/mod.rs 的 hold、__listen_queued 与 queued.rs 的 push。同步和队列监听器共用事件级 at_dispatch 判断，后者不再无条件推迟 should_queue。隐藏注册方法改为可变借用并返回 &mut Self，宏注册传入的已是可变引用。[三库实测](#rel-v01-queued-dispatch-commit)验证普通与立即事件、事务、后台派发及独立 Worker。
 
 ## 队列监听器属性宏和独立 Worker 注册
 

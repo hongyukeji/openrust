@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-04 验证事件声明 at_dispatch 时立即判断，数据库队列仍可等待提交。SQLite、MySQL 和 PostgreSQL 复验回滚、保存点、普通监听器、异常钩子与独立 Worker。 [事件账本](audits/06-04/lr-04-workflows.md#rel-v01-queued-dispatch-commit)
+
 2027-01-01 LR-02 三库验证请求守卫和登录会话并存时的表单授权、密码校验、身份限流及旧 Cookie 失效。 [请求身份](audits/00-02/lr-02-authentication.md#rel-v01-native-guard-password)
 
 2027-01-01 LR-02 三库通过声明式和手写唯一性排除，真实 HTTP 验证请求守卫优先、同型自定义认证列、异型同编号、数字与文本 ID、复合 ID 拒绝和访客行为。 [身份排除](audits/00-02/lr-02-authentication.md#rel-v01-guard-unique-exclusion)

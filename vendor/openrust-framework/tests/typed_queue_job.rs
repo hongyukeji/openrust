@@ -1437,6 +1437,104 @@ async fn typed_event_queued_macro_discovers_and_runs_in_independent_worker() {
         .await;
 }
 
+#[derive(queue::Queueable, openrust::event::Event)]
+#[event(at_dispatch)]
+struct ImmediateQueuedEvent {
+    name: String,
+}
+
+struct ImmediateQueuedListener;
+
+#[openrust::event::listener(queued, queue = "people")]
+impl ImmediateQueuedListener {
+    fn should_queue(event: &ImmediateQueuedEvent) -> bool {
+        assert!(Db::has_active_transaction().unwrap());
+        let root = openrust::support::facades::App::base_path("").unwrap();
+        std::fs::File::create_new(root.join(&event.name)).unwrap();
+        true
+    }
+
+    async fn handle(event: openrust::event::Event<ImmediateQueuedEvent>) -> openrust::Result<()> {
+        ChainRecord(event.name.clone()).handle().await
+    }
+}
+
+#[tokio::test]
+async fn typed_event_at_dispatch_checks_the_listener_before_queue_commit() {
+    use openrust::database::migrations::MigrationEntry;
+    static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0001_queue.rs",
+        &queue_migration::Definition,
+    )];
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut config = database_config(root, env)?;
+                config.get_mut("queue").unwrap()["connections"]["database"]["after_commit"] =
+                    json!(true);
+                Ok(config)
+            })
+            .with_migrations(MIGRATIONS)
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.app()
+        .scope(async {
+            Db::connection(None)
+                .unwrap()
+                .unprepared("CREATE TABLE typed_job_records (name VARCHAR(100) NOT NULL)")
+                .await
+                .unwrap();
+            openrust::event::Dispatcher::current()
+                .unwrap()
+                .discover(env!("CARGO_CRATE_NAME"));
+            for name in ["rolled-back", "committed"] {
+                let mut transaction = Db::begin_transaction().await.unwrap();
+                transaction
+                    .scope_boxed(|_| {
+                        Box::pin(async move {
+                            ImmediateQueuedEvent { name: name.into() }
+                                .dispatch()
+                                .await
+                                .unwrap();
+                            assert_eq!(Db::table("jobs")?.count().await?, 0);
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .unwrap();
+                // 判断已发生，连接的提交回调还不能被 Worker 看见。
+                assert!(app.root().join(name).is_file());
+                if name == "rolled-back" {
+                    transaction.roll_back(None).await.unwrap();
+                    assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+                } else {
+                    transaction.commit().await.unwrap();
+                    assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 1);
+                }
+            }
+        })
+        .await;
+    run_typed_worker_once(app.root(), None).await;
+    app.app()
+        .scope(async {
+            assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), 0);
+            let records = Db::table("typed_job_records").unwrap();
+            assert_eq!(records.count().await.unwrap(), 1);
+            assert_eq!(
+                records
+                    .r#where("name", "=", "committed")
+                    .count()
+                    .await
+                    .unwrap(),
+                1
+            );
+        })
+        .await;
+}
+
 #[derive(serde::Deserialize)]
 struct ListenerSettings {
     locale: String,
@@ -7227,7 +7325,7 @@ async fn typed_job_debounce_skips_superseded_redelivery() {
 
 #[tokio::test]
 async fn typed_job_debounce_keeps_latest_per_key() {
-    use openrust::{database::migrations::MigrationEntry, time::ToSpan};
+    use openrust::{cache::Cache, database::migrations::MigrationEntry, time::ToSpan};
     static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
         "database/migrations/0001_queue.rs",
         &queue_migration::Definition,
@@ -7316,8 +7414,8 @@ async fn typed_job_debounce_keeps_latest_per_key() {
             let name = "test.typed.debounce";
             let latest = format!("queue:debounce:{}:{name}:rejected", name.len());
             let since = format!("queue:debounce-wait:{}:{name}:rejected", name.len());
-            let previous = openrust::cache::Cache::get(&latest).await.unwrap().unwrap();
-            let window = openrust::cache::Cache::get(&since).await.unwrap().unwrap();
+            let previous = Cache::get(&latest).await.unwrap().unwrap();
+            let window = Cache::get(&since).await.unwrap().unwrap();
             db.unprepared("ALTER TABLE jobs RENAME TO unavailable_jobs")
                 .await
                 .unwrap();
@@ -7332,14 +7430,8 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                     .await
                     .is_err()
                 );
-                assert_eq!(
-                    openrust::cache::Cache::get(&latest).await.unwrap().as_ref(),
-                    Some(&previous)
-                );
-                assert_eq!(
-                    openrust::cache::Cache::get(&since).await.unwrap().as_ref(),
-                    Some(&window)
-                );
+                assert_eq!(Cache::get(&latest).await.unwrap().as_ref(), Some(&previous));
+                assert_eq!(Cache::get(&since).await.unwrap().as_ref(), Some(&window));
                 app.app().travel_back();
             }
             db.unprepared("ALTER TABLE unavailable_jobs RENAME TO jobs")
@@ -7381,6 +7473,34 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                 .unwrap();
             }
 
+            // 标识按 UUID 值比较。损坏的标识不能证明任务已被替换。
+            for key in ["compact", "invalid"] {
+                let id = DebouncedRecord {
+                    key: key.into(),
+                    message: key.into(),
+                }
+                .dispatch()
+                .delay(0.seconds())
+                .await
+                .unwrap();
+                let cache_key = format!("queue:debounce:{}:{name}:{key}", name.len());
+                let compact = id.to_string().replace('-', "").to_uppercase();
+                let value = if key == "compact" {
+                    compact.as_str()
+                } else {
+                    "invalid-id"
+                };
+                assert!(
+                    Cache::put(
+                        &cache_key,
+                        &openrust::cache::Value::from(value),
+                        std::time::Duration::from_secs(600)
+                    )
+                    .await
+                    .unwrap()
+                );
+            }
+
             DebouncedRecord {
                 key: "cache-error".into(),
                 message: "before-cache-error".into(),
@@ -7403,7 +7523,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                 .join(format!("{file}.record"));
             assert!(entry.is_file());
             std::fs::write(entry, b"invalid cache record").unwrap();
-            assert!(openrust::cache::Cache::get(&key).await.is_err());
+            assert!(Cache::get(&key).await.is_err());
             let queued = Db::table("jobs").unwrap().count().await.unwrap();
             assert!(
                 DebouncedRecord {
@@ -7417,7 +7537,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
             assert_eq!(Db::table("jobs").unwrap().count().await.unwrap(), queued);
         })
         .await;
-    for _ in 0..10 {
+    for _ in 0..12 {
         let output = tokio::time::timeout(
             std::time::Duration::from_secs(20),
             tokio::process::Command::new(std::env::current_exe().unwrap())
@@ -7450,7 +7570,7 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                     .count()
                     .await
                     .unwrap(),
-                9
+                11
             );
             assert_eq!(
                 Db::table("typed_job_records")
@@ -7469,6 +7589,8 @@ async fn typed_job_debounce_keeps_latest_per_key() {
                 "sync-first",
                 "sync-second",
                 "before-cache-error",
+                "compact",
+                "invalid",
             ] {
                 assert_eq!(
                     Db::table("typed_job_records")
