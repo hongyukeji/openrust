@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 类型化邮件器工厂在 Windows x64 通过首次发送、并发失败、panic 与取消后重试、组合共享、清除重建及独立 Worker。Resend 与 SES v2 只连接本机回环服务。[邮件器工厂](audits/06-06/README.md#rel-v01-registrar-mail-factory)
+
 2027-01-02 HTTP 测试章节先验收三语 33 个 Rust 片段。实际应用内核覆盖 Cookie 回放、multipart、下载、结构化 JSON、正文捕获和流失败。 [HTTP 测试示例](audits/laravel-rust-navigation.md#lr06-http-testing-guide-examples)
 
 2027-01-02 三语 Redis 和控制台测试全章已有实际消费者。Redis 单机及三节点集群通过具名连接、TTL、同槽事务和订阅。Artisan 验证脚本化提示、退出码、quiet 和参数失败。 [章节实测](audits/laravel-rust-navigation.md#lr06-redis-and-console-testing-examples)

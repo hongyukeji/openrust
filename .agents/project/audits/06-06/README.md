@@ -1,5 +1,19 @@
 # 06-06 邮件与通知
 
+## 邮件器按需构造、独立 Worker 与类型化传输 {#rel-v01-registrar-mail-factory}
+
+核对[固定框架工厂](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/mail/drivers.rs)与本仓 `Registrar::mail`、`MailerDefinition`、`MailManager` 和 `DriverCell`。`mail_notifications::registrar` 经实际应用复核 `extend` 名称大小写、`add_mailer`、借用设置的类型检查和 `configure` 默认发件人。解析直连和故障转移邮件器不执行工厂。两个并发发送共享一次失败，第二次工厂故意 panic，调用方收到错误。第三次取消发送等待后，后台工厂继续完成，直连与故障转移共享实例。清除缓存后只再构造一次。另以自定义实例替换内置 log，确认替身不触发新的工厂。
+
+生产者入队后通过替身记录一次发送，工厂未运行。SQLite 队列经独立 `queue:work database --once --sleep=0` 送达测试传输。Worker 从 JSON 获取设置，核对类型错误、Debug 不含设置、PID 有别于生产者、目标地址准确、队列及失败表清空。`registrar-mail-all.log` 中构造异常来自预期的 panic 路径。
+
+Resend 首轮 250 毫秒可能在服务端接受请求前就超时。最终同一回环端点延后 2.3 秒响应，两封邮件分别设置 1.5 秒与 8 秒超时。确认服务端按顺序收到对应测试凭据和默认发件人，短超时错误没有泄露凭据，长超时取得回执。`mailer-default-all.log` 默认组合 54 项通过，3 个独立运行的夹具标记忽略。
+
+启用 `sesv2` 时，首次构建触及 32 GB 停线，守卫持锁清理 38,436,823,040 字节，清理后余量 74,062,565,376 字节。重跑 `mailer-sesv2-all.log` 通过 6 项，核对 `Ses` 的区域和测试凭据、配置集、收件地址、v2 请求路径及回执，含独立 Artisan 的 SES v2、Mailgun 和 Cloudflare 现有回归。API 均为本机回环，真实供应商交付仍待授权。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`mailer-default-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 独立 Worker 的 Slack 拒绝分类和尝试次数 {#rel-v01-slack-worker-retries}
 
 `mail_notifications::slack_bot_worker_classifies_rejections_and_honors_explicit_attempts` 经 SQLite 入队，独立 Artisan `queue:work database --queue=slack-test --stop-when-empty --tries=4` 请求本机 Bot 端点。逐项核对 8 次授权头与频道，带路由令牌时覆盖默认令牌，否则使用配置。6 种短暂错误各尝试一次后清除预留、延后可用。`invalid_auth` 与显式 `JobOptions::tries(1)` 的限流各产生一条失败记录。逐行读取任务载荷和失败表，未见私有令牌或响应详情。
@@ -255,7 +269,7 @@ Message::view 使用 Html 和 TextVersion，显式文本视图用 PlainText。�
 
 对照固定框架 core/src/mail/address.rs 和 http/src/view/jinja.rs，补充完整 Mail 注册、Address 构造及显示、国际化域名转换。根配置加载 MAIL_LOGO_URL，MAIL_FROM_NAME 未设置时回退 APP_NAME。待验模板、队列、MIME 和 API 投递。
 
-对照固定框架 7837d40d8 的 core/src/config/mail.rs 与 notifications/src/mail/drivers.rs、transport.rs。原 MailerDefinition::settings 反序列化入口迁至 json_settings，settings 改为借用原始参数，config 返回邮件器配置。涉及 Registrar、MailManager、工厂首次发送和三语说明。待验证多邮件器隔离、替换内置驱动、取消、并发失败重试及 Worker。
+对照固定框架 7837d40d8 的 core/src/config/mail.rs 与 notifications/src/mail/drivers.rs、transport.rs。原 MailerDefinition::settings 反序列化入口迁至 json_settings，settings 改为借用原始参数，config 返回邮件器配置。涉及 Registrar、MailManager、工厂首次发送和三语说明。Windows 默认与 SES v2 组合已完成[工厂及回环验收](#rel-v01-registrar-mail-factory)。
 
 依赖 03-07 视图、06-03 队列，Worker 验收沿用 06-04。对照固定 [Laravel Mail](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/mail.md)、[Notifications](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/notifications.md)、[Mailer 测试](https://github.com/laravel/framework/blob/v13.40.0/tests/Mail/MailMailerTest.php) 和 [NotificationSender](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Notifications/NotificationSender.php)。参考 。提取 `v0.x` 的 Lettre 异步 SMTP 配置与凭据校验、MIME 及附件验收和每渠道独立入队的思路。视图使用当前 Blade，语言复用当前 Translator。
 

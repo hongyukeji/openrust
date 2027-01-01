@@ -1575,7 +1575,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] LR-04：后台邮件验收覆盖模板失败、无收件人、事务回滚、替身、异步附件错误及关停等待。
 - [ ] LR-04：验收邮件按值发送、未等待、事件取消、排队提交与回滚、批量收件人、认证用户、显式邮件器优先级、Worker 回放及密送隔离。
 - [ ] LR-04：验证 Mail 整体配置、默认发件人、Jinja mail_logo、队列路由及 MIME/API 国际化地址一致性。
-- [ ] LR-04：验证邮件工厂借用参数、JSON 配置、内置驱动替换、Resend 超时、SES v2、并发失败与 Worker 初始化，见 [邮件器迁移](audits/06-06/README.md#lr-04-类型化邮件器工厂)。
+- [x] LR-04 邮件工厂借用参数、JSON 设置、内置驱动替换、并发与取消、Worker 初始化和 Resend 超时、SES v2 回环投递已通过。[邮件器工厂](audits/06-06/README.md#rel-v01-registrar-mail-factory)
 - [x] LR-04：SES v2 使用当前邮件头接口。实际 AWS SDK 回环验证邮件器默认选项及逐封邮件覆盖租户、联系人列表和主题。 [开发记录](audits/06-06/README.md#ses-v2-materialized-email-headers)
 - [ ] LR-04：验证同驱动多连接的参数隔离、内置连接替换、类型错误、缓存重载和独立 Worker 重建，见 [类型化队列连接迁移](audits/06-04/lr-04-queue-dispatch.md#类型化队列连接迁移)。
 - [x] LR-04：验收工作流自定义存储的进程参数、JSON 缓存、独立 Worker 及具名实例隔离，见 [存储参数迁移](audits/06-04/lr-04-workflows.md#自定义存储参数迁移)。
@@ -1603,7 +1603,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04 实测 memory 的冻结时钟、过期扫描、清空保锁、克隆共享和计数器，覆盖 CacheManager::store 新旧入口、空名称、维护模式、队列唯一锁及故障转移。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] Registrar::cache 实测字符串 Store、ErasedStore、运行期替换与旧句柄、名称枚举、共用后端的键与锁前缀隔离、旧 extend_value、批量、比较交换、discard、add_to_integer、首次标签访问、记忆缓存、cache:clear --tags、预设锁重试间隔、首次并发操作、工厂重试、循环依赖、故障转移和锁恢复。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] Registrar::sessions 与 MemoryStore 通过实际 HTTP 的跨请求复用、登录与退出身份、加密、并发注销、工厂错误和 panic 后重试、时间推进、回收和独立实例隔离。 [会话工厂消费者](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-session-store)
-- [ ] Registrar::mail 待实测首次发送、并发初始化、错误和 panic 后重试、组合与直接发送共享、清除缓存、Worker 和替身隔离。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] `Registrar::mail` 首次发送、并发失败、panic 后重试、取消、组合与直接发送共享、清除缓存、Worker 与替身隔离均通过。[邮件器工厂](audits/06-06/README.md#rel-v01-registrar-mail-factory)
 - [x] console::commands 程序名、嵌套与跨应用隔离、定义副本、CommandResult 非零退出码及错误传播，含手写 Command、结构体宏注入与动态 ArtisanCommand 模板。 [命令定义](audits/00-02/lr-01-macos-skeleton.md#rel-v01-console-definition-scopes)
 - [x] 双参数 with_commands 的配置与覆盖顺序、with_artisan_commands 生成清单、Commands::add、结构体宏、扩展仅发现命令、HTTP 启动冲突、延迟服务与 ArtisanStarting 隔离。 [实测](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-http-discovery)
 - [x] Artisan 同 crate 重名、重复发现、跨 crate 覆盖、显式替换、无效 Clap 定义及注册失败缓存。 [命令发现](audits/00-02/lr-01-macos-skeleton.md#rel-v01-command-discovery-failure)

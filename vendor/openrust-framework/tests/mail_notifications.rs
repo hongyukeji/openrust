@@ -53,6 +53,9 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 
+#[path = "mail_notifications/registrar.rs"]
+mod registrar;
+
 #[test]
 fn mail_and_sms_spans_report_each_stage_without_message_data() {
     let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1766,6 +1769,7 @@ fn mail_routes() -> Result<(), ConsoleError> {
 
 fn app_builder(root: &Path) -> ApplicationBuilder {
     Application::configure_at(root.into())
+        .with_services(registrar::register_worker_driver)
         .with_config(|base, _| {
             let config: serde_json::Map<String, Json> =
                 serde_json::from_slice(&std::fs::read(base.join("config.json")).unwrap()).unwrap();

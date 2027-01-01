@@ -495,7 +495,7 @@ LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code
 
 实际 HTTP 让旧请求先读到原值而暂停，再在第二条请求注销同一会话。旧请求随后成功返回并尝试条件写入，原记录仍缺失，重新提交旧 Cookie 读不到数据。克隆共享记录、独立实例隔离。前移应用时钟 61 秒后拒绝已过期 Cookie，垃圾回收后即使恢复时钟也无法读回原记录。实际类型化登录写入复合身份 `[1,7]`，退出后身份为空且会话 ID 更新。日志为 `target/tmp/lr06-contracts/session-store-complete.log`。三语 Session 正文沿用既有例证，目标平台和后台组合随发布矩阵。 [三语会话示例](../laravel-rust-navigation.md#lr06-response-and-session-followup)
 
-对照 7837d40d8 notifications/src/mail/drivers.rs，Registrar::mail 接受异步工厂，MailerDefinition 读取命名邮件器的 settings。复用 MailManager 注册表、现有 Transport 及隔离作用域，OnceCell 仅保留成功结果。保留现有 Message 与对象安全 Transport 签名、JSON 反序列化设置，尚非完整上游 Email 契约。待直接发送、组合、Worker 和失败重试实测。未编译、未验收。
+对照 7837d40d8 notifications/src/mail/drivers.rs，Registrar::mail 接受异步工厂，MailerDefinition 读取命名邮件器的 settings。复用 MailManager 注册表、现有 Transport 及隔离作用域，OnceCell 仅保留成功结果。保留现有 Message 与对象安全 Transport 签名、JSON 反序列化设置，尚非完整上游 Email 契约。已通过[直连、组合、Worker、失败重试与回环传输](../06-06/README.md#rel-v01-registrar-mail-factory)。
 
 LR-01 接口裁决：按 7837d40d8 crates/console/src/console/mod.rs:166，console::Command 供 Clap 类型实现消费 self 的 handle，返回框架 Result<u8>。原对象安全的动态命令改为 console::ArtisanCommand，保持 definition、隔离、交互及运行时派发；现有外部命令实现与生成模板需同步修改导入。此前未发布的 TypedCommand 不保留别名。
 
