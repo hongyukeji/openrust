@@ -1,5 +1,17 @@
 # LR-02 HTTP 测试应用与响应
 
+## Rust 视图函数与浏览器跨进程重启 {#rel-v01-vite-reload}
+
+新增 `vite_facade` 两项回归。用有效的应用 URL 验证 `view::{vite,vite_react_refresh,use_csp_nonce,csp_nonce}`，仅调试热开发输出重启脚本，nonce 可设置与清空。内核验证调试 GET 以 `boot` 和 32 位十六进制进程标识开流、等待后续事件，同进程重连标识保持不变。现有并发请求回归验证隔离。
+
+`reload-browser.log` 用一次性应用运行真实 `artisan serve --no-reload` 与 Chrome 159 无头实例。仅热开发模块由回环空模块代替，Blade、脚本与 SSE 来自应用。非调试 GET、HEAD、POST 与调试 HEAD、POST 均为 404。模板两次 `@vite` 只连接一次。连续三次启动调试进程，记录三个不同标识。浏览器掉线自动重连，第一次 `app:restarted` 调用 `preventDefault()` 保留页面，第二次未拦截，累计恰好两次页面加载。三个调试进程收到 Ctrl+Break 时未完成的流均读到 EOF，进程返回 0。
+
+`frontend-verify.log` 独立验证默认安装、类型检查、生产构建和 Vite 交付，再安装 Inertia 并检查类型和构建。首次缺少 SSR 产物，补 `npm run build:ssr` 后 `node tests/frontend/vite_delivery.mjs --inertia` 通过，见 `frontend-ssr.log`。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`win-check-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。`win-check-all.log` 的七个目标共通过 98 项，包含 Vite 需额外环境变量才写出的浏览器夹具入口。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 启动前替换与 TestApp 启动后登记的执行顺序 {#rel-v01-testing-instance-order}
 
 2027-01-01，Windows x64 MSVC、Rust 1.99.0。`1375e96de` 加本批回归。核对固定框架 `e67594d1` 的 [src/testing.rs](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/testing.rs#L190-L214)、[替换用例](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/container.rs#L453-L520)和 `docs/testing.md` 的 trait 示例。OpenRust 的 `Application::swap`、`swap_as` 保留对应签名。额外的异步 `TestApp::instance` 先完成引导，再替换指定键。没有变更生产服务的注册策略。
@@ -166,7 +178,7 @@ LR-02：对照 7837d40d8 session/forgery.rs，公开 session::PreventRequestForg
 
 基点 `52f5bc8da`，开发中。固定框架 `7837d40d8` 的 `src/foundation/kernel.rs`、`crates/http/src/view/{mod,reload}.rs` 和 `tests/views.rs` 对应调试 GET 事件流、热开发脚本和 Rust 视图函数。新入口按品牌规范采用 `/_dev/reload` 与 `app:restarted`。复用 EventStream 的 15 秒保活及关停信号；模板、视图函数和资源门面共用 Vite 渲染。
 
-待集中验收：实际 HTTP 调试与非调试、非 GET、热开发与清单模式、CSP nonce 清除及隔离、浏览器重复标签与重连、跨进程刷新及取消、服务器关停。未编译，未推送。
+2027-01-02 Windows x64 已完成[实际 HTTP、浏览器重连和服务关停](#rel-v01-vite-reload)。
 
 ### 异常来源链截断
 

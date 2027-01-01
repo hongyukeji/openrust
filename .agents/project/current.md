@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 Rust 视图函数、调试事件流和 Chrome 跨进程重启通过。第一次重启取消，第二次刷新一次，Ctrl+Break 结束现有流。[浏览器验收](audits/00-02/lr-02-http-testing.md#rel-v01-vite-reload)
+
 2027-01-02 Windows x64 的真实 multipart 上传、流式暂存、具名磁盘写回和公开挂载已通过。macOS 与托管存储仍待目标环境。[上传落盘](audits/00-02/lr-02-routing.md#rel-v01-multipart-windows)
 
 2027-01-02 三语 Eloquent 入门全部 144 个 Rust 示例及三库 54 项消费者通过，覆盖声明、查询、模型写入、事件和数据库 Worker。修正联结更新与作用域的三语示例。 [章节验收](audits/laravel-rust-navigation.md#lr06-eloquent-getting-started-guide-examples)

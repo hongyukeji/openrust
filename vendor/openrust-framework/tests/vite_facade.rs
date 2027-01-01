@@ -35,6 +35,111 @@ async fn fixture() -> TestApp {
 const ENTRIES: &[&str] = &["resources/js/app.js", "resources/css/app.css"];
 
 #[tokio::test]
+async fn rust_view_helpers_only_attach_the_reload_source_in_debug_hot_mode() {
+    use openrust::view::{csp_nonce, use_csp_nonce, vite, vite_react_refresh};
+    for debug in [false, true] {
+        let mut app = TestApp::create(|builder| {
+            builder.registered(move |_| {
+                openrust::support::facades::Config::set("app.url", json!("https://app.test"))?;
+                openrust::support::facades::Config::set("app.debug", json!(debug))?;
+                Ok(())
+            })
+        })
+        .unwrap();
+        write_build(app.root());
+        app.boot().await.unwrap();
+        app.app()
+            .scope(async {
+                let built = vite(ENTRIES.iter().copied());
+                assert!(built.as_str().contains("/build/assets/"));
+                assert!(!built.as_str().contains("EventSource"));
+                assert!(vite_react_refresh().as_str().is_empty());
+                fs::write(app.root().join("public/hot"), "http://127.0.0.1:5173").unwrap();
+                assert!(csp_nonce().is_none());
+                use_csp_nonce("nonce-42");
+                assert_eq!(csp_nonce().as_deref(), Some("nonce-42"));
+                let hot = vite([ENTRIES[0]]).into_string();
+                assert!(hot.contains("/@vite/client"));
+                assert_eq!(hot.contains("app:restarted"), debug);
+                assert_eq!(hot.contains("new EventSource(\"/_dev/reload\")"), debug);
+                if debug {
+                    assert!(hot.contains("<script type=\"module\" nonce=\"nonce-42\">"));
+                }
+                let refresh = vite_react_refresh();
+                assert!(refresh.as_str().contains("@react-refresh"));
+                assert!(refresh.as_str().contains("nonce-42"));
+                use_csp_nonce("");
+                assert!(csp_nonce().is_none());
+                assert!(!vite([ENTRIES[0]]).as_str().contains("nonce="));
+                assert!(!vite_react_refresh().as_str().contains("nonce="));
+            })
+            .await;
+    }
+}
+
+#[tokio::test]
+async fn reload_stream_is_debug_get_only_and_keeps_the_same_process_identifier() {
+    use futures_util::StreamExt;
+    use openrust::{
+        contracts::http::Kernel as _,
+        http::{Body, Request},
+    };
+    use tokio::time::{Duration, timeout};
+
+    for debug in [false, true] {
+        let app = TestApp::create(|builder| {
+            builder.registered(move |_| {
+                openrust::support::facades::Config::set("app.debug", json!(debug))?;
+                Ok(())
+            })
+        })
+        .unwrap();
+        let mut kernel = app.http_kernel();
+        kernel.bootstrap().await.unwrap();
+        let mut previous = None;
+        for method in ["POST", "HEAD", "GET", "GET"] {
+            let (parts, _) = http::Request::builder()
+                .method(method)
+                .uri("http://localhost/_dev/reload")
+                .body(())
+                .unwrap()
+                .into_parts();
+            let response = kernel
+                .handle(&mut Request::from_parts(parts, Body::empty()))
+                .await;
+            if !debug || method != "GET" {
+                assert!(response.status().is_client_error());
+                continue;
+            }
+            assert_eq!(response.status(), http::StatusCode::OK);
+            assert_eq!(response.headers()["content-type"], "text/event-stream");
+            let mut body = response.into_parts().1.into_data_stream();
+            let first = timeout(Duration::from_secs(2), body.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let event = std::str::from_utf8(&first).unwrap();
+            let token = event
+                .strip_prefix("event: boot\ndata: ")
+                .unwrap()
+                .strip_suffix("\n\n")
+                .unwrap();
+            assert_eq!(token.len(), 32);
+            assert!(token.bytes().all(|ch| ch.is_ascii_hexdigit()));
+            if let Some(last) = previous.replace(token.to_owned()) {
+                assert_eq!(last, token);
+            }
+            assert!(
+                timeout(Duration::from_millis(30), body.next())
+                    .await
+                    .is_err()
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn configured_public_directory_resolves_manifest_and_hot_file() {
     let mut app = TestApp::create(|b| {
         b.with_config(|_, _| {
