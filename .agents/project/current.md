@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 三语数据库测试全章 54 个 Rust 片段有消费者证据，新增三库执行 39 项，覆盖托管库恢复、事务和多连接隔离。三语替身九个片段与既有实测摘要一致，五个测试子章节的正文示例均已验。 [数据库测试与替身](audits/laravel-rust-navigation.md#lr06-database-testing-and-mocking)
+
 2027-01-02 LR-03 绑定多对多关系以当前隔离候选复验 SQLite、MySQL、PostgreSQL、真实 TCP HTTP 和独立 Artisan。借用键、类型化中间表、写入范围和错误路径已有本机证据。 [多对多关系验收](audits/02-04/README.md#rel-v01-lr03-bound-many-to-many)
 
 2027-01-02 LR-03 类型化 SQL 与模板通过既有三库及五库指南消费者核销本机范围。中立表达式、原始参数、标量派生和事务诊断均已有实测。 [本机证据](audits/02-02/README.md#rel-v01-lr03-local-sql-contracts)
