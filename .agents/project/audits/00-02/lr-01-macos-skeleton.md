@@ -1,5 +1,13 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## Artisan 脚本信号与 Windows 控制台投递 {#windows-artisan-os-signals}
+
+2027-01-01，Windows x64 MSVC，Rust 1.99.0，守卫 `rel-v01-api`，沿用[启动回归](#rel-v01-startup-callbacks-windows)的源码与锁文件。与 `1375e96de` 比较，本批命令入口及信号用例无源码差异。按固定框架 `e67594d1` 的 Console 入口与此前 `7837d40d8` 的 `console/signals.rs` 对照记录复验。
+
+- `cargo test --locked --offline -p openrust --test application_prelude` 通过两项。验证脚本提示、重复 Interrupt 仅通知一次、克隆的 `trap_shutdown()` 句柄可等待且原句柄报告关停。
+- `cargo test --locked --offline -p openrust-framework --test console_artisan_signals --test console_observation --test console_artisan_starting --test console_input_mutation --test console_artisan_nested_call -- --nocapture` 通过 17 项。四个标记 ignored 的子进程入口由父用例显式调用，未另计通过数。真实 CLI 和 HTTP 各在独立控制台发出 Ctrl+C 和 Ctrl+Break，验证嵌套监听、替换、退出及错误后的清理。另验断管、启动事件动态注册、注册失败重试、配置覆盖、输入编辑和嵌套输出。
+- Unix SIGTERM、取消及恢复默认终止行为复用[macOS 实测](#2026-12-17-日志刷新与命令断管)。本次未在 Unix 运行。Windows 日志在 `target/tmp/lr06-view/continuation-prelude.log` 和 `continuation-signals.log`。
+
 ## Windows 默认应用启动与配置缓存联验 {#rel-v01-startup-callbacks-windows}
 
 2027-01-01，Windows x64 MSVC，`9ef85a75a` 的应用和框架源码。按[固定基线](../../plans/laravel-rebuild-baseline.md)的框架 `e67594d1` 与骨架 `fbfe5334`，沿用[同步启动裁决](../rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth)。本轮 GitHub 原文访问受限，复用既有对照，未重新核对全部上游接口。

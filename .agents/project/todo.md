@@ -1151,7 +1151,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-01 [嵌套子命令多层 -v、跨层 -q 冲突、命令输入修改与分隔符后的参数](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01/04 [Unix 并发订阅、取消、默认退出行为及 Worker 和 Horizon 关停](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [trap 数组与切片、重复编号、不可捕获信号、嵌套作用域和进程发信号](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
-- [ ] LR-01：集中验证脚本信号、关停句柄、Unix SIGTERM 与 Windows Ctrl+C。
+- [x] LR-01：脚本信号、克隆关停句柄、Windows 独立控制台 Ctrl+C 与 Ctrl+Break 通过。Unix SIGTERM 沿用 macOS 实测。 [信号账本](audits/00-02/lr-01-macos-skeleton.md#windows-artisan-os-signals)
 - [x] LR-01 [进度动画、静默、取消及异步失败传播](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [固定列表格、多行中文、终端换行、静默、错误列数编译拒绝及动态表格消费者](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。
 - [x] LR-01 [普通行与标记行、单次错误交付、断管后的独立 stderr 和旧 line_with 消费者](audits/00-02/lr-01-macos-skeleton.md#2026-12-17-日志刷新与命令断管)。

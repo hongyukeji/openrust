@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-01 补验 Windows Ctrl+C、Ctrl+Break、脚本信号及关停句柄。两组 19 项通过，Unix SIGTERM 复用 macOS 记录。 [控制台实测](audits/00-02/lr-01-macos-skeleton.md#windows-artisan-os-signals)
+
 2027-01-01 LR-01-E 在 Windows x64、Rust 1.99.0 的默认应用通过 55 项启动回归。完整预设及正式制品随目标组合冻结后复验。 [启动账本](audits/00-02/lr-01-macos-skeleton.md#rel-v01-startup-callbacks-windows)
 
 2027-01-01 LR-03 三库通过 purge 与管理器关闭共六项。Purge 保留活动事务及 sticky 路由，新池和旧池可独立使用及关闭。Shutdown 在等待之前停止借用，取消后仍关闭，归还已退役和按需连接后可重复等待。 [连接生命周期](audits/02-04/README.md#rel-v01-connection-purge-and-shutdown)
