@@ -5340,6 +5340,119 @@ async fn advance_delivery_retry(db: &openrust::database::Connection, queue: &str
     .unwrap();
 }
 
+#[test]
+fn slack_configuration_masks_credentials_and_keeps_the_public_client_id() {
+    use openrust::config::{Environment, slack::Slack};
+
+    let env = Environment::from_iter([
+        ("SLACK_BOT_TOKEN", "private-bot"),
+        ("SLACK_BOT_USER_OAUTH_TOKEN", "private-legacy"),
+        ("SLACK_SIGNING_SECRET", "private-signing"),
+        ("SLACK_CLIENT_ID", "public-client"),
+        ("SLACK_CLIENT_SECRET", "private-client"),
+    ]);
+    let config = Slack::try_from_env(&env).unwrap();
+    assert_eq!(config.bot_token.as_deref(), Some("private-bot"));
+    assert_eq!(config.signing_secret.as_deref(), Some("private-signing"));
+    assert_eq!(config.client_secret.as_deref(), Some("private-client"));
+    assert_eq!(config.timeout.as_secs(), 10);
+    let debug = format!("{config:?}");
+    assert!(debug.contains("public-client"));
+    assert!(!debug.contains("private-"));
+    assert_eq!(debug.matches("[redacted]").count(), 3);
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn slack_configuration_rejects_non_unicode_credentials() {
+    use openrust::config::{Environment, slack::Slack};
+    use std::ffi::OsString;
+    #[cfg(unix)]
+    use std::os::unix::ffi::OsStringExt as _;
+    #[cfg(windows)]
+    use std::os::windows::ffi::OsStringExt as _;
+
+    #[cfg(windows)]
+    let invalid = OsString::from_wide(&[0xd800]);
+    #[cfg(unix)]
+    let invalid = OsString::from_vec(vec![0xff]);
+    for key in [
+        "SLACK_BOT_TOKEN",
+        "SLACK_BOT_USER_OAUTH_TOKEN",
+        "SLACK_SIGNING_SECRET",
+        "SLACK_CLIENT_ID",
+        "SLACK_CLIENT_SECRET",
+    ] {
+        let env = Environment::from_iter([(key, invalid.clone())]);
+        assert!(
+            Slack::try_from_env(&env)
+                .unwrap_err()
+                .to_string()
+                .contains(key)
+        );
+    }
+}
+
+#[tokio::test]
+async fn slack_bot_and_webhook_enforce_the_same_request_timeout() {
+    use openrust::{notification::Slack, slack, support::facades::Config, testing::TestApp};
+
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let endpoint = axum::Router::new().route(
+        "/{mode}",
+        axum::routing::post(
+            move |axum::extract::Path(mode): axum::extract::Path<String>| async move {
+                tx.send(mode).unwrap();
+                std::future::pending::<()>().await
+            },
+        ),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", socket.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, endpoint).await.unwrap() });
+    let mut fixture = TestApp::create(|builder| builder).unwrap();
+    fixture.boot().await.unwrap();
+    fixture
+        .app()
+        .scope(async {
+            Config::set(
+                "services.slack.notifications",
+                json!({
+                    "endpoint": format!("{base}/bot"),
+                    "bot_user_oauth_token": "private-bot"
+                }),
+            )
+            .unwrap();
+            for (mode, route) in [
+                ("bot", slack::Route::channel("C42")),
+                ("hook", slack::Route::webhook(format!("{base}/hook"))),
+            ] {
+                for invalid in [json!(0), json!(-1), json!("1"), json!(1.5)] {
+                    Config::set("services.slack.timeout", invalid).unwrap();
+                    let error = Slack::send(route.clone(), slack::Message::new("test"))
+                        .await
+                        .unwrap_err();
+                    assert!(error.to_string().contains("services.slack.timeout"));
+                }
+                assert!(rx.try_recv().is_err());
+                Config::set("services.slack.timeout", json!(1)).unwrap();
+                let error = tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    Slack::send(route, slack::Message::new("test")),
+                )
+                .await
+                .expect("未按配置超时")
+                .unwrap_err()
+                .to_string();
+                assert_eq!(rx.try_recv().unwrap(), mode);
+                assert!(error.contains("delivery status may be unknown"));
+                assert!(!error.contains("private-bot") && !error.contains(&base));
+            }
+        })
+        .await;
+    server.abort();
+}
+
 #[tokio::test]
 async fn slack_installation_checks_session_state_before_exchanging_the_code() {
     use http::StatusCode;

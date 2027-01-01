@@ -1,5 +1,15 @@
 # 06-06 邮件与通知
 
+## Slack 配置缓存与两种投递超时 {#rel-v01-slack-config-timeouts}
+
+对照[固定框架配置](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/core/src/config/slack.rs)和本仓 `config/services.rs`。`config_cache::artisan_caches_slack_credentials_and_prefers_the_current_bot_token` 在独立进程验证 `config:cache` 使用新令牌优先、旧令牌回退和默认 10 秒。替换环境后 `config:show` 命中旧缓存，重建后公开 ID 刷新，已删除的签名与密钥清空。
+
+`mail_notifications` 使用 `Slack::try_from_env` 逐个验证五个环境键拒绝非法 Unicode，Debug 仅公开 client_id 并遮蔽三项凭据。无效时限 0、负数、字符串和小数在出站前拒绝。对故意不响应的本机 HTTP 服务，两种 `notification::Slack::send` 各收到一次请求，设置 1 秒后均在 5 秒保护时限内返回失败，诊断没有令牌和本机地址。仅执行 Windows 的非法宽字符分支。
+
+2027-01-01 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`eight-final.log` 全仓 879 个 Cargo 目标格式与严格 Clippy 通过。`eight-slack.log` 定向 1 和 10 项均通过。`eight-all.log` 两目标分别通过 8 和 51 项，3 项夹具忽略，筛去独立 SMTP、MySQL 和 Redis 联合用例。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## Slack 安装回调、表单和敏感字段 {#rel-v01-slack-installation-callback}
 
 对照固定框架的[工作区安装](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/notifications/src/slack/install.rs#L101)。`mail_notifications::slack_installation_checks_session_state_before_exchanging_the_code` 通过 `openrust::slack::authorize_url` 核对主机、路径以及含加号、空格与 `&` 的 state、client_id 和两个 scope。应用夹具在 Web 路由中取出并消费会话 state。无会话或错误 state 返回 403，错误 state 已删除，出站请求数仍为零。正确 state 交换授权码后返回 204，且不保留 state。
@@ -137,9 +147,9 @@ Windows x64、Rust 1.99.0 经守卫 `artisan-db-sqlsrv` 运行 `cargo +1.99.0 te
 
 对照 7837d40d8 notifications/src/slack/install.rs。新增 slack::authorize_url、install、Installation 和 Webhook。复用应用 HTTP 表单和超时，禁止跟随重定向，隐藏请求载荷和调试输出中的令牌与 Webhook URL。应用持有并校验 state。[HTTP 回调与出站替身](#rel-v01-slack-installation-callback)已验，授权工作区未验。
 
-## LR-04 Slack 配置（待验）
+## LR-04 Slack 配置
 
-对照 7837d40d8 core/src/config/slack.rs。config::slack::Slack 从环境读取 Bot、签名和 OAuth 凭据，Debug 隐藏三项机密。config/services.rs 通过 try_from_env 保留无效 UTF-8 报错，services.slack.timeout 供 Bot 和 Webhook 共用，默认 10 秒。尚待配置缓存、启动与 HTTP 实测。
+对照 7837d40d8 core/src/config/slack.rs。config::slack::Slack 从环境读取 Bot、签名和 OAuth 凭据，Debug 隐藏三项机密。config/services.rs 通过 try_from_env 保留无效 UTF-8 报错，services.slack.timeout 供 Bot 和 Webhook 共用，默认 10 秒。[配置与超时实测](#rel-v01-slack-config-timeouts)。
 
 ## LR-04 Slack 投递（待验）
 

@@ -39,6 +39,11 @@ impl AppRoot {
             .env_remove("MAIL_MAILER")
             .env_remove("HASH_DRIVER")
             .env_remove("BCRYPT_ROUNDS")
+            .env_remove("SLACK_BOT_TOKEN")
+            .env_remove("SLACK_BOT_USER_OAUTH_TOKEN")
+            .env_remove("SLACK_SIGNING_SECRET")
+            .env_remove("SLACK_CLIENT_ID")
+            .env_remove("SLACK_CLIENT_SECRET")
             .env_remove(CLOUD_ENV);
         if let Some(path) = override_path {
             command.env("APP_CONFIG_CACHE", path);
@@ -193,6 +198,39 @@ fn artisan_freezes_configuration_until_cleared_and_bypasses_dotenv_on_cache_hit(
     fs::write(&base, "APP_ENV=production\nAPP_NAME=Updated\n").unwrap();
     success(root.run(&["config:clear"], None));
     assert!(success(root.run(&["env"], None)).contains("production"));
+}
+
+#[test]
+fn artisan_caches_slack_credentials_and_prefers_the_current_bot_token() {
+    let root = AppRoot::new();
+    let dotenv = root.0.join(".env");
+    let read = || -> serde_json::Value {
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.cache()).unwrap()).unwrap();
+        config["services"]["slack"].clone()
+    };
+    fs::write(&dotenv, "SLACK_BOT_USER_OAUTH_TOKEN=legacy\nSLACK_BOT_TOKEN=current\nSLACK_SIGNING_SECRET=signing\nSLACK_CLIENT_ID=client\nSLACK_CLIENT_SECRET=secret\n").unwrap();
+    success(root.run(&["config:cache"], None));
+    let slack = read();
+    assert_eq!(slack["timeout"], 10);
+    assert_eq!(slack["notifications"]["bot_user_oauth_token"], "current");
+    assert_eq!(slack["signing_secret"], "signing");
+    assert_eq!(slack["client_id"], "client");
+    assert_eq!(slack["client_secret"], "secret");
+
+    fs::write(
+        &dotenv,
+        "SLACK_BOT_USER_OAUTH_TOKEN=legacy\nSLACK_CLIENT_ID=updated\n",
+    )
+    .unwrap();
+    let show = || success(root.run(&["config:show", "services.slack.client_id"], None));
+    assert_eq!(show().trim(), "services.slack.client_id  client");
+    success(root.run(&["config:cache"], None));
+    assert_eq!(show().trim(), "services.slack.client_id  updated");
+    let slack = read();
+    assert_eq!(slack["notifications"]["bot_user_oauth_token"], "legacy");
+    assert!(slack["signing_secret"].is_null());
+    assert!(slack["client_secret"].is_null());
 }
 
 #[test]
