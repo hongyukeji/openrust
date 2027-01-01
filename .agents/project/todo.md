@@ -1697,7 +1697,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 
 - [x] 三语测试入门 18 个 Rust 片段和正文命令已验，覆盖 Windows x64 原生并行进程、失败状态、Artisan 生成和 Cargo 发现。 [测试入门实测](audits/laravel-rust-navigation.md#lr06-testing-getting-started-examples)
 - [x] 三语 Redis 和控制台全章。Redis 15 个 Rust 及三个集群 JSON 片段通过单机和三节点，控制台六个 Rust 片段通过实际 Artisan。HTTP 客户端 27 个 Rust 片段摘要与先前实测一致。 [Redis 与控制台](audits/laravel-rust-navigation.md#lr06-redis-and-console-testing-examples) · [HTTP 客户端](audits/laravel-rust-navigation.md#lr06-http-client-examples)
-- [x] 三语 HTTP 测试的请求、Cookie、上传、下载、正文结构与失败流共 33 个片段通过应用内核。 [HTTP 测试实施记录](audits/laravel-rust-navigation.md#lr06-http-testing-guide-examples)
+- [x] 三语 HTTP 测试全章 57 个 Rust 片段通过应用内核，覆盖请求、Cookie、上传、失败流、身份与会话、签名重定向、视图及 Inertia 局部重载。 [HTTP 测试全章](audits/laravel-rust-navigation.md#lr06-http-testing-guide-examples)
 - [x] 三语查询指南全章 141 个 Rust 片段及 85 项实际消费者通过，覆盖五库适用的读取、写入、检索、绑定和锁。三语站点双前缀通过。 [读取及条件](audits/laravel-rust-navigation.md#lr06-query-builder-read-examples) · [检索及写入](audits/laravel-rust-navigation.md#lr06-query-builder-write-examples)
 - [x] 三语数据库入门全部 72 个 Rust 片段完成逐项核对，三库及实际 Artisan 共 53 项通过。连接管理的具名迁移、连接替换和关闭亦有三库证据。 [数据库入门示例](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [连接管理证据](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)
 - [x] 三语模型序列化和门面共 21 个 Rust 示例通过实际消费者，覆盖模型响应、字段可见性、作用域、回调及服务单例。 [序列化与门面证据](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
