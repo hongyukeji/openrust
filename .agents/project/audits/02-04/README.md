@@ -1,5 +1,12 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 模块级联合查询与 JSON 参数诊断 {#rel-v01-union-and-json-parameters}
+
+2027-01-01 以 `952b1fec5` 的框架源码在 Windows x64、Rust 1.99.0 运行独立消费者。原生 SQLite 3.54.1、独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过两项，共六项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/query-contract-three-engines-final.log`。
+
+- `db::union` 去重，`db::union_all` 保留重复行。通过声明模型核对分支全局作用域和联合后的筛选。空输入构造保留错误，表查询执行返回 `Subquery`，模型查询执行返回 `RelationQuery`，两者均保留原始 `InvalidQuery`；`Db::union` 立即返回该错误。失败后同一连接仍可查询。
+- 显式 `Value::json`、`Json<T>` 包装、集合和派生类型的 `QueryValue` 调试输出均隐藏自定义序列化消息。三库在类型化 `query!` 实际执行时返回 `DatabaseError::Encode`，保留原始消息和 `serde_json::Error` 来源。同一事务可继续查询并提交。 [已有 JSON 写入和 Artisan 证据](../laravel-rust-v030-delta.md#类型化数据库-json-数值)
+
 ## 三库保存点、动态排序与 Socialite 借用列表 {#rel-v01-provider-lists-and-savepoints}
 
 2027-01-01 以 `952b1fec5` 的框架源码在 Windows x64、Rust 1.99.0 运行同一组公开接口消费者。原生 SQLite 3.54.1、项目夹具的独占 MySQL 8.4.13 和 PostgreSQL 18.7 各通过三项，共九项，零失败、零忽略。定向日志为 `target/tmp/lr06-contracts/database-todo-three-engines.log`。
@@ -379,7 +386,7 @@ LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 
 
 对照 7837d40d8 的 db/builder/expr.rs 和 tests/database_query_builder.rs，新增 Direction 解析和 order(direction)，声明模型列保留可空标志。Windows 实际 HTTP 已补验三库的排序与非法方向。 [三库证据](#rel-v01-provider-lists-and-savepoints)
 
-对照 7837d40d8 的 db/builder.rs 和 tests/database_query_builder.rs，新增模块级 table、union、union_all 及列、表达式和派生表入口。表查询通过失败来源、模型查询通过现有失败构建器保留构造错误。Db 门面仍返回 Result。database_query_template 与 database_typed_eager 增补消费路径，尚未运行。
+对照 7837d40d8 的 db/builder.rs 和 tests/database_query_builder.rs，新增模块级 table、union、union_all 及列、表达式和派生表入口。表查询通过失败来源、模型查询通过现有失败构建器保留构造错误。Db 门面仍返回 Result。模块级联合、作用域与空输入已在三库实测。 [三库证据](#rel-v01-union-and-json-parameters)
 
 对照 7837d40d8 的 db.rs、db/neutral.rs、db/transaction.rs，新增模块级 default_connection、connection、transaction、transaction_with_attempts、after_commit。Driver 扩展 SqlServer，原配置名不变。沿用已有嵌套层不重试约定，保留原装箱闭包入口。database_query_template 补应用作用域下具名连接、嵌套删除回滚、提交回调和零次尝试拒绝。未运行，真实并发冲突仍需验收。
 
@@ -387,7 +394,7 @@ LR-03 标识符迁移影响：7837d40d8 的 model/faker.rs 要求 uuid() 使用 
 
 对照 7837d40d8 的 db/neutral/row.rs 中 whole 与 __decode_enum，Row::try_get 仅对精确小数列按 i64 检查整数值，再检查目标范围。Enum 使用本仓 PostgreSQL 文本列规则，Newtype 转发内部解码选项和 SQLite 专用解码。database_scalar_derives 增补 SUM、溢出、小数和文本拒绝用例，尚未编译或运行。
 
-Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Debug 隐藏错误原文，类型化绑定保留 serde_json 错误来源和原始 Display，遵循 database_neutral_json.rs 的三库事务契约。Eloquent 整数列表通过 deferred_raw 报错，批量查找在去重前拒绝失败值，字符串主键保留失败值交给驱动。eloquent_key_values.rs 和 database_neutral_json.rs 已补负向条件和自定义错误断言，待编译及实库验证。
+Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Debug 隐藏错误原文，类型化绑定保留 serde_json 错误来源和原始 Display，已在三库验证。Eloquent 整数列表通过 deferred_raw 报错，批量查找在去重前拒绝失败值，字符串主键保留失败值交给驱动。Eloquent 主键和失败写入使用独立待办。 [三库证据](#rel-v01-union-and-json-parameters)
 
 对照 7837d40d8 db/neutral/value.rs 新增 db::Value::json，沿用 RawJson 并新增隐藏 InvalidJson 分支传递序列化失败。涉及类型化和位置参数、原生及 SQLx 驱动、模拟预备和 SQL Server。database_query_template.rs 补字节数组和非法键事务用例，待编译及实库验证。
 

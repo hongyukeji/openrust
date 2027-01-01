@@ -1399,11 +1399,11 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：MySQL 与 PostgreSQL 验证双事务行锁、`SKIP LOCKED`、`NOWAIT` 和分页聚合，三库验证联合结果拒绝加锁。[查询账本](audits/02-04/README.md#typed-aggregate-row-locks)
 - [x] LR-03：`to_sql()` 迁移至 `Sql`，三库实测预览和绑定，SQLite 与 MySQL 验证多对多约束匹配。[查询账本](audits/02-04/README.md#native-sql-preview)
 - [x] LR-03：三库实测动态排序、模型可空列及非法方向 HTTP 400。 [查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
-- [ ] LR-03：实测模块级联合查询去重、模型作用域、空输入延迟报错，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测模块级联合查询去重、保留重复、模型作用域和空输入延迟报错。 [查询账本](audits/02-04/README.md#rel-v01-union-and-json-parameters)
 - [ ] LR-03：实测模块级异步事务、方言、具名连接、并发重试与提交回调，见 [查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库实测借用保存点、父层回滚和丢弃后继续查询，覆盖默认与具名连接、回调和开始钩子拒绝路径。 [查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
 - [x] LR-03：实测精确小数聚合转整数、派生类型解码、小数位与范围拒绝路径。[查询账本](audits/02-04/README.md#typed-paged-numeric-aggregates)
-- [ ] LR-03：验证显式、包装、集合和派生 JSON 参数的 Debug 脱敏及类型化查询错误来源，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库验证显式、包装、集合和派生 JSON 参数的 Debug 脱敏、类型化查询错误来源和事务继续查询。 [查询账本](audits/02-04/README.md#rel-v01-union-and-json-parameters)
 
 #### 类型、搜索与分页
 

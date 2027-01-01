@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-03 在隔离三库通过模块级联合查询和 JSON 参数诊断共六项。覆盖联合去重、模型作用域、空输入延迟报错，以及四类序列化失败的调试脱敏、原始来源和事务可继续使用。 [三库联合与 JSON](audits/02-04/README.md#rel-v01-union-and-json-parameters)
+
 2027-01-01 在 SQLite 3.54.1、MySQL 8.4.13、PostgreSQL 18.7 通过九项 LR-03／LR-05 验收。覆盖借用保存点、动态排序与非法方向 HTTP 400，以及 Socialite 借用列表的绑定、读回和空列表。真实供应商登录继续按外部条件验收。 [三库查询账本](audits/02-04/README.md#rel-v01-provider-lists-and-savepoints)
 
 2027-01-01 从 `c358c2613` 接续 LR-06。三语验证章节补验剩余 195 个 Rust 示例，复用此前 51 个，本章 246 个均有证据。修复类型化 ULID 漏验溢出，并以真实 TCP 的 JSON 和表单复验。表单请求注册示例同步修正。三语 Blade 错误展示及语言 JSON 另通过六项 Web 消费者实测。 [三语规则目录](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog) · [框架回归](audits/00-02/lr-02-validation.md#typed-ulid-submitted-text)
