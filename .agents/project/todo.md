@@ -1426,7 +1426,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03 Redis 具名连接、TTL 与原生消费者。独立 Redis 8.12.0 通过三种 TTL 返回、过期快捷入口、脚本缓存、类型化连接、管道、事务失败、独占阻塞连接及订阅重连。 [实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
 - [x] LR-03 Redis 模块级快捷命令。实际 HTTP 覆盖字符串、计数器、哈希、列表、集合、有序集合和多键读删，核对与旧门面共用键前缀。集群与正式部署继续沿运行环境账本验收。 [实际消费者](audits/02-04/README.md#redis-native-consumer-recovery)
 - [ ] 类型化搜索配置已接入骨架，待集中验收配置缓存、亚秒派发、最长等待、重复导入和事务回滚。 [开发记录](audits/02-04/README.md#lr-03-类型化搜索配置)
-- [ ] 分页公开契约。核对扩展回调、关系分页入口与计数及链接语义。 [阶段证据](audits/todo-2026-12-16.md#记录-1025)
+- [x] 分页公开契约。四库 HTTP 实测回调、关系入口、计数、链接和游标，分页测试目标 16 项全部通过。Scout 模型回调和三库事务分页沿用已验消费者。 [分页复验](audits/05-06/README.md#rel-v01-pagination-public-contracts)
 
 - [x] 数据库模型搜索的本地 Hugging Face 嵌入。Meilisearch 1.15.2 载入校验过的公开模型，经 Artisan 导入、真实 HTTP 语义分页并删除索引。三个外部搜索驱动的 Cargo 测试目标已显式声明 `search` 依赖。 [实际消费者](audits/02-04/README.md#meilisearch-hugging-face-consumer)
 - [ ] 数据库模型搜索的 OpenAI 直连和托管向量服务。OpenAI 需要获授权的嵌入密钥，托管 Turbopuffer 需要可创建和删除测试命名空间的凭据。Scout 的扩展契约继续归 LR-05。 [阶段证据](audits/todo-2026-12-16.md#记录-1027)

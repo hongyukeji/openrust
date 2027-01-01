@@ -97,3 +97,7 @@ MySQL 8.4.13 与 SQLite 的实际 HTTP 分页、6 项关系回归、6 项分页�
 以 `cd17b297e` 为隔离基线。02-03 查询基础及 05-02 关系、加载与集合均已闭合。按固定分页文档和测试矩阵复验普通、简易、游标三类分页。通过 MySQL 8.4.13 和 SQLite 的实际 HTTP 请求核对取数顺序与边界、关系范围、Pivot 和集合键、多态延后加载、命名参数、正反游标、空页、JSON 链接及 Blade 翻译。新增同一响应包含两个分页器的 HTTP 用例，逐一跟随下一页链接，验证每次只修改对应查询参数，另一个分页器、筛选及正确片段保留。模型默认页容量、总数和页容量回调执行顺序继续通过同会话计数核验。v0.x 的 `QueryPage` 为偏移分页参考。 [固定 Laravel 分页文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/pagination.md) · [固定 Laravel 分页测试](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Pagination)
 
 分页、关系、查询、请求参数、视图及翻译共 29 项回归通过。实际 `./artisan vendor:publish --tag=laravel-pagination` 发布九个模板，逐字节对照嵌入源，重复发布保留自定义编辑，`--force` 恢复源文件。Rust 1.94.0 严格 Clippy、实际 `./artisan inspire`、九个三语示例、VitePress 和 15 项浏览器检查通过。既有 Sanctum 格式差异在隔离副本处理。Rust 保留类型化选项、显式游标键及请求相对链接。06-01 负责命名路由链接，05-07 负责 Resource 包装及推断。05-06 核心闭合。
+
+## REL-V01 分页公开入口与关系复验 {#rel-v01-pagination-public-contracts}
+
+2027-01-01 Windows x64、Rust 1.99.0，复用共享 `redis` 框架制品编译仓库的 `pagination.rs`，测试发现 16 项，全部执行通过，零失败、零忽略。回环 HTTP 配合 SQLite、MySQL 8.4.13、PostgreSQL 18.7 和 MariaDB 11.8.10 验证关系入口、中间表和集合键、普通及游标的计数与连接、具名查询参数及页面片段。SQLite、MySQL 和 PostgreSQL 验证页码、路径、查询和视图解析的回调，覆盖应用隔离、显式值跳过解析器、空回调结果和视图失败的 HTTP 路径。继续引用实际 Scout 回调、事务分页及三语正文证据。日志为 `target/tmp/lr03-connection-lifecycle/{pagination-contract-final,pagination-contract-remainder}.log`。 [Scout 回调](../todo-2026-12-16.md#记录-1027) · [事务分页](../02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics) · [三语分页正文](../laravel-rust-navigation.md#lr06-pagination-and-providers)
