@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-03 三库各通过事务分页与类型化失败两项，验证未提交记录、回滚、实际驱动缺列错误及绑定隐藏。手动事务和队列事件证据已核销。LR-06 三语扩展资源示例通过 GET、HEAD、应用覆盖和缺失路径。 [事务与诊断](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics) · [扩展资源](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)
+
 2027-01-01 LR-06 核对数据库入门全部 72 个三语 Rust 片段，三库及实际 Artisan 共 53 项通过。修正独立 SQLite 设置和 PostgreSQL 游标类型。三语模型序列化、门面补验 21 个 Rust 片段，修正模型路由的主键与返回类型。 [数据库入门证据](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [序列化与门面](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
 
 2027-01-01 LR-03 核销具名连接消费者。复用当前框架四项作用域回归、三库九项播种，以及已有并行测试槽、Fortify 具名迁移和 Passport HTTP 实测。 [具名连接证据](audits/02-04/README.md#rel-v01-named-connection-consumers)

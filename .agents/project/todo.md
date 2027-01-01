@@ -1365,9 +1365,9 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：三库实测事务内偏移分块，覆盖回调修改查询范围、模型懒加载与回滚失效。[查询账本](audits/02-04/README.md#offset-chunk-callback-window)
 - [x] LR-03：修复 PostgreSQL 具名多态路径的缺失筛选。原生关系和三库 HTTP 实测覆盖空类型、悬空引用、作用域与嵌套路径。[查询账本](audits/02-04/README.md#postgres-named-morph-absence)
 - [x] LR-03：链式多态预加载保留目标枚举，三库实测关系合并，独立编译拒绝枚举外的目标。 [开发记录](audits/02-04/README.md#chained-morph-target-types)
-- [ ] LR-03：实测事务内编号及简易分页、类型化读取会话与其余失效边界，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库实测事务内编号与简易分页、类型化读取同一会话、计数与预取差异及回滚后查询。 [事务分页](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics)
 - [x] LR-03：三库验证存在性检查后的查询复用、排序参数、事务可见性与模型作用域，修复执行回调重新引入无关排序。[查询账本](audits/02-04/README.md#exists-query-callback-order)
-- [ ] LR-03：实测手动事务异步作用域、回滚丢弃、关闭后拒绝登记及迁移、队列与事件消费者，见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：手动事务异步作用域、回滚丢弃及关闭后拒绝登记已验证，迁移、队列 Worker 与事件复用实际消费者证据。 [手动事务](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics)
 - [x] LR-03：事务中断后拒绝登记父级提交与回滚回调，正常父级回调仍在最外层提交时执行。 [回调登记回归](audits/02-04/README.md#interrupted-transaction-callbacks)
 
 #### 事务、连接与查询
@@ -1378,7 +1378,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-03：SQLite 已实测连接 close、disconnect、purge、管理器 shutdown 和配置快照。MySQL 与 PostgreSQL 已实测写库版本、服务端断连和主从提升，覆盖常驻 HTTP 的原数据库会话及 Artisan 迁移。见[最低工具链账本](audits/rel-v01-msrv.md)及[查询账本](audits/02-04/README.md)。
 - [x] LR-03：三库复验普通游标的首响应、空流和响应前失败。SQLite 复验首行后及事务中途错误，PostgreSQL 复验跨批取行错误定位。 [普通游标证据](audits/02-04/README.md#rel-v01-ordinary-cursor-error-boundaries)
 - [x] LR-03：保留 Schema 会话的驱动错误诊断。SQLite、MySQL、PostgreSQL 与 SQL Server 均实测会话读写失败、调用位置、参数隐藏及失败后继续查询。SQL Server 连接与事务的错误源、绑定和事务恢复通过七项实际回归。 [会话失败诊断](audits/02-04/README.md#schema-session-query-errors)
-- [ ] LR-03：核对其余类型化诊断、执行失败与绑定隐藏。见 [查询账本](audits/02-04/README.md)。
+- [x] LR-03：三库验证类型化查询的驱动失败、实际构造行、事务归属、默认隐藏与显式可见绑定。 [类型化诊断](audits/02-04/README.md#rel-v01-transaction-pagination-and-typed-diagnostics)
 - [x] LR-03：三库验证事务控制语句的 `QueryInfo` 通知、两级查询监听、事务前置钩子及事件消费者。修复连接和事务查询别名的应用来源，Telescope 实际 HTTP 与仓储通过。 [事务诊断回归](audits/02-04/README.md#transaction-control-query-diagnostics)
 - [x] LR-03：`Db` 门面延迟查询保留应用创建位置。三库验证命名连接、逆序轮询、成功事件和驱动错误，Telescope 复验最近应用来源。 [门面查询来源](audits/02-04/README.md#db-facade-query-callers)
 - [x] LR-03：实测终端前置失败期间无数据库解析、借出连接关闭超时，以及 HTTP 监听、伴随服务、数据库依次关停。 [查询账本](audits/02-04/README.md#rel-v01-database-runtime-shutdown)
@@ -1684,6 +1684,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] **LR-06 逐章契约与示例**。随 LR-01 至 LR-05 逐项记录实际行为，对照 v0.3.0 的 68 个入口核对等价性和缺口。最终交付组合依赖适用批次闭合。
 - [x] 三语数据库入门全部 72 个 Rust 片段完成逐项核对，三库及实际 Artisan 共 53 项通过。连接管理的具名迁移、连接替换和关闭亦有三库证据。 [数据库入门示例](audits/laravel-rust-navigation.md#lr06-database-guide-examples) · [连接管理证据](audits/laravel-rust-navigation.md#lr06-database-connection-lifecycle)
 - [x] 三语模型序列化和门面共 21 个 Rust 示例通过实际消费者，覆盖模型响应、字段可见性、作用域、回调及服务单例。 [序列化与门面证据](audits/laravel-rust-navigation.md#lr06-model-serialization-and-facades)
+- [x] 三语扩展开发的三个编译期资源示例通过 HTTP，验证命名空间、GET／HEAD、ETag、缺文件及应用覆盖。 [扩展资源示例](audits/laravel-rust-navigation.md#lr06-compiled-package-assets)
 - [x] 三语数据库播种章节全部 18 个 Rust 片段通过摘要核对及三库 Artisan 实测，覆盖具名连接、编译期发现、工厂和事件抑制。 [播种账本](audits/laravel-rust-navigation.md#lr06-seeding-guide-examples)
 - [x] 三语控制器章节 60 个 Rust 示例及 Artisan 生成命令均有消费者证据。修正基础分发回调的返回类型，补验单动作、浅层路由和作用域绑定。三语站点双前缀通过。 [控制器账本](audits/laravel-rust-navigation.md#lr06-controller-guide-examples)
 - [x] 三语验证章节剩余 195 个 Rust 示例通过，合计 246 个 Rust 示例覆盖全章。六份 Blade 与三份语言文件示例也通过 Web 渲染和实际 422 响应。修复类型化 ULID 接受溢出输入，修正表单请求注册签名的三语示例。 [完整目录证据](audits/laravel-rust-navigation.md#lr06-validation-rule-catalog)

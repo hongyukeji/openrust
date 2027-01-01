@@ -1,5 +1,9 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-01 三语扩展资源示例 {#lr06-compiled-package-assets}
+
+Windows x64／Rust 1.99.0 从三语 Package Development 正文直接编译并执行全部三个 Rust 片段。用临时包目录运行 `embed!("resources/assets")` 和 `Routing::assets`，实际 HTTP 内核验证 GET 响应字节、HEAD 空正文与 ETag、显式路由优先、缺文件 404，以及应用 `public/vendor` 覆盖。三项通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/package-guide.log`。官方扩展的发现、安装、停用与发布资源复用实际 Artisan 验收。 [扩展生命周期证据](testing-rust.md#testing-rust-batch-95)
+
 ## 2027-01-01 三语模型序列化与门面示例 {#lr06-model-serialization-and-facades}
 
 Windows x64／Rust 1.99.0 使用包含 `957fc3234` 数据库修复的同一测试库。模型序列化三语的十二个 Rust 片段按摘要逐项核对，四个不同片段均通过实际消费者。门面三语共九个 Rust 示例直接运行通过。两个套件均为零失败、零忽略。

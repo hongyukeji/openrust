@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 事务分页、类型化诊断与手动事务消费者 {#rel-v01-transaction-pagination-and-typed-diagnostics}
+
+2027-01-01，Windows x64／Rust 1.99.0 使用包含 `957fc3234` 的框架库。原生 SQLite 3.54.1、MySQL 8.4.13 和 PostgreSQL 18.7 各两项通过，共六项，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/transaction-query-contracts.log`。
+
+- 显式事务构建器的编号分页和活动作用域中的类型化编号、简易分页读取同一组未提交记录。编号分页执行计数及切页，简易分页只执行一次数据查询并用额外记录判断下一页。回滚后，分页仅返回原两条数据。
+- 类型化查询触发实际缺列错误，保留 SQLite 驱动分类、MySQL 1054 与 PostgreSQL 42703。三库均核对原 SQL、创建行号、逻辑连接与活动事务归属，隐藏普通绑定值并保留显式可见值。回滚后的原连接可再次执行 `query!`。
+- 交付批次的 `sqlite_template_uses_bound_values_and_captures_the_default_connection` 实际通过。手动事务异步作用域内的普通查询能看到未提交写入，回滚丢弃提交回调，关闭后登记返回 `TransactionClosed`。本轮三库 Artisan 迁移证据及 SQLite 快照回放沿用连接账本；保存点的独立 Worker 与提交事件沿用原有实际消费者。 [迁移与关停](#rel-v01-database-runtime-shutdown) · [队列 Worker](../06-04/lr-04-queue-dispatch.md#借用任务的派发时机与事务边界) · [事务事件](#transaction-control-query-diagnostics)
+
 ## 普通游标首响应与跨批错误 {#rel-v01-ordinary-cursor-error-boundaries}
 
 2027-01-01 在 Windows x64、Rust 1.99.0 使用包含 `957fc3234` 的框架库编译并运行原样的 `database_typed_cursor_observation` 消费者。SQLite 3.54.1 三项、MySQL 8.4.13 和 PostgreSQL 18.7 各一项通过，零失败、零忽略。日志 `target/tmp/lr03-connection-lifecycle/cursor-diagnostics.log`。
