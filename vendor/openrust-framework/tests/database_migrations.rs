@@ -405,6 +405,146 @@ static ENTRIES: &[MigrationEntry] = &[
     MigrationEntry::new("database/migrations/0004_skipped.rs", &SKIP),
 ];
 
+#[tokio::test]
+async fn registrar_migrations_share_the_ledger_and_override_publishable_packages() {
+    use openrust::{
+        Application,
+        db::Migrations,
+        http::HttpFuture,
+        support::{ProviderResult, ServiceProvider},
+        testing::TestApp,
+    };
+
+    const fn table(name: &'static str) -> Definition {
+        Definition {
+            name,
+            fail: AtomicBool::new(false),
+            skip: false,
+        }
+    }
+    static BASE: Definition = table("registrar_base");
+    static CUSTOM: Definition = table("registrar_custom");
+    static ORIGINAL: Definition = table("registrar_original");
+    static APP: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0100_base.rs",
+        &BASE,
+    )];
+    static EXTENSION: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/0200_custom.rs",
+        &CUSTOM,
+    )];
+    const PATH: &str = "package/migrations/0200_custom.rs";
+    static PACKAGE: &[MigrationEntry] = &[MigrationEntry::new(PATH, &ORIGINAL)];
+
+    struct Publishable;
+    impl ServiceProvider for Publishable {
+        fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            self.load_migrations_with_application_overrides(app, PACKAGE)
+        }
+    }
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                let mut connections = serde_json::Map::from_iter([(
+                    "sqlite".into(),
+                    json!({"driver":"sqlite","database":":memory:","max_connections":1}),
+                )]);
+                for (name, key) in [("mysql", "MYSQL"), ("pgsql", "POSTGRES")] {
+                    match std::env::var(format!("TEST_MIGRATION_{key}_URL")) {
+                        Ok(url) => {
+                            connections.insert(name.into(), json!({"url": url}));
+                        }
+                        Err(_) => {
+                            let required = format!("REQUIRE_MIGRATION_{key}");
+                            assert!(std::env::var_os(required).is_none());
+                        }
+                    }
+                }
+                let database = json!({
+                    "default": "sqlite",
+                    "connections": connections,
+                    "migrations": {"table": "registrar_history"}
+                });
+                Ok(BTreeMap::from([
+                    migration_fixture_locale(),
+                    ("database".into(), database),
+                ]))
+            })
+            .with_migrations(APP)
+            .with_services(|services| {
+                let mut group = Migrations::default();
+                group.add(EXTENSION);
+                services.migrations().add(group);
+            })
+            .with_providers(vec![Box::new(Publishable)])
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let migrator = app.app().make::<Migrator>().await.unwrap();
+    let paths: Vec<_> = migrator
+        .application_entries()
+        .map(|entry| entry.path)
+        .collect();
+    assert_eq!(paths, [APP[0].path, EXTENSION[0].path]);
+    let manager = app.app().make::<DatabaseManager>().await.unwrap();
+    for (name, key) in [
+        ("sqlite", None),
+        ("mysql", Some("MYSQL")),
+        ("pgsql", Some("POSTGRES")),
+    ] {
+        if key.is_some_and(|key| std::env::var_os(format!("TEST_MIGRATION_{key}_URL")).is_none()) {
+            continue;
+        }
+        let db = manager.connection(Some(name)).unwrap();
+        let mut schema = db.get_schema_builder();
+        for table in ["registrar_history", BASE.name, CUSTOM.name, ORIGINAL.name] {
+            assert!(!schema.has_table(table).await.unwrap(), "{name}.{table}");
+        }
+        app.artisan(["migrate", "--database", name, "--path", PATH])
+            .await
+            .assert_successful();
+        assert!(schema.has_table(CUSTOM.name).await.unwrap());
+        assert!(!schema.has_table(ORIGINAL.name).await.unwrap());
+        assert!(!schema.has_table(BASE.name).await.unwrap());
+        app.artisan(["migrate:status", "--database", name])
+            .await
+            .assert_successful()
+            .expects_output("0100_base Pending")
+            .expects_output("0200_custom [1] Ran");
+        app.artisan(["migrate", "--database", name])
+            .await
+            .assert_successful();
+        app.artisan(["migrate", "--database", name])
+            .await
+            .assert_successful();
+        assert!(schema.has_table(BASE.name).await.unwrap());
+        assert_eq!(
+            db.table("registrar_history")
+                .count_column("*")
+                .await
+                .unwrap(),
+            2
+        );
+        app.artisan(["migrate:rollback", "--database", name])
+            .await
+            .assert_successful();
+        assert!(!schema.has_table(BASE.name).await.unwrap());
+        assert!(schema.has_table(CUSTOM.name).await.unwrap());
+        app.artisan(["migrate:rollback", "--database", name, "--path", PATH])
+            .await
+            .assert_successful();
+        assert!(!schema.has_table(CUSTOM.name).await.unwrap());
+        assert_eq!(
+            db.table("registrar_history")
+                .count_column("*")
+                .await
+                .unwrap(),
+            0
+        );
+        schema.drop("registrar_history").await.unwrap();
+    }
+}
+
 struct TransactionProbe {
     table: &'static str,
     transactional: bool,

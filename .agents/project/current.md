@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-02 扩展迁移通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。检查包路径选择应用覆盖、重复执行、逐批回滚、重名启动失败与测试库重建次数。[三库迁移](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-migrations)
+
 2027-01-02 三语测试入门的 18 个 Rust 片段和正文命令通过隔离消费者。Windows x64 实测 Artisan 并行发现、独立令牌、失败退出及生成测试的 Cargo 发现和执行。 [测试入门验收](audits/laravel-rust-navigation.md#lr06-testing-getting-started-examples)
 
 2027-01-02 HTTP 测试客户端、异常与响应 24 个目标通过 183 项。新回归覆盖同时发送的请求副本、两次 303 后的报告顺序、最终渲染错误和静默错误隔离。[响应验收](audits/00-02/lr-02-http-testing.md#rel-v01-response-redirect-report)

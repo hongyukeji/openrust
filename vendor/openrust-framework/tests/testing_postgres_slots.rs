@@ -122,23 +122,23 @@ fn connection(app: &Application) -> Connection {
 }
 
 async fn run_slot(root: &Path, url: &str, migrations: &'static [MigrationEntry]) -> String {
-    __with_application(
-        fixture(root, url, migrations).create(),
-        "postgres_slot",
-        async |app| {
-            MakesHttpRequests::get(&app, "/items")
-                .await
-                .assert_json_exact(1);
-            let db = connection(&app);
-            db.statement("INSERT INTO slot_items (id) VALUES (2)", &[])
-                .await
-                .unwrap();
-            MakesHttpRequests::get(&app, "/items")
-                .await
-                .assert_json_exact(2);
-            db.get_database_name().to_owned()
-        },
-    )
+    run_configured_slot(fixture(root, url, migrations)).await
+}
+
+async fn run_configured_slot(builder: ApplicationBuilder) -> String {
+    __with_application(builder.create(), "postgres_slot", async |app| {
+        MakesHttpRequests::get(&app, "/items")
+            .await
+            .assert_json_exact(1);
+        let db = connection(&app);
+        db.statement("INSERT INTO slot_items (id) VALUES (2)", &[])
+            .await
+            .unwrap();
+        MakesHttpRequests::get(&app, "/items")
+            .await
+            .assert_json_exact(2);
+        db.get_database_name().to_owned()
+    })
     .await
 }
 
@@ -251,6 +251,14 @@ async fn reuses_postgres_and_rebuilds_dirty_or_changed_baselines() {
     assert_seed_calls(root.path(), 2);
     assert_eq!(run_slot(root.path(), &url, CHANGED).await, first);
     assert_seed_calls(root.path(), 3);
+    // 注册来源变化时复用同一构建，只有迁移构建标识变化才重建。
+    for (entries, seeds) in [(CHANGED, 3), (MIGRATIONS, 4), (MIGRATIONS, 4)] {
+        let builder = fixture(root.path(), &url, &[]).with_services(move |services| {
+            services.migrations().add(entries);
+        });
+        assert_eq!(run_configured_slot(builder).await, first);
+        assert_seed_calls(root.path(), seeds);
+    }
     cleanup(&url, &first).await;
 }
 

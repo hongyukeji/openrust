@@ -108,7 +108,14 @@ async fn observe_slot(
     migrations: &'static [MigrationEntry],
     expected_schema: Option<&str>,
 ) -> PathBuf {
-    let app = fixture(root, migrations).create();
+    observe_configured_slot(fixture(root, migrations), expected_schema).await
+}
+
+async fn observe_configured_slot(
+    builder: ApplicationBuilder,
+    expected_schema: Option<&str>,
+) -> PathBuf {
+    let app = builder.create();
     __with_application(app, "test_sqlite_slot", async |app| {
         let database = connection(&app);
         assert_eq!(
@@ -209,6 +216,13 @@ async fn reuses_slots_and_rebuilds_when_a_snapshot_or_migration_build_changes() 
     fs::remove_file(snapshot).unwrap();
     assert_eq!(observe_slot(root.path(), CHANGED_BUILD, None).await, first);
     assert_eq!(seed_calls(root.path()), 5);
+    for (entries, seeds) in [(CHANGED_BUILD, 5), (MIGRATIONS, 6), (MIGRATIONS, 6)] {
+        let builder = fixture(root.path(), &[]).with_services(move |services| {
+            services.migrations().add(entries);
+        });
+        assert_eq!(observe_configured_slot(builder, None).await, first);
+        assert_eq!(seed_calls(root.path()), seeds);
+    }
     assert_eq!(fs::read(&source).unwrap(), b"unmodified application file");
     fs::remove_dir_all(first.parent().unwrap()).unwrap();
 }

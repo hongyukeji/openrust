@@ -1592,7 +1592,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [ ] 待实测客户端 DNS／TLS 与延迟解码、邮件短信拒绝和故障转移、三库 SQL 脱敏和错误码、HTTP 父链路、健康检查、客户端重试、缓存、Redis、命令与调度、同步队列、普通及隔离 Worker 重试、字段过滤、默认关闭、显式提供器、OTLP 自动导出、配置缓存、与 New Relic 组合和失败退出。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [ ] 待实测 HTTP／Artisan／Worker 默认通道切换、缓存重配、堆叠输出独立 span 过滤、分输出后台写入与退出排空、队列满和写入失败、log 门面、自定义层、宿主已有订阅器。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
 - [x] Registrar 路由和中间件。实测多扩展与应用顺序、提前建内核、API 前缀和健康路径覆盖、嵌入资源、冲突、route:list、路由缓存、命令与频道默认值。[装配实测](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-http)
-- [ ] db::Migrations 与 Registrar::migrations 待三库实测扩展追加、重名失败、Artisan 状态与回滚、包覆盖规则及测试库构建标识。 [开发记录](audits/00-02/lr-01-macos-skeleton.md)
+- [x] `db::Migrations` 与 `Registrar::migrations`。三库实测扩展追加、Artisan 状态和回滚、包覆盖规则及测试库构建标识，另验启动阶段重名失败。[三库迁移](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-migrations)
 - [x] Registrar::events 和 with_events 的 Provider 启动、显式监听及自动发现顺序、重复发现、队列监听和跨应用隔离。 [事件注册](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-typed-event-order)
 - [x] LR-04 使用实际 API 验证自定义缓存工厂的 503 和 Retry-After: 30、普通后端错误的 500 及重试成功路径。 [开发记录](audits/06-04/lr-04-cache-native.md)
 - [x] LR-04 实测首次读写或加锁超时后工厂只创建一次、并发等待、失败后重试、循环依赖和应用释放。 [开发记录](audits/06-04/lr-04-cache-native.md)

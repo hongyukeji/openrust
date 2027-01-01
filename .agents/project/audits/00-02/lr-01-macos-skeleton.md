@@ -1,5 +1,17 @@
 # LR-01 P2 macOS 默认骨架验收
 
+## 注册器迁移与测试库构建标识 {#rel-v01-registrar-migrations}
+
+依据固定版[迁移组](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/database/src/db/migrations.rs)及[扩展注册器](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/container/registrar.rs)，用 `db::Migrations::add` 组合编译期切片并交给 `Registrar::migrations`。`application_resolve` 中普通扩展与应用同名时，启动和 `migrate --force` 均保留迁移名及 Provider 来源，命令返回 1。该检查发生在连接数据库前。
+
+`database_migrations` 新回归对照 `Migrator::application_entries`。可发布包声明允许覆盖时，按包路径只执行已编译的同名应用迁移，原包表未出现。`migrate:status` 区分待运行的应用迁移与第一批已运行的覆盖项。随后连续执行两次迁移仍只有两行，按批次及别名回滚后对应表消失、账本为空。仅在夹具表全部不存在时开始。
+
+`testing_{sqlite,mysql,postgres}_slots` 原有复用和重建用例继续使用同一测试库，从 Builder 改为注册器后保持构建标识，填充次数不增加。只改变注册器迁移的构建标识后增加一次，再次启动保持不变。SQLite 计数为 5、6、6，MySQL 和 PostgreSQL 均为 3、4、4。`migration-final-build.log` 编译五个测试目标，`migration-final-execute.log` 七阶段通过，SQLite 及一次性 Docker MySQL 8.4.13、PostgreSQL 18.7，外库由仓库夹具要求实际连接。
+
+2027-01-02 Windows x64、Rust 1.99.0、守卫 `rel-v01-api`，日志均位于 `target/tmp/lr06-view/`。`migration-resolve-final.log` 全仓 880 个 Cargo 目标格式与严格 Clippy 通过。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 扩展路由与中间件的冷启动和缓存装配 {#rel-v01-registrar-http}
 
 对照固定 Laravel Rust 的 [Registrar](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/container/registrar.rs)、[应用装配](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/src/foundation/mod.rs) 与 [路由文件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/http/src/routing/files.rs)。既有 main 上 `with_middleware` 在同步构造时写入共用栈，后执行的扩展会重新加回应用移除的项。`registrar-http-all.log` 复现命令缺失和 403。仅修复命令、频道时 `registrar-command-all.log` 显示命令和授权路由已恢复，真实 `/v3/one` 仍为 403。
@@ -465,7 +477,7 @@ LR-01 对照 7837d40d8 src/testing/console.rs:302：TestCommandResult::exit_code
 
 对照 7837d40d8 src/container/registrar.rs 与 http/src/routing/files.rs，Registrar::routing 使用可变 PackageRouting 适配现有消费式 Routing，合并文件及资源后统一解析前缀和健康路径；Registrar::middleware 在应用回调前生效。HTTP 内核推迟到 boot 后读取配置。Windows x64 的实际 HTTP、Artisan 路由缓存及多扩展装配已通过，见[装配实测](#rel-v01-registrar-http)。
 
-对照 7837d40d8 crates/database/src/db/migrations.rs 和 src/container/registrar.rs，db::Migrations::add 支持集合和现有静态迁移切片，Builder 与 Registrar 共用文件名检查。扩展追加前检查已注册组，成功后由 Migrator::application_entries 统一提供给 files、测试库构建标识和 Pennant。保留原有可发布包迁移的覆盖机制。待三库 Artisan、重复注册及包覆盖实测。未编译、未验收。
+对照 7837d40d8 crates/database/src/db/migrations.rs 和 src/container/registrar.rs，db::Migrations::add 支持集合和现有静态迁移切片，Builder 与 Registrar 共用文件名检查。扩展追加前检查已注册组，成功后由 Migrator::application_entries 统一提供给 files、测试库构建标识和 Pennant。保留原有可发布包迁移的覆盖机制。已通过[三库命令、包覆盖和测试库复用](#rel-v01-registrar-migrations)。
 
 对照 7837d40d8 src/container/registrar.rs::events 和 src/foundation/mod.rs::with_events，Registrar 与 Builder 均直接使用应用分发器。完整发现和显式 events().discover 共用 mark_typed_discovery。with_events 从 Provider 启动后前移到应用发现后、Provider 启动前，回调不应依赖 boot 期间才创建的资源。待实测启动事件顺序、重复发现、队列和应用隔离。未编译、未验收。
 
