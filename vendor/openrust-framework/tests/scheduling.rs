@@ -148,7 +148,7 @@ fn routes() -> Result<(), ConsoleError> {
     if profile.starts_with("pause")
         || matches!(
             profile.as_str(),
-            "basic" | "election" | "overlap" | "overlap-election" | "renewing"
+            "basic" | "election" | "runner" | "overlap" | "overlap-election" | "renewing"
         )
     {
         for name in [
@@ -571,6 +571,18 @@ fn routes() -> Result<(), ConsoleError> {
                     group_task(schedule, "after-error");
                     Ok(())
                 })?;
+            schedule
+                .environments(["production"].as_slice())
+                .group(|schedule| {
+                    group_task(schedule, "wrong-environment");
+                    Ok(())
+                })?;
+            schedule
+                .environments(Vec::<String>::new())
+                .group(|schedule| {
+                    group_task(schedule, "any-environment");
+                    Ok(())
+                })?;
             assert!(group_task(schedule, "outside").attributes().is_empty());
             return Ok(());
         }
@@ -689,6 +701,9 @@ fn routes() -> Result<(), ConsoleError> {
             }
             "election" => {
                 event.on_one_server();
+            }
+            "runner" => {
+                event.on_one_runner();
             }
             "overlap-election" => {
                 event.without_overlapping().on_one_runner();
@@ -1239,7 +1254,13 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
                 "{durations:?}"
             );
         }
-        let contender = run(&root, profile, MONDAY, &["schedule:run", "--whisper"]).await;
+        // 旧入口赢得本分钟的选举，新入口也必须读到同一把锁。
+        let next = if profile == "election" {
+            "runner"
+        } else {
+            profile
+        };
+        let contender = run(&root, next, MONDAY, &["schedule:run", "--whisper"]).await;
         let stdout = String::from_utf8(contender.stdout).unwrap();
         assert!(!stdout.contains("lock winner") && !stdout.contains("No scheduled commands"));
         assert!(stdout.contains("skipped shared"), "{stdout}");
@@ -1251,14 +1272,14 @@ async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() 
         let code = i32::from(profile == "overlap");
         assert_eq!(winner.status.code(), Some(code));
 
-        let after = run_with_code(&root, profile, MONDAY, &["schedule:run"], code).await;
+        let after = run_with_code(&root, next, MONDAY, &["schedule:run"], code).await;
         let stdout = String::from_utf8(after.stdout).unwrap();
         assert_eq!(stdout.contains("lock winner"), profile != "election");
         assert_eq!(
             stdout.contains("No scheduled commands"),
             profile == "election"
         );
-        run_with_code(&root, profile, MONDAY + 60, &["schedule:run"], code).await;
+        run_with_code(&root, next, MONDAY + 60, &["schedule:run"], code).await;
         let count = if profile == "election" { 2 } else { 3 };
         assert_eq!(
             std::fs::read_to_string(root.join("receipts"))
@@ -1651,6 +1672,16 @@ async fn artisan_schedule_groups_inherit_and_restore_attributes() {
     let run_output = run(&root, profile, MONDAY, &["schedule:run"]).await;
     let stdout = String::from_utf8_lossy(&run_output.stdout);
     assert!(stdout.contains("maintenance example ran"), "{stdout}");
+    assert!(
+        stdout.lines().any(|line| line.trim() == "any-environment"),
+        "{stdout}"
+    );
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| line.trim() == "wrong-environment"),
+        "{stdout}"
+    );
     assert!(stdout.contains("outside"), "{stdout}");
 
     run(&root, profile, MONDAY, &["down"]).await;

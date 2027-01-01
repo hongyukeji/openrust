@@ -1531,7 +1531,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] LR-04：实测 macOS 原生进程退出后继承管道、后台任务存活、取消与超时清理、输出回调和流，见 [06-04](audits/06-04/lr-04-workflows.md)。
 - [x] LR-04 调度完整命令及别名、缩写拒绝、自定义 schedule: 命令与不同秒级频率锁隔离。 [调度回归](audits/06-05/README.md#rel-v01-scheduler-command-names)
 - [x] LR-04 调度类型化事件顺序、锁异常、监听器错误隔离和后台完成命令已通过 Artisan 回归。 [调度记录](audits/06-05/README.md#rel-v01-typed-schedule-events)
-- [ ] LR-04：通过 Artisan 核对任务组环境继承、双运行器选举与旧入口共锁，见 [06-05](audits/06-05/README.md)。
+- [x] LR-04 任务组环境继承、空列表和不匹配、双运行器分钟选举与旧入口共锁。 [选举记录](audits/06-05/README.md#rel-v01-redis-runner-compatibility)
 - [x] LR-04：已有重叠锁的任务保留本分钟选举机会。独立 Artisan 在文件、Redis 和三库缓存通过跨分钟持锁及同分钟接手回归。 [调度选举](audits/06-05/README.md#overlap-before-runner-election)
 - [x] LR-04 同步跳过条件遵循调度准入顺序。Artisan 已验证任务、任务组和错误传播。 [同步跳过条件](audits/06-05/README.md#synchronous-skip-order)
 - [ ] LR-04：验证广播任务注册、匿名和类型化任务显示名、重试退避及 Reverb 拒绝响应，见 [06-04](audits/06-04/README.md)。

@@ -1,5 +1,15 @@
 # 06-05 任务调度
 
+## 任务组环境和跨进程选举 {#rel-v01-redis-runner-compatibility}
+
+对照固定框架的[每分钟选举](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/tests/schedule.rs#L316)。`scheduling::artisan_schedule_groups_inherit_and_restore_attributes` 保留 `testing` 继承、嵌套、维护模式和暂停覆盖，新增对 `production` 借用切片及空 `Vec<String>` 的验证。正常运行时，环境不匹配的任务未输出，空列表与组外任务都运行。
+
+`artisan_instances_coordinate_overlap_election_and_interrupt_on_redis` 以同一任务、相同应用目录与缓存启动独立 `schedule:run`。`on_one_server` 先占本分钟，`on_one_runner` 竞争时收到 Skipped，持有者结束后同一分钟仍未运行。下一分钟新入口成功，回执文件恰有两行。只验证同一宿主上的独立进程。
+
+2027-01-01，Windows x64、Rust 1.99.0。`rel-v01-api` 下默认 `scheduling` 通过 19 项，启用 Redis 的构建在独立 Redis 8.12.0 上实际通过 22 项，2 个子进程夹具由父测试调用。另覆盖 Redis 续租、清锁及中断。日志见 `target/tmp/lr06-view/fifth-scheduling.log`、`six-build.log`、`six-scheduling.log`，同批调度源码全仓检查见 `typed-sched-final.log` 的严格 Clippy 和 `six-final.log` 的格式阶段。其他队列测试的时间精度问题独立跟进。
+
+[复验环境与全仓检查](../00-02/lr-02-http-testing.md#rel-v01-jan-windows-gate)
+
 ## 类型化调度事件与后台完成命令 {#rel-v01-typed-schedule-events}
 
 2027-01-01，Windows x64 MSVC、Rust 1.99.0。对照固定框架的[调度事件](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/events.rs)与[命令执行顺序](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/crates/schedule/src/schedule/commands.rs#L339)。`typed_schedule_events_distinguish_lock_and_listener_failures` 通过 `with_events` 订阅 `openrust::schedule::events` 下四种类型，走实际 Artisan 命令。
@@ -33,9 +43,9 @@
 
 对照 7837d40d8 crates/schedule/src/schedule/events.rs 与 commands.rs:320。原 console::events 保持独立，新增 schedule::events 的 Starting/Skipped 携带 TaskInfo、Finished/Failed 携带 TaskResult。执行完成后合入钩子和解锁错误，准入异常仅发 Failed；后台启动成功后由 schedule:finish 发送完成结果。[实际 Artisan 订阅与完成命令](#rel-v01-typed-schedule-events)已通过。
 
-## LR-04 运行器选举和环境筛选（待验）
+## LR-04 运行器选举和环境筛选
 
-对照 7837d40d8 crates/schedule/src/schedule/task.rs:192、260。Event 和 Schedule 共享 on_one_runner 选举标记，on_one_server 委托新入口，锁键不变。environments 使用 AsRef<str> 以同时接收数组、字符串迭代器和旧借用切片，与上游 Into<String> 的自定义类型约束不同。尚未编译，待 schedule:run 实测组继承、空列表、环境不匹配及同分钟跨进程选举。
+对照 7837d40d8 crates/schedule/src/schedule/task.rs:192、260。Event 和 Schedule 共享 on_one_runner 选举标记，on_one_server 委托新入口，锁键不变。environments 使用 AsRef<str> 以同时接收数组、字符串迭代器和旧借用切片，与上游 Into<String> 的自定义类型约束不同。[任务组和运行器兼容验收](#rel-v01-redis-runner-compatibility)已通过。
 
 <a id="overlap-before-runner-election"></a>
 
