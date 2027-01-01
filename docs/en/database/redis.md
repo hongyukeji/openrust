@@ -115,7 +115,7 @@ redis::expire("reports/latest", 30.seconds()).await?;
 let remaining = redis::ttl("reports/latest").await?;
 ```
 
-Use `command` for raw Redis commands. To prefix a raw key argument, build it with `connection.key("name")`. Pub/Sub uses a dedicated connection. Call `subscribe` or `psubscribe` through the Redis connection contract, then read messages with `next`.
+Use `command` for raw Redis commands. To apply the configured prefix, build the key with `Redis::default_connection()?.key("name")` from the facade and pass it as the command argument. Pub/Sub uses a dedicated connection. Call `subscribe` or `psubscribe` on a typed connection from `redis::default_connection()` or `redis::connection(name)`, then read messages with `next`.
 
 A standalone subscription retries for up to 30 seconds after a disconnect, restoring its channels or patterns. Retry delays start at 100 ms and double up to 5 seconds. Redis does not replay missed messages. If recovery fails, the stream ends.
 

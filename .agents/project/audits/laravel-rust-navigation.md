@@ -1,5 +1,13 @@
 # 固定 Laravel Rust 文档入口初步对照
 
+## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
+
+逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)
+
+三语 `testing/console-tests.md` 的六个 Rust 片段通过实际 Artisan 内核。验证帮助、缺失命令、交互脚本、显式默认值与返回码、quiet 帮助、参数错误诊断和冲突选项。直接运行八项，零失败及忽略。原 WSL2 Artisan 参数、终端问答和信号现场复用专项证据。 [原生参数与问答](00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用)
+
+守卫 `lr03-connection-lifecycle` 日志位于 `target/tmp/lr03-connection-lifecycle/{redis-guide-cargo,redis-guide-first,testing-console-guide-third}.log`。三语站点与冻结 Rustdoc 在 `/`、`/docs/` 六项 Chrome 检查通过，日志 `target/tmp/lr06-contracts/redis-console-site.log`。已对照三语 HTTP 客户端全部 27 个正文摘要，复用原实测。 [HTTP 客户端正文](#lr06-http-client-examples) · [跨主机 Redis 与正式部署条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2027-01-02 三语测试入门与原生并行入口 {#lr06-testing-getting-started-examples}
 
 以 `6f919147d` 的三语 `testing/getting-started.md` 为起点，核对每语六段 Rust 和十一条命令的正文一致性。Windows x64／Rust 1.99.0 复用同一构建产出的应用与框架库。Rust 消费者发现并运行九项，包含实测启动钩子收到调用方解析的令牌、所有测试宏示例、应用工厂、HTTP `/up` 和 Faker 回放。
@@ -465,7 +473,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Digging Deeper | `events.md` | `digging-deeper/events.md` | 三语全部 18 个 Rust 示例在框架容器、HTTP 和 Artisan 通过。生成源实际装配并注册，独立 Worker 和事务路径复用专项证据。 [事件正文实测](#lr06-event-examples) · [跨进程事件](06-04/lr-04-workflows.md) |
 | Digging Deeper | `feature-flags.md` | `packages/pennant.md` | 实际 HTTP、Blade 与独立 Worker 已验类型化特性、作用域缓存和应用隔离。三库验证持久化及并发，外部存储验证排序去重的批量读取和缺值停用。最终功能组合按包账本接续。 [批量读取](pennant/README.md#external-feature-batch) · [包消费者](pennant/README.md#最终单包验收2026-11-21) |
 | Digging Deeper | `filesystem.md` | `digging-deeper/filesystem.md` | 两个实际应用已验默认与具名盘的隔离、并发解析、旧句柄拒绝、签名上传及下载。Windows 实测本地盘和外部驱动边界，WSL2 实测自定义／读穿盘及失败报告。托管 S3 和最终部署按实际凭据与范围核对。 [磁盘归属与签名](03-01/README.md#storage-signed-disk-owner) · [自定义与读穿盘](06-04/lr-04-storage.md) |
-| Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 已实测原生与构建器的重试条件、最终状态、文件上传和正文重放。其他扩展消费者及最终组合继续核对。 [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |
+| Digging Deeper | `http-client.md` | `digging-deeper/http-client.md` | 三语 27 个 Rust 片段的正文摘要与实际消费者记录一致。复用回环 HTTP、TLS、WebSocket，以及重试、文件上传和正文重放证据。正式 `wss://` 和扩展组合按部署范围验收。 [三语客户端正文](#lr06-http-client-examples) · [HTTP 开发回归](06-04/README.md#http-retry-condition-budget) |
 | Digging Deeper | `packages.md` | `digging-deeper/packages.md` | 实际安装及 Artisan 已验按需启用、包发现、配置缓存、资源发布、重复安装和定制保留。单开与组合的驱动、Provider 和独立调用方按官方扩展记录复验。 [安装与扩展管理](00-03/init-full.md) · [生成项目的依赖边界](dependency-decoupling.md#rel-v01-5af36abe7-delivery-dependencies) |
 | Digging Deeper | `processes.md` | `digging-deeper/processes.md` | 实际进程已验字面参数、应用路径、异步输出、PID、Unix 信号、非零退出及空闲时限。Artisan 与 HTTP 验证运行中进程和替身入口，Windows 与 Unix 的最终制品按平台复验。 [运行中进程](06-04/lr-04-workflows.md#原生-runningprocess-与-chunks) · [错误与时限](06-04/lr-04-workflows.md#原生-processresult-与错误类型) · [进程替身](06-04/lr-04-workflows.md#原生-processfake) |
 | Digging Deeper | `queues.md` | `digging-deeper/queues.md` | 冻结候选 `5af36abe7` 两套 Linux 制品已验独立和常驻 Worker 消费、关停和恢复，轻量版另验 PostgreSQL 在途作业正常完成。各类型化派发、批次、重试及外部驱动按队列账本逐项核对。 [轻量制品](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整制品](08-04/docker.md#rel-v01-5af36abe7-linux-full) |
@@ -479,7 +487,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Database | `schema.md` | `database/migrations.md` | 三语 Schema、列及索引示例由 SQLite、MySQL、PostgreSQL、MariaDB 和 SQL Server 的适用方言执行。四库通过会话 SQL 错误诊断、脱敏及失败后继续使用。PostgreSQL 另验临时会话目录、永久表保护及在线索引。 [三语 Schema 示例](#lr06-migration-schema-guide-examples) · [Schema Builder](02-05/README.md#验收) · [四库会话](02-04/README.md#schema-session-query-errors) |
 | Database | `migrations.md` | `database/migrations.md` | 三语迁移注册、快照、生产禁令和实际 Artisan 均有消费者。默认 Linux 制品验收 SQLite、MySQL、PostgreSQL 的迁移和应用关停恢复，完整 Windows 制品复验 94 条 MySQL 迁移。 [三语迁移运行](#lr06-migration-registration-and-execution) · [迁移命令](02-06/README.md#验收) · [轻量 Linux](08-04/docker.md#rel-v01-5af36abe7-linux-default) · [完整 Windows](extension-release-licenses.md#rel-v01-5af36abe7-windows-full-zip) |
 | Database | `seeding.md` | `database/seeding.md` | 三语全部 18 个 Rust 片段有三库 Artisan 消费者证据，覆盖类式、编译期发现、具名连接、工厂和事件抑制。生成与运行命令沿用原证据。 [三语播种示例](#lr06-seeding-guide-examples) · [数据库填充](02-07/README.md#验收) |
-| Database | `redis.md` | `database/redis.md` | 实际 Redis 已验具名连接、运行时切换、保留旧句柄、模块快捷命令、脚本缓存、TTL、管道和事务。单机验证独占阻塞连接及发布订阅重连；断连探针验证只读命令可重试，以及结果不确定时的错误和实际回读。最终集群与部署组合继续核对。 [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
+| Database | `redis.md` | `database/redis.md` | 三语全部 15 个 Rust 与三个集群 JSON 片段有单机及三节点实际消费者。运行时连接、TTL、原始命令、事务、同槽键和独占订阅已验。脚本缓存、断连及实际回读证据继续复用；跨主机和正式部署按目标矩阵复验。 [三语 Redis 正文](#lr06-redis-and-console-testing-examples) · [原生消费者](02-04/README.md#redis-native-consumer-recovery) · [连接恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群) |
 | Models | `models.md` | `eloquent/getting-started.md` | 三语全部 144 个 Rust 片段有实际消费者证据。三库覆盖模型声明、查询、写入、观察者与数据库 Worker。实际 HTTP 的单值读取和 SQL NULL、可重复排序的模型游标沿用专项证据。 [三语模型入门](#lr06-eloquent-getting-started-guide-examples) · [单值读取](telescope/README.md#model-value-callers) · [模型游标](02-04/README.md#model-cursor-order-fallback) |
 | Models | `model-relationships.md` | `eloquent/relationships.md` | 三语全部 324 个 Rust 片段已通过三库消费者。覆盖具名及类型化关系、预加载、穿透和多态筛选、中间表写入与读取、关系游标、批处理和时间戳触碰。 [三语关系全章](#lr06-eloquent-relationships-guide-examples) · [中间表调用位置](telescope/README.md#typed-join-write-callers) |
 | Models | `factories.md` | `eloquent/factories.md` | 三语全部 462 个 Rust 片段有三库消费者，覆盖定义、批量状态、具名和类型化多态、中间表、种子重放和区域格式。实际 Artisan 验证具名连接播种。三库实际 HTTP 的静默创建和异步延迟写入沿用专项。 [三语工厂全章](#lr06-eloquent-factories-guide-examples) · [工厂状态](telescope/README.md#factory-state-callers) · [延迟写入](telescope/README.md#factory-lazy-callers) |
@@ -498,7 +506,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | Utilities | `time.md` | `digging-deeper/helpers.md#dates-and-intervals`、`the-basics/blade.md#date-helpers` | Rust 适配。原生 UTC 时钟、Jiff 导出、Prelude 的 `ToSpan`、`Dates`、`ExactDuration`、`Moment`、应用时间位移及模板日期辅助入口已通过 HTTP、旧测试时钟回归和三语检查。原生队列延迟通过三库，其余时间参数待核对。 [时钟验收](07-01/README.md#lr-04-原生-utc-时钟) |
 | Utilities | `lottery.md` | `digging-deeper/helpers.md#lottery`、`packages/pennant.md#typed-flags` | 原生布尔抽样、应用级测试控制和固定 feature flag 消费者通过 HTTP、三库与三语验收，macOS 本机复验待执行。 [LR-04 抽样验收](07-01/README.md#lr-04-应用级概率抽样) |
 | Utilities | `strings.md` | `digging-deeper/strings.md` | 实际 HTTP 处理器和六组 Cargo 目标已验 Prelude 的转写、缩写、词形与换行，包含多语、重复空白及边界。所有辅助方法和标识符入口按各自示例继续核对。 [原生字符串消费者](laravel-rust-v030-delta.md#原生字符串的缩写与换行) |
-| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 三语测试入门的全部 Rust 片段和命令已验，含 Windows x64 原生并行、生成源及 Cargo 发现。`create()` 与 `try_create()` 的共享预检已有实测，其他测试子章节按各消费者记录复验。 [三语测试入门](#lr06-testing-getting-started-examples) · [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
+| Testing | `testing.md` | `testing/getting-started.md`、`testing/http-tests.md`、`testing/console-tests.md`、`testing/database-testing.md`、`testing/mocking.md` | 三语测试入门与控制台全章已验，含原生并行、生成源、Cargo 发现与真实 Artisan 交互。`create()` 与 `try_create()` 的共享预检已有实测，其他测试子章节按各消费者记录复验。 [三语测试入门](#lr06-testing-getting-started-examples) · [三语控制台](#lr06-redis-and-console-testing-examples) · [LR-02 账本](00-02/lr-02-http-testing.md#测试服务替换与应用时钟) |
 
 2026-12-27 对照固定 v0.3.0 的安装、部署、Console、分页、Schema、迁移和填充章节，将已有的实际消费者证据补入对应行。配置、生命周期、容器、中间件、请求、验证、响应、URL 和认证的已验范围来自 `5af36abe7` 的 Windows 启动与 HTTP 回归。各记录保留实际源码、工具链及数据库范围，固定章节的其余适用示例和发布组合继续核对。 [候选 HTTP 消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) · [固定文档目录](https://github.com/laravel/rust-framework/tree/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs)
 

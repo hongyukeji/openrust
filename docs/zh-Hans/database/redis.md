@@ -115,7 +115,7 @@ redis::expire("reports/latest", 30.seconds()).await?;
 let remaining = redis::ttl("reports/latest").await?;
 ```
 
-使用 `command` 执行原始 Redis 命令。需要给原始命令的键加前缀时，用 `connection.key("name")` 构造参数。Pub/Sub 使用独立连接。通过 Redis 连接契约调用 `subscribe` 或 `psubscribe`，再用 `next` 读取消息。
+使用 `command` 执行原始 Redis 命令。需要应用配置的键前缀时，通过门面 `Redis::default_connection()?.key("name")` 构造键，再作为命令参数传入。Pub/Sub 使用独立连接。对 `redis::default_connection()` 或 `redis::connection(name)` 返回的类型化连接调用 `subscribe` 或 `psubscribe`，再用 `next` 读取消息。
 
 单机订阅断线后最多用 30 秒恢复原频道或模式订阅。重试间隔从 100 毫秒开始倍增，最长为 5 秒。Redis 不会补发断线期间的消息。恢复失败时，消息流结束。
 

@@ -115,7 +115,7 @@ redis::expire("reports/latest", 30.seconds()).await?;
 let remaining = redis::ttl("reports/latest").await?;
 ```
 
-使用 `command` 執行原始 Redis 命令。需要為原始命令的鍵加上前綴時，用 `connection.key("name")` 建立參數。Pub/Sub 使用獨立連線。透過 Redis 連線契約呼叫 `subscribe` 或 `psubscribe`，再用 `next` 讀取訊息。
+使用 `command` 執行原始 Redis 命令。需要套用設定的鍵前綴時，透過門面 `Redis::default_connection()?.key("name")` 建立鍵，再當作命令參數傳入。Pub/Sub 使用獨立連線。對 `redis::default_connection()` 或 `redis::connection(name)` 傳回的型別化連線呼叫 `subscribe` 或 `psubscribe`，再用 `next` 讀取訊息。
 
 單機訂閱斷線後最多用 30 秒恢復原頻道或模式訂閱。重試間隔從 100 毫秒開始倍增，最長為 5 秒。Redis 不會補發斷線期間的訊息。恢復失敗時，訊息串流結束。
 
