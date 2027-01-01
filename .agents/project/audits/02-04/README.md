@@ -1,5 +1,13 @@
 # 02-04 Query Builder 高级查询与写入
 
+## 原生数据库日期时间边界 {#rel-v01-native-temporal-boundaries}
+
+2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 的框架库执行 `database_time_boundary.rs` 的消费者及三个补充探针。原生 SQLite 3.54.1 四项、独占 PostgreSQL 18.7 三项、MySQL 8.4.13 与 MariaDB 11.8.10 各两项，共十一项通过，零失败、零忽略。日志为 `target/tmp/lr06-contracts/temporal-four-engines-confirmed.log`。
+
+- SQLite 核对 Jiff 负秒、儒略日、时区偏移跨日、非法日期拒绝及毫秒截断。类型化 SQL 往返保留同一 UTC 瞬时值。历史测试在两个 `native_driver` 标记下均通过，现在两者使用同一 rusqlite 适配器。
+- PostgreSQL 读取同一行的无穷日期与时间戳、24 点、合法微秒和 NULL，验证非法列的失败不影响同一行其他列。原生具名缓存及零缓存测试通过，旧 `native_driver=false` 明确拒绝。SQLx 路径已随框架旧驱动移除。 [驱动迁移](../current.md)
+- MySQL 与 MariaDB 实际写入全零日期和时间戳，原生二进制结果按既有契约返回 NULL，字符投影证实服务端保有全零文本。两库通过午夜和微秒、带符号跨天时长、时间类型拒绝及时间戳分数秒读取。
+
 ## 模块级异步事务与真实并发冲突重试 {#rel-v01-module-transaction-retries}
 
 2027-01-01，Windows x64、Rust 1.99.0 以 `952b1fec5` 框架源码通过同一独立消费者。SQLite 3.54.1 的第二写连接造成 BUSY／LOCKED，MySQL 8.4.13 的第二会话持锁使首轮返回 1205，PostgreSQL 18.7 两个会话产生实际 SERIALIZABLE 写冲突。三库各通过一项，零失败、零忽略。日志为 `target/tmp/lr06-contracts/transaction-conflicts-three-drivers.log`。
@@ -413,13 +421,13 @@ Value::json、Json<T>、集合和派生类型共用 RawJson::encode。参数 Deb
 
 对照 7837d40d8 db/neutral/value.rs 新增 db::Value::json，沿用 RawJson 并新增隐藏 InvalidJson 分支传递序列化失败。位置绑定的字节数组解码、非法键写入、事务后续写入和模型键已实测三库。原生驱动以外的组合分别跟踪。 [三库证据](#rel-v01-invalid-json-keys)
 
-对照 7837d40d8 db/neutral/temporal.rs guard_postgres。原生和 SQLx 二进制日期及时间戳按 2000 年纪元检查加法范围，TIME 限于一天内，保留微秒。database_time_boundary.rs 补无穷、24 点、合法列和空值混合读取，待编译及 PostgreSQL 双驱动实测。
+对照 7837d40d8 db/neutral/temporal.rs guard_postgres。二进制日期及时间戳按 2000 年纪元检查加法范围，TIME 限于一天内，保留微秒。原生 PostgreSQL 混合列及旧驱动选项拒绝均已实测。 [日期时间证据](#rel-v01-native-temporal-boundaries)
 
-对照 7837d40d8 db/neutral/temporal.rs 的 mysql_time 及本仓 SQLx MySqlTime。原生 MySQL 二进制日期全零映射 NULL，其他日期校验日历合法性；TIME 保留带符号总小时，省略小时前导零和微秒尾零。database_time_boundary.rs 补合法时间与时长区分。未编译，待 MySQL、MariaDB 实测。
+对照 7837d40d8 db/neutral/temporal.rs 的 mysql_time 及原 SQLx MySqlTime。原生二进制日期全零映射 NULL，其他日期校验日历合法性。TIME 保留带符号总小时，省略小时前导零和微秒尾零。MySQL、MariaDB 已实测。 [日期时间证据](#rel-v01-native-temporal-boundaries)
 
-对照 7837d40d8 db/neutral/temporal.rs 的 SQLite Parser。Row::try_get 经 QueryDecode::decode_sqlite_value 解码 Jiff 日期、时间、当地日期时间与时间戳；后两者接受 Unix 秒整数和儒略日实数。已补 database_time_boundary.rs 双驱动查询，待编译及实测。
+对照 7837d40d8 db/neutral/temporal.rs 的 SQLite Parser。Row::try_get 经 QueryDecode::decode_sqlite_value 解码 Jiff 日期、时间、当地日期时间与时间戳，后两者接受 Unix 秒整数和儒略日实数。原生 SQLite 已实测。 [日期时间证据](#rel-v01-native-temporal-boundaries)
 
-对照 7837d40d8 db/neutral/temporal.rs：SQLite 类型化 SQL 的时间、日期时间和瞬时值在绑定前统一文本格式。瞬时值改为 UTC +00:00，按 0/3/6/9 位输出小数；依赖旧文本直接相等比较的消费者需同步调整。未编译，待双驱动、非零偏移、跨日及精度验收。
+对照 7837d40d8 db/neutral/temporal.rs，SQLite 类型化 SQL 的时间、日期时间和瞬时值在绑定前统一文本格式。瞬时值改为 UTC +00:00，按 0/3/6/9 位输出小数。原生 SQLite 已实测非零偏移跨日、毫秒截断及类型化读回。 [日期时间证据](#rel-v01-native-temporal-boundaries)
 
 对照 7837d40d8 db/neutral/value.rs PgVector。PostgreSQL 原生类型化 SQL 使用大端维度、保留位及 f32 字节，按查询用同一连接的无名描述解析 vector OID，再进入缓存键、游标或列描述。SQLx 改用具名 vector 类型，二者共享编码。database_query_template.rs 已补无目标列 pg_typeof 断言。待编译及真实 pgvector、缺扩展、缓存和搜索路径验收。
 

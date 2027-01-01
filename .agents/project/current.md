@@ -1,5 +1,7 @@
 # 当前交接
 
+2027-01-01 LR-03 日期时间边界在 SQLite、PostgreSQL、MySQL、MariaDB 通过十一项。核对闰日偏移跨日、微秒、零日期、非法与空值，确认 PostgreSQL 拒绝已移除的 SQLx 模式、SQLite 旧配置仍走原生适配器。 [四库日期时间账本](audits/02-04/README.md#rel-v01-native-temporal-boundaries)
+
 2027-01-01 LR-03 模块级事务在 SQLite、MySQL、PostgreSQL 分别复现写锁、1205 超时和序列化冲突。三库均验证默认及具名连接、仅重试一次和提交回调时机。补验开启失败的预算、保存点和提交后错误，以及异驱动错误隔离。 [真实并发重试](audits/02-04/README.md#rel-v01-module-transaction-retries)
 
 2027-01-01 三库补验 LR-03 无效 JSON 键六项。失败写入保持零行，原事务可继续写入及提交。Eloquent 整数列表、字符串主键及批量查找拒绝非法绑定，查询诊断保持脱敏。 [三库失败路径](audits/02-04/README.md#rel-v01-invalid-json-keys)
