@@ -20,6 +20,12 @@
 
 三语内容检查各覆盖 122 个导航章节与 124 份 Markdown，VitePress 构建和 Chrome 在 `/` 与 `/docs/` 的六项页面检查通过，复用 `6cc46be7d` 的 39 库 Rustdoc。守卫消费者回执 `target/tmp/lr06-contracts/frontend-current-examples-final.log`，站点回执 `target/tmp/lr06-contracts/frontend-guide-site.log`。正式平台组合按发布矩阵继续验收。 [正式环境条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
 
+## 2027-01-02 三语 Vite 资源示例 {#lr06-vite-guide-examples}
+
+在 `054215bd6` 的 Windows x64 锁定构建上用 Rust 1.99.0 运行实际 Vite 服务和 Blade 引擎。逐段取出三语 Vite 正文的 15 个 Rust 和六个 Blade 片段并记录 SHA-256，15 项独立消费者全部通过。验证公开门面配置、默认入口、生产和热模式的 Blade 资源与 CSP nonce、按别名顺序生成 CSS 与按清单顺序预加载字体、空或未知别名、启停动态预取、类型化宏形参与返回值错误、Blade 宏的英文与中文输出及 HTML 转义。预取的浏览器调度、HTTP、Artisan 与独立 Worker 的生命周期沿用先前实测。 [Vite 服务与消费者](facade-alignment/README.md#vite清单资源标签与真实渲染接线2026-11-24仍-partial) · [浏览器预取消费者](facade-alignment/README.md#vite预取策略与真实浏览器调度2026-11-24仍-partial)
+
+站点复用本轮 VitePress 制品，三语正文先与构建输入逐字节比对。Chrome 在 `/` 与 `/docs/` 的六项页面及冻结 Rustdoc 检查通过。守卫回执 `target/tmp/lr06-contracts/vite-current-examples-final.log` 和 `target/tmp/lr06-contracts/vite-guide-site.log`。共享 Facade 模拟与监听仍按专项账本跟踪。 [Facade 账本](facade-alignment/README.md)
+
 ## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
 
 逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)
