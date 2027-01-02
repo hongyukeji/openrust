@@ -34,6 +34,14 @@
 
 三语正文与站点构建输入逐字节相符，Chrome 在 `/` 和 `/docs/` 下检查两个页面共 12 项通过，复用冻结 Rustdoc。守卫回执 `target/tmp/lr06-contracts/deployment-current-examples.log` 和 `target/tmp/lr06-contracts/deployment-guide-site.log`。原生 ARM64、独立无工具链主机、正式 TLS 与平台权限仍按发布矩阵验收。 [实机与分发条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
 
+## 2027-01-02 三语本地化示例 {#lr06-localization-guide-examples}
+
+以 `8acdeaddb` 的隔离源码在 Windows x64 用 Rust 1.99.0 和锁定依赖验证三语本地化正文。逐段提取并记录 SHA-256，57 个 Rust 片段全部通过，三个 Blade 和九个 JSON 片段进入真实模板及翻译加载器测试，合计发现并执行 60 项。首轮三个语言的路由注册均未通过编译，原因是 `Route::get` 返回 `RegisteredRoute`。三语注册示例使用 `?` 传播注册失败，再返回 `Ok(())`。实际 HTTP 核对语言白名单、配置默认值、自定义查询与表单字段、私有 Cookie 持久化、外部回跳拒绝、应用回调与 Session 优先顺序。翻译服务另验已加载组的保留、文件扩展、字面 JSON、分组、区域回退、缺键、转义、复数及自定义语言目录。
+
+数据库示例在 SQLite 执行建表、带文件覆盖的显式加载、`lang.loader` Provider、启动声明、刷新及查表失败保留快照。MySQL 与 PostgreSQL 沿用实际 HTTP、Artisan、迁移和独立 Worker 成功回执。独立 Windows ZIP 用正文环境设置复验英文和繁中文帮助、简中命令分组及 `lang:publish` 保留自定义文件。 [三库及实际制品](03-07/locale-bcp47-2026-11-22.md#未发布扩展的全新数据库复验) · [语言目录与发布](language-paths/README.md)
+
+三语 VitePress 内容检查与 Chrome 双前缀六项通过，复用冻结的 39 库 Rustdoc。守卫回执 `target/tmp/lr06-contracts/` 下的 `localization-current-examples-second.log`、`localization-current-boundaries-second.log`、`localization-artisan.log` 和 `localization-guide-site.log`。母语审校与真实外部提供商仍由各专项跟踪。 [目标条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
 
 逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)

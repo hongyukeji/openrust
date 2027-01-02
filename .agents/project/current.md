@@ -18,6 +18,8 @@
 
 2027-01-02 三语安装与部署 57 段命令及配置已与冻结候选逐段对账。Windows 独立程序补验重载、优化缓存、HTTP 与正常关停，Compose 配置和双前缀站点均通过。 [安装与部署](audits/laravel-rust-navigation.md#lr06-installation-deployment-examples)
 
+2027-01-02 三语本地化 57 个 Rust 片段及 Blade、JSON 进入 60 项实际消费者测试并通过。修正路由注册返回类型，SQLite 验证数据库加载与刷新，三库及 Worker 沿用专项证据。 [本地化示例](audits/laravel-rust-navigation.md#lr06-localization-guide-examples)
+
 2027-01-02 三语 Redis 和控制台测试全章已有实际消费者。Redis 单机及三节点集群通过具名连接、TTL、同槽事务和订阅。Artisan 验证脚本化提示、退出码、quiet 和参数失败。 [章节实测](audits/laravel-rust-navigation.md#lr06-redis-and-console-testing-examples)
 
 2027-01-02 扩展迁移通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。检查包路径选择应用覆盖、重复执行、逐批回滚、重名启动失败与测试库重建次数。[三库迁移](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-migrations)

@@ -25,7 +25,8 @@ use openrust::{
 };
 
 pub fn register() -> Result<(), RoutingError> {
-    Route::get("/greeting/{locale}", greeting)
+    Route::get("/greeting/{locale}", greeting)?;
+    Ok(())
 }
 
 fn greeting(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
