@@ -1701,6 +1701,7 @@ LR-01-A、B1、B2 已完成，直接复用[已验范围](audits/todo-2026-12-16.
 - [x] 三语 Vite 全章 15 个 Rust 与六个 Blade 片段通过实际服务、模板及双前缀站点。覆盖生产与热模式、字体、预取和宏。 [Vite 示例实测](audits/laravel-rust-navigation.md#lr06-vite-guide-examples)
 - [x] 三语安装与部署全章 57 段命令及配置与冻结候选逐段对账。独立程序补验重载、配置缓存与保留应用缓存，Compose 配置及双前缀站点通过。 [安装与部署实测](audits/laravel-rust-navigation.md#lr06-installation-deployment-examples)
 - [x] 三语本地化 57 个 Rust、三个 Blade 和九个 JSON 片段有消费者证据。修正路由注册示例，补验语言选择、翻译加载、SQLite 刷新及独立 Artisan。 [本地化示例实测](audits/laravel-rust-navigation.md#lr06-localization-guide-examples)
+- [x] 三语升级与目录结构补验目标文档定位、两项失败、SQLite 标量读取、启动钩子以及 Artisan 调度执行。制品回滚沿用冻结候选。 [升级与启动契约](audits/laravel-rust-navigation.md#lr06-upgrade-structure-contracts)
 - [x] 三语 Redis 和控制台全章。Redis 15 个 Rust 及三个集群 JSON 片段通过单机和三节点，控制台六个 Rust 片段通过实际 Artisan。HTTP 客户端 27 个 Rust 片段摘要与先前实测一致。 [Redis 与控制台](audits/laravel-rust-navigation.md#lr06-redis-and-console-testing-examples) · [HTTP 客户端](audits/laravel-rust-navigation.md#lr06-http-client-examples)
 - [x] 三语 HTTP 测试全章 57 个 Rust 片段通过应用内核，覆盖请求、Cookie、上传、失败流、身份与会话、签名重定向、视图及 Inertia 局部重载。 [HTTP 测试全章](audits/laravel-rust-navigation.md#lr06-http-testing-guide-examples)
 - [x] 三语数据库测试与替身全章 63 个 Rust 片段有实际消费者，实测托管 MySQL 恢复和多连接隔离，以及三库的适用测试入口。五个测试子章节合计 144 个 Rust 片段有运行证据。 [数据库测试与替身](audits/laravel-rust-navigation.md#lr06-database-testing-and-mocking)

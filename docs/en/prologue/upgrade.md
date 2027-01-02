@@ -106,7 +106,7 @@ Replace `TypedConnection<DB>` with `Connection` and remove `.typed::<DB>()`. Use
 
 `Query::select` and `select_one` now return `Vec<Row>` and `Option<Row>`. Replace `row.get::<T, _>(name)` with `row.try_get::<T>(name)?`.
 
-lar`.
+Use `Query::scalar::<T>()` for a single-column result and implement `QueryDecode` for custom result types. With `scalar::<Option<T>>()`, no row returns `None` and a SQL `NULL` returns `Some(None)`. A result row with multiple columns returns `DatabaseError::InvalidScalar`.
 
 `Query` now yields framework `Row` values for `cursor`, `each` and all `RETURNING` methods. Project PostgreSQL driver-specific types explicitly: use `bounds::text AS bounds` for a range or `to_jsonb(numbers) AS numbers` for an integer array containing nulls. Read these columns with `row.try_get::<String>("bounds")?` and `row.try_get::<serde_json::Value>("numbers")?`.
 

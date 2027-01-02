@@ -106,7 +106,7 @@ Windows 使用者請移除 `unix_socket` 並設定 TCP 主機與連接埠。MySQ
 
 `Query::select` 和 `select_one` 現在回傳 `Vec<Row>` 和 `Option<Row>`。請將 `row.get::<T, _>(name)` 改為 `row.try_get::<T>(name)?`。
 
-。
+使用 `Query::scalar::<T>()` 讀取單欄結果，並為自訂結果型別實作 `QueryDecode`。呼叫 `scalar::<Option<T>>()` 時，沒有資料列會回傳 `None`，SQL `NULL` 會回傳 `Some(None)`。結果列包含多欄時回傳 `DatabaseError::InvalidScalar`。
 
 `Query` 的 `cursor`、`each` 和所有 `RETURNING` 方法均使用框架 `Row`。請在 SQL 中明確轉換 PostgreSQL 專有型別：範圍使用 `bounds::text AS bounds`，含空值的整數陣列使用 `to_jsonb(numbers) AS numbers`，分別透過 `row.try_get::<String>("bounds")?` 和 `row.try_get::<serde_json::Value>("numbers")?` 讀取。
 
