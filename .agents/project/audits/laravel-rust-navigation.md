@@ -14,6 +14,12 @@
 
 构建守卫 `lr03-connection-lifecycle`。日志 `target/tmp/lr03-connection-lifecycle/{testing-http-guide-first,guide-consumer-cargo,testing-http-guide-complete-second}.log` 和 `target/tmp/lr06-contracts/http-testing-guide-site.log`。
 
+## 2027-01-02 三语前端章节的 Inertia 示例 {#lr06-inertia-guide-examples}
+
+以 `054215bd6` 的隔离源码、Windows x64 和 Rust 1.99.0 锁定构建启用 `inertia`。从三语前端正文逐段提取源码并记录 SHA-256，三个语言各 11 段，发现并运行 33 项，全部通过。框架 HTTP 内核验证首屏 Blade 与协议 JSON、GET／HEAD、常驻与合并属性、202 组合响应、分页元数据、私有频道监听、表单错误、404 协商、410 属性异常、303 回跳及闪存、分页断言与分组延迟重载。类型化广播同时验证有值和空的 `broadcast_props`。组合响应的 Web 会话保留 `no-store` 并追加 `private`，过期回跳保持同源绝对地址。例子通过实际异常渲染器注入 `TokenMismatch`，原生缺失令牌、真实 Reverb 与 SSR 故障回退复用原有专项。 [固定上游 Inertia](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/inertia.md) · [真实令牌与回跳](00-02/lr-02-http-testing.md#inertia-导航历史与过期回跳) · [真实 Reverb](00-02/lr-02-http-testing.md#inertia-广播推送属性) · [SSR](00-02/lr-02-http-testing.md#inertia-服务端渲染与回退)
+
+三语内容检查各覆盖 122 个导航章节与 124 份 Markdown，VitePress 构建和 Chrome 在 `/` 与 `/docs/` 的六项页面检查通过，复用 `6cc46be7d` 的 39 库 Rustdoc。守卫消费者回执 `target/tmp/lr06-contracts/frontend-current-examples-final.log`，站点回执 `target/tmp/lr06-contracts/frontend-guide-site.log`。正式平台组合按发布矩阵继续验收。 [正式环境条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
 
 逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)
@@ -482,7 +488,7 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 | The Basics | `errors.md` | `the-basics/errors.md` | 三语全 63 个 Rust 示例已验 HTTP 异常、应用报告、映射、替身、异步渲染与会话回写。其他错误页与正式日志后端按专项复核。 [异常正文实测](#lr06-middleware-and-errors) · [响应头与应用异常](00-02/lr-02-routing.md#响应头构造与应用异常) |
 | The Basics | `logging.md` | `the-basics/logging.md` | 三语 36 项 Windows 示例通过，覆盖文件、状态与请求上下文、异常来源、实际 UDP Syslog 和容器注册。Unix Datagram、Pail 及其他专项沿用已有证据。正式供应商按目标验收。 [三语消费者](#lr06-logging-examples) · [日志教程各批](logging-tutorial/README.md) |
 | The Basics | `tracing.md` | `the-basics/logging.md` | 实际 HTTP、数据库、队列和 Artisan 已验框架跨度、错误及结束阶段。OTLP 本地消费者覆盖记录及跨进程任务关联，托管收集器和其他目标制品按各自条件核对。 [跨度与 OTLP](laravel-rust-v030-delta.md#日志与-otlp-输出) · [独立 Worker 观测](06-04/lr-04-queue-dispatch.md) |
-| Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 可选 Inertia 适配已实现。现有 HTTP、浏览器及 SSR 证据覆盖默认 Blade、启用后的欢迎页、多语视口和 SSR 中断回退。最终平台组合待复验。 [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
+| Frontend | `inertia.md` | `getting-started/frontend.md#inertia-pages` | 三语全部 33 个 Rust 片段有内核或广播消费者。默认 Blade、欢迎页、真实 Reverb 和 SSR 回退复用专项，最终平台组合随发布验收。 [前端示例](#lr06-inertia-guide-examples) · [Inertia 欢迎页](laravel-rust-v030-delta.md#inertia-欢迎页) |
 | Frontend | `views.md` | `the-basics/views.md` | 三语全部 18 个 Rust 示例通过，真实 Blade HTTP 核对启动共享数据、请求覆盖与多应用隔离。具名片段、缺失和条件回退、子视图复用已有消费者。包视图和可选模板引擎的装配按路由账本核对。 [三语视图示例](#lr06-view-examples) · [视图片段](03-08/README.md#blade-片段) · [套件视图配置](00-02/lr-02-routing.md#应用与套件的视图配置) |
 | Frontend | `templates.md` | `the-basics/blade.md` | OpenRust 默认使用 Blade。实际 HTTP 与 Artisan 已验布局、子视图、组件属性、默认转义、算术、模板错误和缓存。固定章节中的 MiniJinja 宏和过滤器按可选引擎及具体示例继续对照。 [布局栈](03-08/README.md#布局栈和单次渲染) · [Blade 算术与启动器](testing-rust.md#windows-rust-naming-encoding) |
 | Frontend | `head.md` | `packages/head.md` | 实际 HTTP 在路由缓存前后渲染标题、描述和 canonical 链接。三语 Artisan 示例和 HTML 断言已验，Inertia 首屏、局部重载和标签去重有独立证据。 [路由与 Blade Head](00-02/lr-02-http-testing.md#路由配置与-blade-页面头部) · [Inertia 局部重载](00-02/lr-02-http-testing.md#inertia-head-标签与局部重载) |
