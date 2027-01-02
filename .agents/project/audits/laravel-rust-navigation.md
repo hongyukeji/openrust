@@ -26,6 +26,14 @@
 
 站点复用本轮 VitePress 制品，三语正文先与构建输入逐字节比对。Chrome 在 `/` 与 `/docs/` 的六项页面及冻结 Rustdoc 检查通过。守卫回执 `target/tmp/lr06-contracts/vite-current-examples-final.log` 和 `target/tmp/lr06-contracts/vite-guide-site.log`。共享 Facade 模拟与监听仍按专项账本跟踪。 [Facade 账本](facade-alignment/README.md)
 
+## 2027-01-02 三语安装与部署命令 {#lr06-installation-deployment-examples}
+
+对照冻结候选 `968058847`，三语安装与部署正文及 Compose 配置相同。逐段核对三语 57 段 Shell、PowerShell 及环境配置，并记录摘要。沿用对应候选的完整安装预检与原位重装、Windows 轻量制品三库安装、Linux Compose 迁移和 Worker 恢复，以及 SQLite、PostgreSQL 与 MySQL 的适用升级回滚。 [完整安装预检](00-03/init-full.md#rel-v01-968058847-windows-install-plan) · [实装与重装](00-03/init-full.md#rel-v01-8e97c-windows-install) · [Windows 三库](rel-v01-windows-hosting.md#rel-v01-968058847-windows-default-hosting) · [Linux Compose](08-04/docker.md#rel-v01-968058847-linux-default) · [升级与回滚](rel-v01-distribution.md#rel-v01-968058847-rollback)
+
+验证冻结轻量 ZIP 和解包程序的 SHA-256 后，从独立工作目录用系统目录 `PATH` 启动 Windows 程序。隔离 SQLite 通过生成密钥、帮助、迁移、`schedule:list --json`、`reload` 与排除项、`optimize`、`optimize:clear --except=cache` 保留数据、独立 Worker、实际 HTTP 与 Ctrl+C 退出 0。当前三语 Compose 示例另用 `docker compose config --format json` 核对五个服务、指定镜像、数据库和 Redis 主机、三条端口映射及 PostgreSQL 18 的挂载。镜像启动及真实服务继续复用对应候选的通过回执。
+
+三语正文与站点构建输入逐字节相符，Chrome 在 `/` 和 `/docs/` 下检查两个页面共 12 项通过，复用冻结 Rustdoc。守卫回执 `target/tmp/lr06-contracts/deployment-current-examples.log` 和 `target/tmp/lr06-contracts/deployment-guide-site.log`。原生 ARM64、独立无工具链主机、正式 TLS 与平台权限仍按发布矩阵验收。 [实机与分发条件](rel-v01-distribution.md#rel-v01-p0-12-approval)
+
 ## 2027-01-02 三语 Redis 与 Artisan 测试示例 {#lr06-redis-and-console-testing-examples}
 
 逐字核对三语 `database/redis.md` 的 15 个 Rust 片段与三个集群 JSON 片段。Windows x64／Rust 1.99.0 以含 `125eb655c` 的已验框架源码启用 `redis` 构建，Docker 中的 Redis 8.12.0 启动一个单机和三个主节点，覆盖全部 16384 个槽。五项实际消费者验证运行时具名连接及旧句柄、逻辑库隔离、原始命令与原子事务、同槽键、带前缀的门面读写、三种 TTL 返回及独占订阅。容器内额外核对原始计数和具名库写入，结束回收容器与私有网络。三语指南明确门面 `key` 和类型化连接订阅的不同调用入口。 [固定上游 Redis](https://github.com/laravel/rust-framework/blob/e67594d1f2f941b69cd873c1f20aee96cce907c7/docs/redis.md) · [断连及脚本原回归](02-04/README.md#redis-native-consumer-recovery) · [集群重定向与恢复](06-04/lr-04-cache-native.md#2026-12-18-redis-连接与集群)
@@ -471,13 +479,13 @@ Windows／Node 24.15.0 的 `npm --prefix docs run build` 通过。静态 HTML �
 
 | 固定上游分组 | 固定上游入口 | 三语对应页面 | 当前状态 |
 | --- | --- | --- | --- |
-| Getting Started | `installation.md` | `getting-started/installation.md` | 已实测默认骨架的 HTTP 与 Artisan 入口，以及 Windows x64 的安装预检、故障恢复和原位重装。正式目标环境与升级路径按发布矩阵验收。 [默认骨架](00-02/lr-01-macos-skeleton.md) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
+| Getting Started | `installation.md` | `getting-started/installation.md` | 三语 15 段正文命令及配置已与冻结候选逐段对照，Windows x64 独立程序验证安装后运行。完整安装预检、故障恢复和原位重装复用已有证据。 [三语安装与部署](#lr06-installation-deployment-examples) · [Windows 完整安装](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `upgrading.md` | `prologue/upgrade.md` | v0.3.0 新增入口，[三语升级指南和骨架技能](laravel-rust-v030-delta.md#三语升级指南和骨架技能) |
 | Getting Started | `development.md` | `digging-deeper/artisan.md#the-dev-command` | 实际 `artisan dev` 已验 Web、SQLite 队列、Vite 子进程的重试和失败退出，Unix 伪终端与 Windows ARM64 已验控制台关停。构建守卫和隔离源码按项目规范执行，最终平台组合继续复验。 [进程启动和关停](06-08/README.md#artisan-dev-并发执行与关停) · [原生 Windows](06-08/README.md#artisan-dev-windows-进程树与-ctrlc) |
 | Getting Started | `configuration.md` | `getting-started/configuration.md` | 三语全部 36 个 Rust 示例通过。环境选择、启动配置错误和 Artisan 配置缓存生成、清除、损坏恢复均有实测。生产注入按发布目标复验。 [三语配置消费者](#lr06-configuration-and-handler-urls) · [配置与启动](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Getting Started | `structure.md` | `getting-started/structure.md` | OpenRust 的入口在根 `main.rs`，应用装配、配置、路由和资源各有独立目录。实际 Windows 首装和原位重装核对生成清单、Provider、迁移和应用定制保留。可选功能和其他部署平台按安装账本跟踪。 [独立安装消费者](00-03/init-full.md#rel-v01-8e97c-windows-install) |
 | Getting Started | `prelude.md` | `getting-started/prelude.md` | 实际 HTTP 验证 Prelude 与原生 `http::Query` 导入、无效字段拒绝及其他提取器继续工作。测试 Prelude 通过独立 Artisan 参数、返回状态和数据库断言。其余导出按领域消费者核对。 [类型化请求导入](00-02/lr-01-macos-skeleton.md#prelude-的类型化查询) · [Artisan 导入](00-02/lr-01-macos-skeleton.md#测试-prelude-的-artisan-调用) |
-| Getting Started | `deployment.md` | `getting-started/deployment.md` | OpenRust 的 Linux 镜像和 Compose 已实测安装前迁移、HTTP、Artisan、队列、关停与恢复。最终生产环境和目标平台仍按发布矩阵验收。 [Linux 部署](08-04/docker.md#rel-v01-5af36abe7-linux-default) |
+| Getting Started | `deployment.md` | `getting-started/deployment.md` | 三语 42 段部署命令已有候选对账。Windows 独立程序补测服务重载、优化缓存与启动，Linux 镜像及 Compose 的 HTTP、迁移、队列与关停继续复用专项。 [三语安装与部署](#lr06-installation-deployment-examples) · [Linux 部署](08-04/docker.md#rel-v01-968058847-linux-default) |
 | Architecture Concepts | `lifecycle.md` | `architecture-concepts/lifecycle.md` | 三语 Axum 启动示例通过真实 TCP，含按需启动、健康检查及 Provider 失败状态。三语服务提供者示例补验 Builder 注册、事件触发和单例。启动顺序、重复启动和完整安装沿用各制品消费者证据。 [三语生命周期示例](#lr06-lifecycle-rate-limiting) · [服务提供者示例](#lr06-pagination-and-providers) · [同步回调与启动](rel-v01-msrv.md#rel-v01-5af36abe7-startup-auth) |
 | Architecture Concepts | `container.md` | `architecture-concepts/container.md` | 三语全部 87 个 Rust 片段有消费者证据。实际应用另验类型与 trait 服务替换、跨应用隔离、延迟 Provider 和恢复。 [三语正文](#lr06-container-process-and-limiter-coverage) · [应用服务消费者](rel-v01-msrv.md#rel-v01-5af36abe7-http) |
 | Architecture Concepts | `context.md` | `digging-deeper/context.md` | 实际 HTTP 已验类型化公开与隐藏值、序列化失败、并发请求隔离和任务传递。`once` 与 `once_for` 已验共享计算、错误、取消及 panic 后重试。独立进程组合按原账本接续。 [原生作用域](06-04/lr-04-workflows.md#原生-context-数据与作用域) · [记忆化消费者](06-04/lr-04-workflows.md#原生-context-记忆化函数) |
