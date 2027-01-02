@@ -10,6 +10,8 @@
 
 2027-01-02 HTTP 测试全章 57 个三语 Rust 片段通过。实际应用内核另验会话和身份、签名重定向、Blade 视图及 Inertia 局部重载。 [HTTP 测试示例](audits/laravel-rust-navigation.md#lr06-http-testing-guide-examples)
 
+2027-01-02 容器、进程和限流的 114 个三语 Rust 片段已与既有 Windows 或 Docker Linux 的实际消费者回执逐段对账。 [三章证据](audits/laravel-rust-navigation.md#lr06-container-process-and-limiter-coverage)
+
 2027-01-02 三语 Redis 和控制台测试全章已有实际消费者。Redis 单机及三节点集群通过具名连接、TTL、同槽事务和订阅。Artisan 验证脚本化提示、退出码、quiet 和参数失败。 [章节实测](audits/laravel-rust-navigation.md#lr06-redis-and-console-testing-examples)
 
 2027-01-02 扩展迁移通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7。检查包路径选择应用覆盖、重复执行、逐批回滚、重名启动失败与测试库重建次数。[三库迁移](audits/00-02/lr-01-macos-skeleton.md#rel-v01-registrar-migrations)
